@@ -31,7 +31,8 @@
         
         <div class="section-title">Für das Team (Frei zugänglich)</div>
         <div class="grid">
-            <a href="plan.html" class="card">
+            <!-- HIER IST DER DATEINAME JETZT ANGEPASST -->
+            <a href="persoenlicher_plan.html" class="card">
                 <span class="icon">📱</span>
                 <span class="title">Mein Dienstplan</span>
                 <span class="desc">Schichten auf dem Handy</span>
@@ -45,7 +46,6 @@
 
         <div class="section-title">Für die Geschäftsführung (Geschützt)</div>
         <div class="grid">
-            <!-- Statt href verwenden wir hier onclick für den Passwort-Check -->
             <a onclick="checkPassword('chefin.html')" class="card">
                 <span class="icon">👩‍💼</span>
                 <span class="title">Datenverwaltung</span>
@@ -61,13 +61,8 @@
 
     <script>
         function checkPassword(zielSeite) {
-            // 1. Passwort abfragen
             const eingabe = prompt("🔒 Geschützter Bereich. Bitte gib das Passwort ein:");
-            
-            // 2. Abbrechen geklickt?
             if (eingabe === null) return; 
-
-            // 3. Passwort prüfen (Hier kannst du das Passwort ändern!)
             if (eingabe === "Chefin2026") {
                 window.location.href = zielSeite;
             } else {
