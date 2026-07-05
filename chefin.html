@@ -8,22 +8,24 @@
     <style>
         body { font-family: -apple-system, sans-serif; background-color: #f4f4f9; padding: 20px; color: #333; }
         .dashboard { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); max-width: 900px; margin: 0 auto; }
+        .login-box { max-width: 400px; text-align: center; }
+        
         h1 { border-bottom: 2px solid #007AFF; padding-bottom: 10px; margin-bottom: 5px; }
         h2 { margin-top: 30px; color: #007AFF; font-size: 20px; border-bottom: 1px solid #eee; padding-bottom: 5px; }
         .info-text { color: #666; font-size: 14px; margin-bottom: 20px; }
         
-        /* Grid-Layout für Formulare */
         .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 15px; }
-        .form-group { display: flex; flex-direction: column; }
+        .form-group { display: flex; flex-direction: column; text-align: left; margin-bottom: 15px;}
         label { font-size: 12px; font-weight: bold; margin-bottom: 5px; color: #555; }
-        input, select { padding: 10px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; }
+        input, select { padding: 10px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; width: 100%; box-sizing: border-box;}
         
-        button { background-color: #007AFF; color: white; border: none; padding: 12px 20px; font-size: 14px; font-weight: bold; border-radius: 6px; cursor: pointer; transition: 0.2s; }
+        button { background-color: #007AFF; color: white; border: none; padding: 12px 20px; font-size: 14px; font-weight: bold; border-radius: 6px; cursor: pointer; transition: 0.2s; width: 100%;}
         button:hover { background-color: #0056b3; }
-        .btn-delete { background-color: #dc3545; padding: 6px 10px; font-size: 12px; }
+        
+        .btn-delete { background-color: #dc3545; padding: 6px 10px; font-size: 12px; width: auto; }
         .btn-delete:hover { background-color: #c82333; }
+        .btn-logout { background-color: #dc3545; width: auto; float: right; margin-top: -55px; }
 
-        /* Tabellen-Design */
         table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 14px; }
         th, td { text-align: left; padding: 10px; border-bottom: 1px solid #eee; }
         th { background-color: #f8f9fa; font-weight: bold; }
@@ -35,22 +37,33 @@
     </style>
 </head>
 <body>
-    <div class="dashboard">
+
+    <!-- 🔒 LOGIN BEREICH -->
+    <div id="login-view" class="dashboard login-box">
+        <h2>🔒 PEPP Login</h2>
+        <p class="info-text">Bitte melde dich an, um die Daten zu bearbeiten.</p>
+        <div class="form-group">
+            <input type="email" id="auth-email" placeholder="E-Mail Adresse">
+        </div>
+        <div class="form-group">
+            <input type="password" id="auth-password" placeholder="Passwort">
+        </div>
+        <button onclick="login()">Einloggen</button>
+        <div id="auth-error" class="status-msg error"></div>
+    </div>
+
+    <!-- 📊 DASHBOARD BEREICH (Versteckt bis Login) -->
+    <div id="dashboard-view" class="dashboard" style="display: none;">
+        <button class="btn-logout" onclick="logout()">Abmelden</button>
         <h1>👩‍💼 PEPP - Datenverwaltung</h1>
         <p class="info-text">Hier kannst du das Team und besondere Kalendertage (Feiertage, Events) pflegen.</p>
 
+        <!-- BEREICH 1: MITARBEITER -->
         <h2>👥 Team-Verwaltung</h2>
         <div class="form-grid">
-            <div class="form-group">
-                <label>Name</label>
-                <input type="text" id="ma-name" placeholder="z.B. Lisa">
-            </div>
-            <div class="form-group">
-                <label>Soll-Stunden</label>
-                <input type="number" id="ma-stunden" placeholder="z.B. 128">
-            </div>
-            <div class="form-group">
-                <label>Schicht-Profil</label>
+            <div class="form-group"><label>Name</label><input type="text" id="ma-name" placeholder="z.B. Lisa"></div>
+            <div class="form-group"><label>Soll-Stunden</label><input type="number" id="ma-stunden" placeholder="z.B. 128"></div>
+            <div class="form-group"><label>Schicht-Profil</label>
                 <select id="ma-profil">
                     <option value="VOLL">VOLL (Kernschicht)</option>
                     <option value="NACHMITTAG">NACHMITTAG</option>
@@ -59,8 +72,7 @@
                     <option value="NOTFALL">NOTFALL (Chefs)</option>
                 </select>
             </div>
-            <div class="form-group">
-                <label>Fester freier Tag</label>
+            <div class="form-group"><label>Fester freier Tag</label>
                 <select id="ma-frei">
                     <option value="">Keiner (Wechselnd)</option>
                     <option value="Montag">Montag</option>
@@ -76,31 +88,16 @@
         <div id="ma-status" class="status-msg"></div>
 
         <table id="ma-tabelle">
-            <thead>
-                <tr>
-                    <th>Name</th>
-                    <th>Stunden</th>
-                    <th>Profil</th>
-                    <th>Fester Freier Tag</th>
-                    <th>Aktion</th>
-                </tr>
-            </thead>
-            <tbody>
-                </tbody>
+            <thead><tr><th>Name</th><th>Stunden</th><th>Profil</th><th>Fester Freier Tag</th><th>Aktion</th></tr></thead>
+            <tbody></tbody>
         </table>
 
+        <!-- BEREICH 2: BESONDERE TAGE -->
         <h2>📅 Besondere Tage & Feiertage</h2>
         <div class="form-grid">
-            <div class="form-group">
-                <label>Datum</label>
-                <input type="date" id="ev-datum">
-            </div>
-            <div class="form-group">
-                <label>Titel (Für Excel-Tabelle)</label>
-                <input type="text" id="ev-titel" placeholder="z.B. Altstadtfest">
-            </div>
-            <div class="form-group">
-                <label>Kategorie</label>
+            <div class="form-group"><label>Datum</label><input type="date" id="ev-datum"></div>
+            <div class="form-group"><label>Titel (Für Excel)</label><input type="text" id="ev-titel" placeholder="z.B. Altstadtfest"></div>
+            <div class="form-group"><label>Kategorie</label>
                 <select id="ev-kategorie">
                     <option value="GESCHLOSSEN">Laden geschlossen (Feiertag)</option>
                     <option value="OFFEN_SO">Außerplanmäßig offen (So)</option>
@@ -110,7 +107,7 @@
             </div>
         </div>
         
-        <label style="display:block; margin-top:10px;">Wenn "Zusätzliches Personal nötig", wie viele zusätzlich zur Normalschicht?</label>
+        <label style="display:block; margin-top:10px; font-size:12px; font-weight:bold; color:#555;">Wenn "Zusätzliches Personal", wie viele extra?</label>
         <div class="form-grid" style="margin-top: 5px;">
             <div class="form-group"><label>+ Extra Voll</label><input type="number" id="ev-voll" value="0" min="0"></div>
             <div class="form-group"><label>+ Extra Nachmittag</label><input type="number" id="ev-nachmittag" value="0" min="0"></div>
@@ -121,53 +118,66 @@
         <div id="ev-status" class="status-msg"></div>
 
         <table id="ev-tabelle">
-            <thead>
-                <tr>
-                    <th>Datum</th>
-                    <th>Titel</th>
-                    <th>Kategorie</th>
-                    <th>Extra-Bedarf</th>
-                    <th>Aktion</th>
-                </tr>
-            </thead>
-            <tbody>
-                </tbody>
+            <thead><tr><th>Datum</th><th>Titel</th><th>Kategorie</th><th>Extra-Bedarf</th><th>Aktion</th></tr></thead>
+            <tbody></tbody>
         </table>
     </div>
 
     <script>
-        // SUPABASE VERBINDUNG
         const supabaseUrl = 'https://gfgiwajhdmdbygkoihwy.supabase.co';
         const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdmZ2l3YWpoZG1kYnlna29paHd5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMwODQ3NjcsImV4cCI6MjA5ODY2MDc2N30.jOs1S4gHjiFvUjVsfoSzzCToFAclHcZvwNw0qu43BB8';
         const dbClient = supabase.createClient(supabaseUrl, supabaseKey);
 
-        // BEIM START: DATEN LADEN
-        document.addEventListener("DOMContentLoaded", ladeDaten);
+        // --- AUTHENTIFIZIERUNG ---
+        document.addEventListener("DOMContentLoaded", checkSession);
 
-        async function ladeDaten() {
+        async function checkSession() {
+            const { data, error } = await dbClient.auth.getSession();
+            if (data.session) {
+                zeigeDashboard();
+            } else {
+                document.getElementById('login-view').style.display = 'block';
+                document.getElementById('dashboard-view').style.display = 'none';
+            }
+        }
+
+        async function login() {
+            const email = document.getElementById('auth-email').value;
+            const password = document.getElementById('auth-password').value;
+            const btn = document.querySelector('#login-view button');
+            
+            btn.innerText = "Prüfe...";
+            const { data, error } = await dbClient.auth.signInWithPassword({ email, password });
+            btn.innerText = "Einloggen";
+
+            if (error) {
+                document.getElementById('auth-error').innerText = "❌ Login fehlgeschlagen: " + error.message;
+            } else {
+                zeigeDashboard();
+            }
+        }
+
+        async function logout() {
+            await dbClient.auth.signOut();
+            location.reload(); // Seite neu laden um Ansicht zurückzusetzen
+        }
+
+        function zeigeDashboard() {
+            document.getElementById('login-view').style.display = 'none';
+            document.getElementById('dashboard-view').style.display = 'block';
             ladeMitarbeiter();
             ladeEvents();
         }
 
-        // --- MITARBEITER LOGIK ---
+        // --- DATENBANK LOGIK (Wie gehabt) ---
         async function ladeMitarbeiter() {
-            const { data, error } = await dbClient.from('Mitarbeiter').select('*').order('name', { ascending: true });
+            const { data, error } = await dbClient.from('Mitarbeiter').select('*').order('name');
             if (error) return console.error(error);
-            
             const tbody = document.querySelector('#ma-tabelle tbody');
             tbody.innerHTML = '';
-            
             data.forEach(ma => {
                 let freiTag = ma.fester_freier_tag ? ma.fester_freier_tag : "-";
-                tbody.innerHTML += `
-                    <tr>
-                        <td><strong>${ma.name}</strong></td>
-                        <td>${ma.soll_stunden}h</td>
-                        <td>${ma.schicht_profil}</td>
-                        <td>${freiTag}</td>
-                        <td><button class="btn-delete" onclick="mitarbeiterLoeschen('${ma.id}')">Löschen</button></td>
-                    </tr>
-                `;
+                tbody.innerHTML += `<tr><td><strong>${ma.name}</strong></td><td>${ma.soll_stunden}h</td><td>${ma.schicht_profil}</td><td>${freiTag}</td><td><button class="btn-delete" onclick="mitarbeiterLoeschen('${ma.id}')">Löschen</button></td></tr>`;
             });
         }
 
@@ -176,105 +186,52 @@
             const stunden = document.getElementById('ma-stunden').value;
             const profil = document.getElementById('ma-profil').value;
             let frei = document.getElementById('ma-frei').value;
-            if (frei === "") frei = null; // Für Supabase auf NULL setzen, wenn leer
+            if (frei === "") frei = null;
 
             if (!name || !stunden) return zeigeStatus('ma-status', 'Bitte Name und Stunden ausfüllen!', false);
 
-            const { error } = await dbClient.from('Mitarbeiter').insert([
-                { name: name, soll_stunden: stunden, schicht_profil: profil, fester_freier_tag: frei }
-            ]);
-
-            if (error) {
-                zeigeStatus('ma-status', 'Fehler beim Speichern: ' + error.message, false);
-            } else {
-                zeigeStatus('ma-status', '✅ Mitarbeiter erfolgreich angelegt!', true);
-                document.getElementById('ma-name').value = '';
-                document.getElementById('ma-stunden').value = '';
-                ladeMitarbeiter();
-            }
+            const { error } = await dbClient.from('Mitarbeiter').insert([{ name, soll_stunden: stunden, schicht_profil: profil, fester_freier_tag: frei }]);
+            if (error) zeigeStatus('ma-status', 'Fehler: ' + error.message, false);
+            else { zeigeStatus('ma-status', '✅ Angelegt!', true); document.getElementById('ma-name').value = ''; document.getElementById('ma-stunden').value = ''; ladeMitarbeiter(); }
         }
 
         async function mitarbeiterLoeschen(id) {
-            if (!confirm("Diesen Mitarbeiter wirklich löschen?")) return;
-            const { error } = await dbClient.from('Mitarbeiter').delete().eq('id', id);
-            if (error) alert("Fehler: " + error.message);
-            else ladeMitarbeiter();
+            if (!confirm("Wirklich löschen?")) return;
+            await dbClient.from('Mitarbeiter').delete().eq('id', id);
+            ladeMitarbeiter();
         }
 
-        // --- EVENTS LOGIK ---
         async function ladeEvents() {
-            const { data, error } = await dbClient.from('Besondere_Tage').select('*').order('datum', { ascending: true });
+            const { data, error } = await dbClient.from('Besondere_Tage').select('*').order('datum');
             if (error) return console.error(error);
-            
             const tbody = document.querySelector('#ev-tabelle tbody');
             tbody.innerHTML = '';
-            
             data.forEach(ev => {
-                let extras = "-";
-                if (ev.kategorie === "EXTRA") {
-                    extras = `V:${ev.extra_voll} | N:${ev.extra_nachmittag} | F:${ev.extra_flexibel}`;
-                }
-                
-                // Datum deutsch formatieren
-                let datumObj = new Date(ev.datum);
-                let datumDe = `${String(datumObj.getDate()).padStart(2, '0')}.${String(datumObj.getMonth()+1).padStart(2, '0')}.${datumObj.getFullYear()}`;
-
-                tbody.innerHTML += `
-                    <tr>
-                        <td><strong>${datumDe}</strong></td>
-                        <td>${ev.titel}</td>
-                        <td>${ev.kategorie}</td>
-                        <td>${extras}</td>
-                        <td><button class="btn-delete" onclick="eventLoeschen('${ev.datum}')">Löschen</button></td>
-                    </tr>
-                `;
+                let extras = ev.kategorie === "EXTRA" ? `V:${ev.extra_voll} | N:${ev.extra_nachmittag} | F:${ev.extra_flexibel}` : "-";
+                let d = new Date(ev.datum); let datumDe = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth()+1).padStart(2, '0')}.${d.getFullYear()}`;
+                tbody.innerHTML += `<tr><td><strong>${datumDe}</strong></td><td>${ev.titel}</td><td>${ev.kategorie}</td><td>${extras}</td><td><button class="btn-delete" onclick="eventLoeschen('${ev.datum}')">Löschen</button></td></tr>`;
             });
         }
 
         async function eventSpeichern() {
-            const datum = document.getElementById('ev-datum').value;
-            const titel = document.getElementById('ev-titel').value;
-            const kat = document.getElementById('ev-kategorie').value;
-            const extraVoll = document.getElementById('ev-voll').value;
-            const extraNach = document.getElementById('ev-nachmittag').value;
-            const extraFlex = document.getElementById('ev-flex').value;
+            const datum = document.getElementById('ev-datum').value; const titel = document.getElementById('ev-titel').value;
+            const kat = document.getElementById('ev-kategorie').value; const v = document.getElementById('ev-voll').value;
+            const n = document.getElementById('ev-nachmittag').value; const f = document.getElementById('ev-flex').value;
 
-            if (!datum || !titel) return zeigeStatus('ev-status', 'Bitte Datum und Titel ausfüllen!', false);
-
-            const { error } = await dbClient.from('Besondere_Tage').insert([
-                { 
-                    datum: datum, 
-                    titel: titel, 
-                    kategorie: kat, 
-                    extra_voll: extraVoll, 
-                    extra_nachmittag: extraNach, 
-                    extra_flexibel: extraFlex 
-                }
-            ]);
-
-            if (error) {
-                zeigeStatus('ev-status', 'Fehler beim Speichern: ' + error.message, false);
-            } else {
-                zeigeStatus('ev-status', '✅ Event erfolgreich angelegt!', true);
-                document.getElementById('ev-datum').value = '';
-                document.getElementById('ev-titel').value = '';
-                ladeEvents();
-            }
+            if (!datum || !titel) return zeigeStatus('ev-status', 'Datum und Titel fehlen!', false);
+            const { error } = await dbClient.from('Besondere_Tage').insert([{ datum, titel, kategorie: kat, extra_voll: v, extra_nachmittag: n, extra_flexibel: f }]);
+            if (error) zeigeStatus('ev-status', 'Fehler: ' + error.message, false);
+            else { zeigeStatus('ev-status', '✅ Angelegt!', true); document.getElementById('ev-datum').value = ''; document.getElementById('ev-titel').value = ''; ladeEvents(); }
         }
 
-        // Wir löschen hier anhand des Datums (falls kein ID-Feld explizit angelegt wurde)
         async function eventLoeschen(datum) {
-            if (!confirm("Dieses Event wirklich löschen?")) return;
-            const { error } = await dbClient.from('Besondere_Tage').delete().eq('datum', datum);
-            if (error) alert("Fehler: " + error.message);
-            else ladeEvents();
+            if (!confirm("Wirklich löschen?")) return;
+            await dbClient.from('Besondere_Tage').delete().eq('datum', datum);
+            ladeEvents();
         }
 
-        // HILFSFUNKTION FÜR MELDUNGEN
         function zeigeStatus(id, nachricht, istErfolg) {
-            const el = document.getElementById(id);
-            el.innerText = nachricht;
-            el.className = istErfolg ? 'status-msg success' : 'status-msg error';
+            const el = document.getElementById(id); el.innerText = nachricht; el.className = istErfolg ? 'status-msg success' : 'status-msg error';
             setTimeout(() => el.innerText = '', 4000);
         }
     </script>
