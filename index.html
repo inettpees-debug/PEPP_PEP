@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PEPP - Portal</title>
+    <style>
+        body { font-family: -apple-system, sans-serif; background-color: #f4f4f9; padding: 20px; color: #333; display: flex; justify-content: center; align-items: center; min-height: 90vh; margin: 0; }
+        .hub-container { background: white; padding: 30px; border-radius: 16px; box-shadow: 0 8px 20px rgba(0,0,0,0.08); max-width: 600px; width: 100%; text-align: center; }
+        
+        h1 { color: #007AFF; margin-top: 0; }
+        .subtitle { color: #666; margin-bottom: 30px; }
+        
+        .section-title { margin-top: 30px; margin-bottom: 10px; font-size: 13px; color: #999; text-transform: uppercase; letter-spacing: 1px; text-align: left; border-bottom: 1px solid #eee; padding-bottom: 5px; font-weight: bold;}
+        
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        @media (max-width: 500px) { .grid { grid-template-columns: 1fr; } }
+        
+        a.card { text-decoration: none; color: inherit; background: #f8f9fa; border: 2px solid #eee; padding: 20px; border-radius: 12px; transition: all 0.2s; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; cursor: pointer; }
+        a.card:hover { border-color: #007AFF; background: #f0f7ff; transform: translateY(-2px); box-shadow: 0 4px 10px rgba(0,122,255,0.1); }
+        
+        .icon { font-size: 32px; }
+        .title { font-weight: bold; font-size: 16px; }
+        .desc { font-size: 12px; color: #666; }
+    </style>
+</head>
+<body>
+    <div class="hub-container">
+        <h1>👟 PEPP Portal</h1>
+        <p class="subtitle">Willkommen im zentralen System zur Dienstplanung.</p>
+        
+        <div class="section-title">Für das Team (Frei zugänglich)</div>
+        <div class="grid">
+            <a href="plan.html" class="card">
+                <span class="icon">📱</span>
+                <span class="title">Mein Dienstplan</span>
+                <span class="desc">Schichten auf dem Handy</span>
+            </a>
+            <a href="wuensche.html" class="card">
+                <span class="icon">🏖️</span>
+                <span class="title">Wünsche eintragen</span>
+                <span class="desc">Urlaube & freie Tage</span>
+            </a>
+        </div>
+
+        <div class="section-title">Für die Geschäftsführung (Geschützt)</div>
+        <div class="grid">
+            <!-- Statt href verwenden wir hier onclick für den Passwort-Check -->
+            <a onclick="checkPassword('chefin.html')" class="card">
+                <span class="icon">👩‍💼</span>
+                <span class="title">Datenverwaltung</span>
+                <span class="desc">Team & Events pflegen</span>
+            </a>
+            <a onclick="checkPassword('admin.html')" class="card">
+                <span class="icon">⚙️</span>
+                <span class="title">Planungs-Cockpit</span>
+                <span class="desc">Algorithmus & Excel-Export</span>
+            </a>
+        </div>
+    </div>
+
+    <script>
+        function checkPassword(zielSeite) {
+            // 1. Passwort abfragen
+            const eingabe = prompt("🔒 Geschützter Bereich. Bitte gib das Passwort ein:");
+            
+            // 2. Abbrechen geklickt?
+            if (eingabe === null) return; 
+
+            // 3. Passwort prüfen (Hier kannst du das Passwort ändern!)
+            if (eingabe === "Chefin2026") {
+                window.location.href = zielSeite;
+            } else {
+                alert("❌ Falsches Passwort! Zugriff verweigert.");
+            }
+        }
+    </script>
+</body>
+</html>
