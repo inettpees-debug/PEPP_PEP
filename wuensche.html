@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PEPP - Wünsche eintragen</title>
+    <!-- SUPABASE -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        body { font-family: -apple-system, sans-serif; background-color: #f4f4f9; margin: 0; padding: 20px; color: #333; }
+        .app-container { background: white; padding: 25px; border-radius: 16px; box-shadow: 0 8px 20px rgba(0,0,0,0.08); max-width: 500px; margin: 0 auto; }
+        
+        h1 { font-size: 24px; color: #007AFF; text-align: center; margin-top: 0; border-bottom: 2px solid #f0f0f5; padding-bottom: 15px;}
+        
+        .form-group { margin-bottom: 20px; }
+        label { display: block; font-size: 14px; font-weight: bold; margin-bottom: 8px; color: #555; }
+        select, input[type="date"] { width: 100%; padding: 12px; border: 2px solid #e1e1e8; border-radius: 8px; font-size: 16px; background-color: #fafafa; box-sizing: border-box;}
+        
+        button { background-color: #007AFF; color: white; border: none; padding: 15px; font-size: 16px; font-weight: bold; border-radius: 8px; cursor: pointer; width: 100%; transition: 0.2s; margin-top: 10px;}
+        button:hover { background-color: #0056b3; }
+        button:disabled { background-color: #ccc; cursor: not-allowed; }
+
+        .status-msg { margin-top: 10px; font-weight: bold; font-size: 14px; text-align: center; }
+        .success { color: #28a745; }
+        .error { color: #dc3545; }
+
+        /* Kacheln für bestehende Wünsche */
+        h2 { font-size: 18px; margin-top: 30px; border-bottom: 1px solid #eee; padding-bottom: 5px; color: #333;}
+        .wunsch-liste { display: flex; flex-direction: column; gap: 10px; margin-top: 15px; }
+        .wunsch-card { background: #fffcf0; border-left: 5px solid #ffc107; padding: 15px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; }
+        .wunsch-info .datum { font-weight: bold; font-size: 16px; margin-bottom: 4px;}
+        .wunsch-info .typ { font-size: 13px; color: #666; background: #fff; padding: 3px 8px; border-radius: 4px; display: inline-block;}
+        
+        .btn-delete { background-color: #ff3b30; padding: 8px 12px; width: auto; font-size: 13px; margin-top: 0; }
+        .btn-delete:hover { background-color: #d63328; }
+        
+        .empty-state { text-align: center; color: #999; font-style: italic; font-size: 14px; padding: 10px 0;}
+    </style>
+</head>
+<body>
+
+    <div class="app-container">
+        <h1>🏖️ Urlaub & Wünsche</h1>
+        
+        <div class="form-group">
+            <label>Wer bist du?</label>
+            <select id="ma-select" onchange="ladeMeineWuensche()">
+                <option value="">Bitte Namen wählen...</option>
+                <!-- Wird per JS gefüllt -->
+            </select>
+        </div>
+
+        <div id="wunsch-formular" style="display: none;">
+            <div class="form-group">
+                <label>Datum</label>
+                <input type="date" id="wunsch-datum">
+            </div>
+
+            <div class="form-group">
+                <label>Art der Abwesenheit</label>
+                <select id="wunsch-typ">
+                    <option value="G">Ganzer Tag frei (Urlaub)</option>
+                    <option value="V">Vormittags frei (Spätschicht ok)</option>
+                    <option value="N">Nachmittags frei (Frühschicht ok)</option>
+                </select>
+            </div>
+
+            <button id="btn-speichern" onclick="wunschSpeichern()">Wunsch eintragen</button>
+            <div id="status-msg" class="status-msg"></div>
+
+            <h2>Meine eingetragenen Wünsche</h2>
+            <div id="wunsch-liste" class="wunsch-liste">
+                <div class="empty-state">Lade Daten...</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const supabaseUrl = 'https://gfgiwajhdmdbygkoihwy.supabase.co';
+        const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdmZ2l3YWpoZG1kYnlna29paHd5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMwODQ3NjcsImV4cCI6MjA5ODY2MDc2N30.jOs1S4gHjiFvUjVsfoSzzCToFAclHcZvwNw0qu43BB8';
+        const dbClient = supabase.createClient(supabaseUrl, supabaseKey);
+
+        const typNamen = {
+            "G": "Ganzer Tag frei",
+            "V": "Vormittags frei",
+            "N": "Nachmittags frei"
+        };
+
+        // Beim Start alle Mitarbeiter laden
+        document.addEventListener("DOMContentLoaded", async () => {
+            const { data, error } = await dbClient.from('Mitarbeiter').select('*').order('name');
+            if (error) return console.error("Fehler beim Laden der Mitarbeiter", error);
+            
+            const select = document.getElementById('ma-select');
+            data.forEach(ma => {
+                let option = document.createElement('option');
+                option.value = ma.id;
+                option.text = ma.name;
+                select.appendChild(option);
+            });
+        });
+
+        // Wird aufgerufen, wenn jemand seinen Namen im Dropdown auswählt
+        async function ladeMeineWuensche() {
+            const maId = document.getElementById('ma-select').value;
+            const formular = document.getElementById('wunsch-formular');
+            const liste = document.getElementById('wunsch-liste');
+
+            if (!maId) {
+                formular.style.display = "none";
+                return;
+            }
+
+            formular.style.display = "block";
+            liste.innerHTML = '<div class="empty-state">Lade...</div>';
+
+            // Ab heute alle Wünsche in die Zukunft laden
+            const heuteDatum = new Date().toISOString().split('T')[0];
+            const { data, error } = await dbClient.from('Wuensche')
+                .select('*')
+                .eq('mitarbeiter_id', maId)
+                .gte('datum', heuteDatum)
+                .order('datum');
+
+            if (error) {
+                liste.innerHTML = '<div class="empty-state" style="color:red;">Fehler beim Laden.</div>';
+                return;
+            }
+
+            if (data.length === 0) {
+                liste.innerHTML = '<div class="empty-state">Du hast aktuell keine Wünsche eingetragen.</div>';
+                return;
+            }
+
+            liste.innerHTML = '';
+            data.forEach(wunsch => {
+                let d = new Date(wunsch.datum);
+                let datumDe = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth()+1).padStart(2, '0')}.${d.getFullYear()}`;
+                
+                liste.innerHTML += `
+                    <div class="wunsch-card">
+                        <div class="wunsch-info">
+                            <div class="datum">${datumDe}</div>
+                            <div class="typ">${typNamen[wunsch.typ]}</div>
+                        </div>
+                        <button class="btn-delete" onclick="wunschLoeschen(${wunsch.id})">Löschen</button>
+                    </div>
+                `;
+            });
+        }
+
+        // Wunsch in die Datenbank schreiben
+        async function wunschSpeichern() {
+            const maId = document.getElementById('ma-select').value;
+            const datum = document.getElementById('wunsch-datum').value;
+            const typ = document.getElementById('wunsch-typ').value;
+            const btn = document.getElementById('btn-speichern');
+
+            if (!datum) return zeigeStatus('Bitte wähle ein Datum aus!', false);
+
+            btn.disabled = true;
+            btn.innerText = "Speichere...";
+
+            const { error } = await dbClient.from('Wuensche').insert([
+                { mitarbeiter_id: maId, datum: datum, typ: typ }
+            ]);
+
+            btn.disabled = false;
+            btn.innerText = "Wunsch eintragen";
+
+            if (error) {
+                zeigeStatus('Fehler: ' + error.message, false);
+            } else {
+                zeigeStatus('✅ Wunsch erfolgreich eingetragen!', true);
+                document.getElementById('wunsch-datum').value = ''; // Feld wieder leeren
+                ladeMeineWuensche(); // Liste unten aktualisieren
+            }
+        }
+
+        // Wunsch aus der Datenbank löschen
+        async function wunschLoeschen(wunschId) {
+            if (!confirm("Möchtest du diesen Wunsch wirklich löschen?")) return;
+            
+            const { error } = await dbClient.from('Wuensche').delete().eq('id', wunschId);
+            
+            if (error) {
+                alert("Fehler beim Löschen: " + error.message);
+            } else {
+                ladeMeineWuensche(); // Liste aktualisieren
+            }
+        }
+
+        // Hilfsfunktion für Nachrichten
+        function zeigeStatus(nachricht, istErfolg) {
+            const el = document.getElementById('status-msg');
+            el.innerText = nachricht;
+            el.className = istErfolg ? 'status-msg success' : 'status-msg error';
+            setTimeout(() => el.innerText = '', 4000);
+        }
+    </script>
+</body>
+</html>
