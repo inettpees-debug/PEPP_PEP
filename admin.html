@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PEPP - Admin Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js"></script>
+    <style>
+        body { font-family: -apple-system, sans-serif; background-color: #f4f4f9; padding: 20px; }
+        .dashboard { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); max-width: 800px; margin: 0 auto; }
+        h1 { color: #333; border-bottom: 2px solid #007AFF; padding-bottom: 10px; }
+        button { background-color: #007AFF; color: white; border: none; padding: 15px 25px; font-size: 16px; font-weight: bold; border-radius: 8px; cursor: pointer; margin: 10px 0; width: 100%;}
+        button:hover { background-color: #0056b3; }
+        #btn-download { background-color: #28a745; display: none; }
+        #btn-download:hover { background-color: #218838; }
+        .log-fenster { background: #1e1e1e; color: #00ff00; font-family: monospace; padding: 15px; border-radius: 8px; height: 400px; overflow-y: auto; white-space: pre-wrap; font-size: 13px; line-height: 1.4; margin-top: 20px;}
+        .info-text { color: #666; font-size: 14px; margin-bottom: 20px; }
+    </style>
+</head>
+<body>
+    <div class="dashboard">
+        <h1>⚙️ PEPP - Chefin Cockpit</h1>
+        <p class="info-text">Der Algorithmus berechnet den Monat unter Beachtung von Urlauben, Überstunden und flexiblen Event-Tagen.</p>
+        
+        <button onclick="generierePlan()">✨ Dienstplan generieren & speichern</button>
+        <button id="btn-download" onclick="downloadExcel()">📊 Dienstplan (PEP-Original) herunterladen</button>
+        
+        <h3>System-Protokoll:</h3>
+        <div id="log" class="log-fenster">Warte auf Startbefehl...</div>
+    </div>
+
+    <script>
+        const supabaseUrl = 'https://gfgiwajhdmdbygkoihwy.supabase.co';
+        const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdmZ2l3YWpoZG1kYnlna29paHd5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMwODQ3NjcsImV4cCI6MjA5ODY2MDc2N30.jOs1S4gHjiFvUjVsfoSzzCToFAclHcZvwNw0qu43BB8';
+        const dbClient = supabase.createClient(supabaseUrl, supabaseKey);
+
+        // --- SAAS SKALIERUNGS OPTION ---
+        const gutschriftBeiFeiertag = true; // TRUE = 8h Gutschrift für Vollzeitkräfte bei geschlossenen Tagen. FALSE = 0h.
+
+        let exportMitarbeiter = [];
+        let exportPlan = [];
+        let exportEvents = [];
+        let exportTage = 0; let exportMonat = 0; let exportJahr = 0;
+
+        function logge(nachricht) {
+            const logDiv = document.getElementById('log');
+            logDiv.innerText += "\n" + nachricht;
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+
+        async function generierePlan() {
+            document.getElementById('btn-download').style.display = "none";
+            logge("--- START ALGORITHMUS (INTELLIGENTE EVENTS) ---");
+
+            const resMa = await dbClient.from('Mitarbeiter').select('*');
+            const resWuensche = await dbClient.from('Wuensche').select('*');
+            const resEvents = await dbClient.from('Besondere_Tage').select('*');
+            
+            if (resMa.error || resWuensche.error || resEvents.error) return logge("❌ FEHLER beim Laden der Tabellen!");
+
+            const mitarbeiter = resMa.data;
+            const wuensche = resWuensche.data;
+            const events = resEvents.data;
+            exportEvents = events;
+            
+            const bedarfMatrix = {
+                1: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"],
+                2: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"],
+                3: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"],
+                4: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"], 
+                5: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"], 
+                6: ["VOLL", "VOLL", "SAMSTAG", "NACHMITTAG"]
+            };
+
+            const schichtStunden = { "VOLL": 8.0, "NACHMITTAG": 5.5, "SAMSTAG": 8.0, "FLEXIBEL": 5.0, "NOTFALL": 5.0 };
+            const wochentageNamen = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
+            
+            let istStunden = {};
+            let diensteProTag = {}; 
+            mitarbeiter.forEach(ma => { istStunden[ma.id] = 0; });
+
+            const heute = new Date();
+            let zielMonat = heute.getMonth() + 1;
+            let zielJahr = heute.getFullYear();
+            if (zielMonat > 11) { zielMonat = 0; zielJahr += 1; }
+            const tageImMonat = new Date(zielJahr, zielMonat + 1, 0).getDate();
+
+            let fertigerPlan = [];
+
+            for (let tag = 1; tag <= tageImMonat; tag++) {
+                const aktuellesDatum = new Date(zielJahr, zielMonat, tag);
+                const wochentagZahl = aktuellesDatum.getDay(); 
+                const datumStr = `${zielJahr}-${String(zielMonat + 1).padStart(2, '0')}-${String(tag).padStart(2, '0')}`;
+                
+                // Prüfen ob für heute ein Event eingetragen ist
+                const eventHeute = events.find(e => e.datum === datumStr);
+
+                // KATEGORIE A: GESCHLOSSEN / FEIERTAG
+                if (eventHeute && eventHeute.kategorie === "GESCHLOSSEN") {
+                    logge(`🛑 Laden geschlossen wegen: ${eventHeute.titel}`);
+                    if (gutschriftBeiFeiertag) {
+                        mitarbeiter.forEach(ma => {
+                            if (ma.schicht_profil === "VOLL") {
+                                fertigerPlan.push({ datum: datumStr, schicht_code: "FEIERTAG", mitarbeiter_id: ma.id });
+                                istStunden[ma.id] += 8.0;
+                            }
+                        });
+                        logge(`  -> Vollzeitkräfte haben 8.0h Gutschrift erhalten.`);
+                    }
+                    continue; 
+                }
+
+                // Normaler Sonntag-Check
+                if (wochentagZahl === 0) {
+                    // KATEGORIE B: AUẞERPLANMÄẞIG OFFEN
+                    if (eventHeute && eventHeute.kategorie === "OFFEN_SO") {
+                        logge(`🛒 Verkaufsoffener Sonntag! Event: ${eventHeute.titel}`);
+                    } else {
+                        continue; // Sonntags regulär zu
+                    }
+                }
+
+                logge(`\n📅 Plane ${wochentageNamen[wochentagZahl]}, den ${datumStr}...`);
+                
+                // Basisbedarf ermitteln (Sonntags greift flexibler Standard-Fallback)
+                let benoetigteSchichtenHeute = wochentagZahl === 0 ? ["VOLL", "VOLL", "NACHMITTAG"] : [...bedarfMatrix[wochentagZahl]];
+
+                // KATEGORIE D: SONDER-BEDARF (Zusätzliches Personal aufbuchen)
+                if (eventHeute && eventHeute.kategorie === "EXTRA") {
+                    logge(`✨ Sonderbedarf aktiv für: ${eventHeute.titel}`);
+                    for(let i=0; i < (eventHeute.extra_voll || 0); i++) benoetigteSchichtenHeute.push("VOLL");
+                    for(let i=0; i < (eventHeute.extra_nachmittag || 0); i++) benoetigteSchichtenHeute.push("NACHMITTAG");
+                    for(let i=0; i < (eventHeute.extra_flexibel || 0); i++) benoetigteSchichtenHeute.push("FLEXIBEL");
+                }
+
+                // KATEGORIE C: INFO-TAGE (z.B. Altstadtfest ohne Schichtänderung)
+                if (eventHeute && eventHeute.kategorie === "INFO") {
+                    logge(`ℹ️ Event-Info aktiv: ${eventHeute.titel}`);
+                }
+
+                for (let gesuchteSchicht of benoetigteSchichtenHeute) {
+                    let schichtVergeben = false;
+
+                    mitarbeiter.sort((a, b) => {
+                        let auslastungA = a.soll_stunden > 0 ? (istStunden[a.id] / a.soll_stunden) : 1;
+                        let auslastungB = b.soll_stunden > 0 ? (istStunden[b.id] / b.soll_stunden) : 1;
+                        return auslastungA - auslastungB;
+                    });
+
+                    for (let runde = 1; runde <= 4; runde++) {
+                        if (schichtVergeben) break; 
+
+                        for (let ma of mitarbeiter) {
+                            const checkKey = `${ma.id}-${datumStr}`;
+                            if (diensteProTag[checkKey]) continue;
+
+                            if (runde === 1) {
+                                if (ma.schicht_profil !== gesuchteSchicht) continue;
+                            } else if (runde === 2) {
+                                if (ma.schicht_profil !== "FLEXIBEL") continue;
+                            } else if (runde === 3) {
+                                if (ma.schicht_profil !== gesuchteSchicht && ma.schicht_profil !== "FLEXIBEL") continue;
+                            } else if (runde === 4) {
+                                if (ma.schicht_profil !== "NOTFALL") continue;
+                            }
+
+                            if (ma.fester_freier_tag === wochentageNamen[wochentagZahl]) continue;
+
+                            if (runde === 1 || runde === 2) {
+                                if (istStunden[ma.id] + schichtStunden[gesuchteSchicht] > ma.soll_stunden) continue;
+                            } else if (runde === 3) {
+                                if (istStunden[ma.id] + schichtStunden[gesuchteSchicht] > ma.soll_stunden + 8.0) continue;
+                            }
+
+                            const wunschHeute = wuensche.find(w => w.mitarbeiter_id === ma.id && w.datum === datumStr);
+                            if (wunschHeute) {
+                                if (wunschHeute.typ === "G") continue; 
+                                if (wunschHeute.typ === "V" && (gesuchteSchicht === "VOLL" || gesuchteSchicht === "FLEXIBEL" || gesuchteSchicht === "SAMSTAG")) continue; 
+                                if (wunschHeute.typ === "N" && (gesuchteSchicht === "VOLL" || gesuchteSchicht === "NACHMITTAG" || gesuchteSchicht === "SAMSTAG")) continue; 
+                            }
+
+                            fertigerPlan.push({ datum: datumStr, schicht_code: gesuchteSchicht, mitarbeiter_id: ma.id });
+                            istStunden[ma.id] += schichtStunden[gesuchteSchicht];
+                            diensteProTag[checkKey] = true;
+                            schichtVergeben = true;
+                            break; 
+                        }
+                    }
+                }
+            }
+
+            logge("\n💾 Speichere generierten Plan in Supabase...");
+            await dbClient.from('Dienstplan').delete().gte('datum', `${zielJahr}-${String(zielMonat+1).padStart(2,'0')}-01`);
+            const resSpeichern = await dbClient.from('Dienstplan').insert(fertigerPlan);
+
+            if (resSpeichern.error) {
+                logge("❌ FEHLER beim Speichern: " + resSpeichern.error.message);
+            } else {
+                logge("✅ ERFOLG! Dienstplan ist fertig und hochgeladen.");
+                exportMitarbeiter = mitarbeiter; exportPlan = fertigerPlan; exportTage = tageImMonat; exportMonat = zielMonat + 1; exportJahr = zielJahr;
+                document.getElementById('btn-download').style.display = "block";
+            }
+        }
+
+        async function downloadExcel() {
+            logge("\n🔄 Baue Excel-Datei im Original-PEP-Format...");
+            const workbook = new ExcelJS.Workbook();
+            const sheet = workbook.addWorksheet('Personalplan', { views: [{ showGridLines: false }] });
+
+            const zeiten = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)" };
+            const stunden = { "VOLL": "8,0", "SAMSTAG": "8,0", "NACHMITTAG": "5,5", "FLEXIBEL": "5,0", "NOTFALL": "5,0" };
+            const wochenTage = ["SO", "MO", "DI", "MI", "DO", "FR", "SA"];
+            const monate = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
+
+            sheet.columns = [
+                { width: 14 }, { width: 11 }, { width: 5 }, { width: 11 }, { width: 5 }, { width: 11 }, { width: 5 },
+                { width: 11 }, { width: 5 }, { width: 11 }, { width: 5 }, { width: 11 }, { width: 5 }, { width: 8 }, { width: 14 }
+            ];
+
+            sheet.getCell('A1').value = "Personalplan"; sheet.getCell('A1').font = { size: 14, bold: true };
+            sheet.getCell('A2').value = monate[exportMonat - 1] + " " + exportJahr; sheet.getCell('A2').font = { size: 12 };
+
+            let currentRow = 4;
+            let tagZaehler = 1;
+
+            while (tagZaehler <= exportTage) {
+                let wocheTage = [];
+                for (let i = 0; i < 6; i++) {
+                    if (tagZaehler > exportTage) break;
+                    let date = new Date(exportJahr, exportMonat - 1, tagZaehler);
+                    if (date.getDay() === 0) { tagZaehler++; date = new Date(exportJahr, exportMonat - 1, tagZaehler); if (tagZaehler > exportTage) break; }
+                    wocheTage.push(tagZaehler);
+                    tagZaehler++;
+                }
+                if (wocheTage.length === 0) break;
+
+                let rowWochentage = sheet.getRow(currentRow);
+                let rowDatum = sheet.getRow(currentRow + 1);
+
+                [rowWochentage, rowDatum].forEach(r => {
+                    for(let c=2; c<=13; c++) {
+                        r.getCell(c).border = { top: {style:'thin'}, bottom: {style:'thin'}, left: {style:'thin'}, right: {style:'thin'} };
+                        r.getCell(c).alignment = { horizontal: 'center', vertical: 'middle' };
+                    }
+                });
+
+                wocheTage.forEach((tag, index) => {
+                    let colStart = 2 + (index * 2);
+                    let date = new Date(exportJahr, exportMonat - 1, tag);
+                    const datumStr = `${exportJahr}-${String(exportMonat).padStart(2, '0')}-${String(tag).padStart(2, '0')}`;
+                    const ev = exportEvents.find(e => e.datum === datumStr);
+
+                    sheet.mergeCells(currentRow, colStart, currentRow, colStart + 1);
+                    // BESONDERHEIT: Wenn ein Event (z.B. Altstadtfest) existiert, Name statt Wochentag drucken!
+                    rowWochentage.getCell(colStart).value = (ev && ev.titel) ? ev.titel : wochenTage[date.getDay()];
+                    rowWochentage.getCell(colStart).font = { bold: true, size: (ev && ev.titel) ? 8.5 : 11 };
+
+                    sheet.mergeCells(currentRow + 1, colStart, currentRow + 1, colStart + 1);
+                    rowDatum.getCell(colStart).value = `${String(tag).padStart(2, '0')}. ${monate[exportMonat - 1]}`;
+                });
+
+                currentRow += 2;
+
+                exportMitarbeiter.forEach(ma => {
+                    let row = sheet.getRow(currentRow);
+                    row.getCell(1).value = ma.name; row.getCell(1).font = { bold: true };
+                    let wochenStunden = 0;
+
+                    wocheTage.forEach((tag, index) => {
+                        let colStart = 2 + (index * 2);
+                        const datumStr = `${exportJahr}-${String(exportMonat).padStart(2, '0')}-${String(tag).padStart(2, '0')}`;
+                        const schicht = exportPlan.find(s => s.mitarbeiter_id === ma.id && s.datum === datumStr);
+
+                        let zelleSchicht = row.getCell(colStart); let zelleStunden = row.getCell(colStart + 1);
+                        zelleSchicht.border = { top: {style:'thin'}, bottom: {style:'thin'}, left: {style:'thin'}, right: {style:'thin'} };
+                        zelleStunden.border = { top: {style:'thin'}, bottom: {style:'thin'}, left: {style:'thin'}, right: {style:'thin'} };
+                        zelleSchicht.alignment = { horizontal: 'center' }; zelleStunden.alignment = { horizontal: 'center' };
+
+                        if (schicht) {
+                            if (schicht.schicht_code === "FEIERTAG") {
+                                const ev = exportEvents.find(e => e.datum === datumStr);
+                                zelleSchicht.value = ev ? ev.titel : "FEIERTAG";
+                                zelleStunden.value = "8,0";
+                                wochenStunden += 8.0;
+                            } else {
+                                zelleSchicht.value = zeiten[schicht.schicht_code];
+                                zelleStunden.value = stunden[schicht.schicht_code];
+                                wochenStunden += parseFloat(stunden[schicht.schicht_code].replace(',', '.'));
+                            }
+                        }
+                    });
+
+                    row.getCell(14).value = wochenStunden > 0 ? wochenStunden.toFixed(1).replace('.', ',') : "";
+                    row.getCell(14).font = { bold: true }; row.getCell(14).alignment = { horizontal: 'center' };
+                    row.getCell(14).border = { top: {style:'thin'}, bottom: {style:'thin'}, left: {style:'thin'}, right: {style:'thin'} };
+                    row.getCell(15).value = ma.name; row.getCell(15).font = { bold: true };
+                    currentRow++;
+                });
+                currentRow += 2; 
+            }
+
+            const buffer = await workbook.xlsx.writeBuffer();
+            const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a'); a.href = url; a.download = `PEP_System_${monate[exportMonat - 1]}_${exportJahr}.xlsx`; a.click();
+            window.URL.revokeObjectURL(url);
+            logge("✅ PEP-Excel-Datei wurde erstellt und heruntergeladen!");
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PEPP - Admin Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        body { font-family: -apple-system, sans-serif; background-color: #f4f4f9; padding: 20px; }
+        .dashboard { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); max-width: 800px; margin: 0 auto; }
+        h1 { color: #333; border-bottom: 2px solid #007AFF; padding-bottom: 10px; }
+        button { background-color: #007AFF; color: white; border: none; padding: 15px 25px; font-size: 16px; font-weight: bold; border-radius: 8px; cursor: pointer; margin: 20px 0; width: 100%;}
+        button:hover { background-color: #0056b3; }
+        .log-fenster { background: #1e1e1e; color: #00ff00; font-family: monospace; padding: 15px; border-radius: 8px; height: 400px; overflow-y: auto; white-space: pre-wrap; font-size: 13px; line-height: 1.4; }
+        .info-text { color: #666; font-size: 14px; margin-bottom: 20px; }
+    </style>
+</head>
+<body>
+    <div class="dashboard">
+        <h1>⚙️ PEPP - Chefin Cockpit</h1>
+        <p class="info-text">Der Algorithmus plant den nächsten Monat in 4 Runden: Regulär -> Joker -> Überstunden (+8h) -> Chef-Notfall.</p>
+        
+        <button onclick="generierePlan()">✨ Dienstplan generieren & speichern</button>
+        
+        <h3>System-Protokoll:</h3>
+        <div id="log" class="log-fenster">Warte auf Startbefehl...</div>
+    </div>
+
+    <script>
+        const supabaseUrl = 'https://gfgiwajhdmdbygkoihwy.supabase.co';
+        const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdmZ2l3YWpoZG1kYnlna29paHd5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMwODQ3NjcsImV4cCI6MjA5ODY2MDc2N30.jOs1S4gHjiFvUjVsfoSzzCToFAclHcZvwNw0qu43BB8';
+        const dbClient = supabase.createClient(supabaseUrl, supabaseKey);
+
+        function logge(nachricht) {
+            const logDiv = document.getElementById('log');
+            logDiv.innerText += "\n" + nachricht;
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+
+        async function generierePlan() {
+            logge("--- START ALGORITHMUS (Mit Überstunden & Notfall) ---");
+
+            const resMa = await dbClient.from('Mitarbeiter').select('*');
+            const resWuensche = await dbClient.from('Wuensche').select('*');
+            
+            if (resMa.error || resWuensche.error) {
+                logge("❌ FEHLER beim Laden der Datenbank!");
+                return;
+            }
+
+            const mitarbeiter = resMa.data;
+            const wuensche = resWuensche.data;
+            
+            const bedarfMatrix = {
+                1: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"],
+                2: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"],
+                3: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"],
+                4: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"], 
+                5: ["VOLL", "VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"], 
+                6: ["VOLL", "VOLL", "VOLL", "SAMSTAG", "NACHMITTAG", "FLEXIBEL"]
+            };
+
+            const schichtStunden = { "VOLL": 8.0, "NACHMITTAG": 5.5, "SAMSTAG": 8.0, "FLEXIBEL": 5.0 };
+            const wochentageNamen = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
+            
+            let istStunden = {};
+            let diensteProTag = {}; 
+            mitarbeiter.forEach(ma => { istStunden[ma.id] = 0; });
+
+            const heute = new Date();
+            let zielMonat = heute.getMonth() + 1;
+            let zielJahr = heute.getFullYear();
+            if (zielMonat > 11) { zielMonat = 0; zielJahr += 1; }
+            const tageImMonat = new Date(zielJahr, zielMonat + 1, 0).getDate();
+
+            let fertigerPlan = [];
+
+            for (let tag = 1; tag <= tageImMonat; tag++) {
+                const aktuellesDatum = new Date(zielJahr, zielMonat, tag);
+                const wochentagZahl = aktuellesDatum.getDay(); 
+                
+                if (wochentagZahl === 0) continue; // Sonntags zu
+
+                const datumStr = `${zielJahr}-${String(zielMonat + 1).padStart(2, '0')}-${String(tag).padStart(2, '0')}`;
+                const benoetigteSchichtenHeute = bedarfMatrix[wochentagZahl];
+                
+                logge(`\n📅 Plane ${wochentageNamen[wochentagZahl]}, den ${datumStr}...`);
+
+                for (let gesuchteSchicht of benoetigteSchichtenHeute) {
+                    let schichtVergeben = false;
+
+                    // FAIRNESS-SORTIERUNG
+                    mitarbeiter.sort((a, b) => {
+                        let auslastungA = a.soll_stunden > 0 ? (istStunden[a.id] / a.soll_stunden) : 1;
+                        let auslastungB = b.soll_stunden > 0 ? (istStunden[b.id] / b.soll_stunden) : 1;
+                        return auslastungA - auslastungB;
+                    });
+
+                    // 4-RUNDEN-SYSTEM
+                    for (let runde = 1; runde <= 4; runde++) {
+                        if (schichtVergeben) break; 
+
+                        for (let ma of mitarbeiter) {
+                            
+                            const checkKey = `${ma.id}-${datumStr}`;
+                            if (diensteProTag[checkKey]) continue;
+
+                            // Profil-Prüfung je nach Runde
+                            if (runde === 1) {
+                                if (ma.schicht_profil !== gesuchteSchicht) continue;
+                            } else if (runde === 2) {
+                                if (ma.schicht_profil !== "FLEXIBEL") continue;
+                            } else if (runde === 3) {
+                                if (ma.schicht_profil !== gesuchteSchicht && ma.schicht_profil !== "FLEXIBEL") continue;
+                            } else if (runde === 4) {
+                                if (ma.schicht_profil !== "NOTFALL") continue;
+                            }
+
+                            if (ma.fester_freier_tag === wochentageNamen[wochentagZahl]) continue;
+
+                            // Überstunden-Logik
+                            if (runde === 1 || runde === 2) {
+                                // Striktes Limit
+                                if (istStunden[ma.id] + schichtStunden[gesuchteSchicht] > ma.soll_stunden) continue;
+                            } else if (runde === 3) {
+                                // Puffer: Max 8 Stunden über dem Soll
+                                if (istStunden[ma.id] + schichtStunden[gesuchteSchicht] > ma.soll_stunden + 8.0) continue;
+                            }
+                            // In Runde 4 (Notfall) wird das Limit ignoriert.
+
+                            // Urlaubswünsche
+                            const wunschHeute = wuensche.find(w => w.mitarbeiter_id === ma.id && w.datum === datumStr);
+                            if (wunschHeute) {
+                                if (wunschHeute.typ === "G") continue; 
+                                if (wunschHeute.typ === "V" && (gesuchteSchicht === "VOLL" || gesuchteSchicht === "FLEXIBEL")) continue; 
+                                if (wunschHeute.typ === "N" && (gesuchteSchicht === "VOLL" || gesuchteSchicht === "NACHMITTAG")) continue; 
+                            }
+
+                            fertigerPlan.push({
+                                datum: datumStr,
+                                schicht_code: gesuchteSchicht,
+                                mitarbeiter_id: ma.id
+                            });
+                            
+                            istStunden[ma.id] += schichtStunden[gesuchteSchicht];
+                            diensteProTag[checkKey] = true;
+                            schichtVergeben = true;
+                            
+                            let rundenInfo = "";
+                            if (runde === 2) rundenInfo = " [Springer]";
+                            if (runde === 3) rundenInfo = " [Überstunden-Puffer!]";
+                            if (runde === 4) rundenInfo = " [NOTFALL-Chefs!]";
+
+                            logge(`  -> [${gesuchteSchicht}] besetzt mit ${ma.name} (${istStunden[ma.id]}/${ma.soll_stunden}h)${rundenInfo}`);
+                            break; 
+                        }
+                    }
+
+                    if (!schichtVergeben) {
+                        logge(`  ⚠️ LÜCKE! Selbst die Chefs können [${gesuchteSchicht}] nicht mehr füllen.`);
+                    }
+                }
+            }
+
+            logge("\n💾 Speichere generierten Plan in Supabase...");
+            const resSpeichern = await dbClient.from('Dienstplan').insert(fertigerPlan);
+
+            if (resSpeichern.error) {
+                logge("❌ FEHLER beim Speichern: " + resSpeichern.error.message);
+            } else {
+                logge("✅ ERFOLG! Dienstplan ist fertig und hochgeladen.");
+            }
+        }
+    </script>
+</body>
+</html>
