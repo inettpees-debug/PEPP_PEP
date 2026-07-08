@@ -7,11 +7,11 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <style>
         body { font-family: -apple-system, sans-serif; background-color: #f4f4f9; margin: 0; padding: 20px; color: #333; }
-        .app-container { background: white; padding: 25px; border-radius: 16px; box-shadow: 0 8px 20px rgba(0,0,0,0.08); max-width: 650px; margin: 0 auto; }
+        .app-container { background: white; padding: 25px; border-radius: 16px; box-shadow: 0 8px 20px rgba(0,0,0,0.08); max-width: 750px; margin: 0 auto; }
         
         h1 { font-size: 24px; color: #007AFF; text-align: center; margin-top: 0; padding-bottom: 10px;}
         
-        /* Tab Navigation (Team-Plan zuerst) */
+        /* Tab Navigation */
         .tabs { display: flex; border-bottom: 2px solid #eee; margin-bottom: 20px; }
         .tab { flex: 1; text-align: center; padding: 10px; cursor: pointer; font-weight: bold; color: #999; border-bottom: 3px solid transparent; transition: 0.2s; font-size: 14px;}
         .tab.active { color: #007AFF; border-bottom-color: #007AFF; }
@@ -24,7 +24,7 @@
         .btn-logout { background-color: #f8f9fa; color: #dc3545; border: 1px solid #dc3545; margin-top: 15px;}
         .btn-action { padding: 8px 12px; font-size: 13px; margin-top: 10px; background-color: #ff3b30; color: white; border: none; border-radius: 6px; cursor: pointer; width: 100%; }
         .btn-action.take { background-color: #28a745; }
-        .btn-small { background-color: #f0f0f5; color: #333; width: auto; padding: 8px 15px; border-radius: 6px; border: 1px solid #ddd; }
+        .btn-small { background-color: #f0f0f5; color: #333; width: auto; padding: 8px 15px; border-radius: 6px; border: 1px solid #ddd; font-size: 14px;}
 
         .schicht-liste { display: flex; flex-direction: column; gap: 12px; }
         .schicht-card { background: #f8f9fa; border-left: 5px solid #007AFF; padding: 15px; border-radius: 8px; display: flex; flex-direction: column; }
@@ -38,17 +38,37 @@
         .lade-text { text-align: center; color: #666; font-style: italic; margin-top: 20px;}
         .status-msg { margin-top: 10px; font-weight: bold; font-size: 14px; text-align: center; color: #dc3545; }
 
-        /* Styles für die Dienstplan-Tabelle (Team-Plan) */
-        .pep-tabelle { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 600px; }
-        .pep-tabelle th, .pep-tabelle td { border: 1px solid #e1e1e8; padding: 6px 2px; text-align: center; }
-        .pep-tabelle th { background-color: #f8f9fa; font-weight: bold; font-size: 11px;}
-        .pep-tabelle td:first-child, .pep-tabelle th:first-child { position: sticky; left: 0; background-color: #fff; z-index: 2; text-align: left; padding-left: 10px; box-shadow: 2px 0 4px rgba(0,0,0,0.05);}
-        .pep-tabelle th:first-child { z-index: 3; background-color: #f8f9fa; }
-        .wochenende { background-color: #fcfcfc; }
+        /* --- EXCEL STYLE --- */
+        .excel-container { overflow-x: auto; background: white; margin-top: 15px; }
+        .excel-table { border-collapse: collapse; width: max-content; font-family: 'Calibri', 'Segoe UI', Arial, sans-serif; font-size: 12.5px; }
+        .excel-table td { border: 1px solid #d4d4d4; padding: 4px 6px; text-align: center; color: #000; }
+        .excel-title-row td { border: none; font-size: 18px; font-weight: bold; text-align: left; color: #107c41; padding: 5px 0; }
+        .excel-subtitle-row td { border: none; font-size: 14px; text-align: left; padding-bottom: 15px; color: #555; }
+        .excel-header-row td { background-color: #f3f2f1; font-weight: bold; border-top: 2px solid #000; border-bottom: 2px solid #000; }
+        
+        .excel-name-col { text-align: left !important; font-weight: bold; background-color: #f9f9f9; position: sticky; left: 0; z-index: 2; border-right: 2px solid #000 !important; box-shadow: 2px 0 5px rgba(0,0,0,0.05); }
+        .excel-highlight-row td { background-color: #e6f2ff !important; }
+        .excel-sum-col { font-weight: bold; background-color: #f9f9f9; border-left: 2px solid #000 !important; }
+        .excel-name-end { text-align: left !important; background-color: #f9f9f9; border-left: 2px solid #000 !important; }
+        
         .empty-state { text-align: center; color: #999; font-style: italic; padding: 20px; }
+
+        /* Custom Modal */
+        #custom-modal { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:9999; align-items:center; justify-content:center; backdrop-filter: blur(3px); }
+        .modal-content { background:#fff; padding:25px; border-radius:12px; max-width:400px; width:90%; text-align:center; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
+        #custom-modal-text { font-size: 16px; margin-bottom: 20px; line-height: 1.5; }
+        #custom-modal-buttons { display: flex; gap: 10px; justify-content: center; }
     </style>
 </head>
 <body>
+
+    <!-- Custom Popups statt alert() -->
+    <div id="custom-modal">
+        <div class="modal-content">
+            <p id="custom-modal-text"></p>
+            <div id="custom-modal-buttons"></div>
+        </div>
+    </div>
 
     <div class="app-container">
         <h1>👟 PEPP</h1>
@@ -66,7 +86,6 @@
         <div id="app-view" style="display: none;">
             
             <div class="tabs">
-                <!-- NEU: Team-Plan an erster Stelle -->
                 <div class="tab active" id="tab-team" onclick="switchTab('team')">Team-Plan</div>
                 <div class="tab" id="tab-plan" onclick="switchTab('plan')">Mein Plan</div>
                 <div class="tab" id="tab-boerse" onclick="switchTab('boerse')">Tauschbörse</div>
@@ -74,14 +93,14 @@
 
             <div id="willkommen-text" style="text-align: center; font-weight: bold; margin-bottom: 15px;"></div>
             
-            <!-- NEU: VIEW TEAM-PLAN -->
+            <!-- VIEW: TEAM-PLAN (EXCEL STYLE) -->
             <div id="view-team">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; padding: 0 5px;">
-                    <button class="btn-small" onclick="monatWechseln(-1)">◀</button>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
+                    <button class="btn-small" onclick="monatWechseln(-1)">◀ Letzter</button>
                     <h3 id="team-plan-monat" style="margin: 0; font-size: 16px; color: #007AFF;">Lade...</h3>
-                    <button class="btn-small" onclick="monatWechseln(1)">▶</button>
+                    <button class="btn-small" onclick="monatWechseln(1)">Nächster ▶</button>
                 </div>
-                <div id="team-plan-container" style="overflow-x: auto; border: 1px solid #eee; border-radius: 8px;"></div>
+                <div id="team-plan-container"></div>
             </div>
 
             <!-- VIEW: MEIN PLAN -->
@@ -108,12 +127,33 @@
         const wochenTageNamen = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
         let aktuellerMitarbeiterId = null;
         
-        // Globale Variablen für den Team-Plan Monatsschalter
         let anzeigeMonat = new Date().getMonth() + 1;
         let anzeigeJahr = new Date().getFullYear();
 
         document.addEventListener("DOMContentLoaded", checkSession);
 
+        // --- Custom Alert System ---
+        function showAlert(msg) {
+            document.getElementById('custom-modal').style.display = 'flex';
+            document.getElementById('custom-modal-text').innerText = msg;
+            document.getElementById('custom-modal-buttons').innerHTML = '<button onclick="closeModal()">OK</button>';
+        }
+
+        function showConfirm(msg, onConfirm) {
+            document.getElementById('custom-modal').style.display = 'flex';
+            document.getElementById('custom-modal-text').innerText = msg;
+            document.getElementById('custom-modal-buttons').innerHTML = `
+                <button style="background:#6c757d; width:auto;" onclick="closeModal()">Abbrechen</button>
+                <button style="background:#007AFF; width:auto;" id="confirm-btn">Ja, weiter</button>
+            `;
+            document.getElementById('confirm-btn').onclick = () => { closeModal(); onConfirm(); };
+        }
+
+        function closeModal() {
+            document.getElementById('custom-modal').style.display = 'none';
+        }
+
+        // --- Navigation ---
         function switchTab(tab) {
             document.getElementById('tab-team').className = tab === 'team' ? 'tab active' : 'tab';
             document.getElementById('tab-plan').className = tab === 'plan' ? 'tab active' : 'tab';
@@ -128,6 +168,7 @@
             else ladeTeamPlan();
         }
 
+        // --- Auth ---
         async function checkSession() {
             const { data, error } = await dbClient.auth.getSession();
             if (data.session) loadApp(data.session.user.email);
@@ -162,16 +203,18 @@
             document.getElementById('app-view').style.display = 'block';
 
             const resMa = await dbClient.from('Mitarbeiter').select('*').eq('email', email).single();
-            if (resMa.error || !resMa.data) return alert('Konto nicht mit einem Mitarbeiter verknüpft!');
+            if (resMa.error || !resMa.data) {
+                showAlert('Konto nicht mit einem Mitarbeiter verknüpft!');
+                return;
+            }
 
             aktuellerMitarbeiterId = resMa.data.id;
             document.getElementById('willkommen-text').innerText = `Hallo, ${resMa.data.name}! 👋`;
 
-            // Startseite ist jetzt der Team-Plan
             switchTab('team');
         }
 
-        // --- NEU: TEAM PLAN RENDERER ---
+        // --- EXCEL TEAM PLAN RENDERER ---
         function monatWechseln(offset) {
             anzeigeMonat += offset;
             if (anzeigeMonat > 12) { anzeigeMonat = 1; anzeigeJahr++; }
@@ -183,6 +226,7 @@
             const container = document.getElementById('team-plan-container');
             const titelText = document.getElementById('team-plan-monat');
             const monateNamen = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+            const wochenTageKurz = ["SO", "MO", "DI", "MI", "DO", "FR", "SA"];
             
             titelText.innerText = `${monateNamen[anzeigeMonat - 1]} ${anzeigeJahr}`;
             container.innerHTML = '<div class="lade-text" style="padding:20px;">Lade Excel-Ansicht... ⏳</div>';
@@ -199,127 +243,101 @@
 
             if (resMa.error || resPlan.error) return container.innerHTML = '<div class="error" style="padding:20px;">Fehler beim Laden.</div>';
             
-            const mitarbeiter = resMa.data; 
-            const plan = resPlan.data;
-            const events = resEvents?.data || [];
+            const mitarbeiter = resMa.data; const plan = resPlan.data; const events = resEvents.data || [];
 
             if (plan.length === 0) {
                 container.innerHTML = `<div class="empty-state">Für ${monateNamen[anzeigeMonat - 1]} ist noch kein Dienstplan online.</div>`;
                 return;
             }
 
-            const excelZeiten = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)" };
-            const excelStunden = { "VOLL": "8,0", "SAMSTAG": "8,0", "NACHMITTAG": "5,5", "FLEXIBEL": "5,0", "NOTFALL": "5,0" };
-            const wochenTageKurz = ["SO", "MO", "DI", "MI", "DO", "FR", "SA"];
+            const kuerzel = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)" };
+            const stunden = { "VOLL": "8,0", "SAMSTAG": "8,0", "NACHMITTAG": "5,5", "FLEXIBEL": "5,0", "NOTFALL": "5,0" };
 
-            let html = `
-            <div class="excel-wrapper">
-                <div class="excel-header">
-                    <span style="font-size: 16px;">📊</span> PEP_System_${monateNamen[anzeigeMonat - 1]}_${anzeigeJahr}.xlsx
-                </div>
-                <div class="excel-container">
-                    <table class="excel-table">
-            `;
+            let html = '<div class="excel-container"><table class="excel-table">';
+            html += `<tr class="excel-title-row"><td colspan="15">Personalplan</td></tr>`;
+            html += `<tr class="excel-subtitle-row"><td colspan="15">${monateNamen[anzeigeMonat - 1]} ${anzeigeJahr}</td></tr>`;
 
-            // Spaltenköpfe A-O generieren
-            html += '<tr><th class="excel-col-header"></th>';
-            const cols = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O'];
-            cols.forEach(c => html += `<th class="excel-col-header">${c}</th>`);
-            html += '</tr>';
-
-            let rowNum = 1;
-            function addRow(content, height = 22) {
-                html += `<tr style="height: ${height}px"><th class="excel-row-header">${rowNum++}</th>${content}</tr>`;
-            }
-
-            addRow(`<td colspan="15" class="no-border bold left-align" style="font-size: 18px;">Personalplan</td>`, 30);
-            addRow(`<td colspan="15" class="no-border left-align" style="font-size: 14px;">${monateNamen[anzeigeMonat - 1]} ${anzeigeJahr}</td>`);
-            addRow(`<td colspan="15" class="no-border"></td>`);
-
-            // Blöcke zu je 6 Tagen bauen (wie im Original-Excel)
             let tagZaehler = 1;
+
             while (tagZaehler <= tageImMonat) {
-                let wocheTageArr = [];
+                let wocheTage = [];
                 for (let i = 0; i < 6; i++) {
                     if (tagZaehler > tageImMonat) break;
                     let date = new Date(anzeigeJahr, anzeigeMonat - 1, tagZaehler);
-                    if (date.getDay() === 0) { // Sonntage überspringen, genau wie im Download
-                        tagZaehler++; 
-                        date = new Date(anzeigeJahr, anzeigeMonat - 1, tagZaehler);
-                        if (tagZaehler > tageImMonat) break;
+                    if (date.getDay() === 0) { 
+                        // Sonntag überspringen, außer es ist "OFFEN_SO"
+                        const datumStr = `${anzeigeJahr}-${String(anzeigeMonat).padStart(2, '0')}-${String(tagZaehler).padStart(2, '0')}`;
+                        const ev = events.find(e => e.datum === datumStr && e.kategorie === "OFFEN_SO");
+                        if(!ev) {
+                            tagZaehler++; 
+                            date = new Date(anzeigeJahr, anzeigeMonat - 1, tagZaehler); 
+                            if (tagZaehler > tageImMonat) break; 
+                        }
                     }
-                    wocheTageArr.push(tagZaehler);
-                    tagZaehler++;
+                    wocheTage.push(tagZaehler); tagZaehler++;
                 }
-                if (wocheTageArr.length === 0) break;
+                if (wocheTage.length === 0) break;
 
-                // Zeile: Wochentage & Events
-                let rowWT = '<td class="no-border"></td>';
-                wocheTageArr.forEach((tag) => {
+                // 1. Header Row (Wochentage / Event-Namen)
+                html += `<tr class="excel-header-row"><td class="excel-name-col"></td>`;
+                wocheTage.forEach(tag => {
+                    let date = new Date(anzeigeJahr, anzeigeMonat - 1, tag);
                     const datumStr = `${anzeigeJahr}-${String(anzeigeMonat).padStart(2, '0')}-${String(tag).padStart(2, '0')}`;
                     const ev = events.find(e => e.datum === datumStr);
-                    let date = new Date(anzeigeJahr, anzeigeMonat - 1, tag);
                     let text = (ev && ev.titel) ? ev.titel : wochenTageKurz[date.getDay()];
-                    rowWT += `<td colspan="2" class="black-border bold" style="font-size: ${(ev && ev.titel)?'10px':'12px'};">${text}</td>`;
+                    html += `<td colspan="2">${text}</td>`;
                 });
-                for(let i=wocheTageArr.length; i<6; i++) rowWT += '<td colspan="2" class="no-border"></td>';
-                rowWT += '<td colspan="2" class="no-border"></td>';
-                addRow(rowWT);
+                for(let i = wocheTage.length; i < 6; i++) html += `<td colspan="2"></td>`;
+                html += `<td rowspan="2" class="excel-sum-col" style="font-size: 10px;">Std.</td>`;
+                html += `<td rowspan="2" class="excel-name-end"></td></tr>`;
 
-                // Zeile: Datum
-                let rowDatum = '<td class="no-border"></td>';
-                wocheTageArr.forEach((tag) => {
-                    rowDatum += `<td colspan="2" class="black-border">${String(tag).padStart(2, '0')}. ${monateNamen[anzeigeMonat - 1].substring(0,3)}</td>`;
+                // 2. Header Row (Datum)
+                html += `<tr class="excel-header-row"><td class="excel-name-col" style="border-bottom: 2px solid #000;">Name</td>`;
+                wocheTage.forEach(tag => {
+                    let text = `${String(tag).padStart(2, '0')}. ${monateNamen[anzeigeMonat - 1].substring(0,3)}`;
+                    html += `<td colspan="2" style="border-bottom: 2px solid #000;">${text}</td>`;
                 });
-                for(let i=wocheTageArr.length; i<6; i++) rowDatum += '<td colspan="2" class="no-border"></td>';
-                rowDatum += '<td colspan="2" class="no-border"></td>';
-                addRow(rowDatum);
+                for(let i = wocheTage.length; i < 6; i++) html += `<td colspan="2" style="border-bottom: 2px solid #000;"></td>`;
+                html += `</tr>`;
 
-                // Mitarbeiter Zeilen
+                // Mitarbeiter Data Rows
                 mitarbeiter.forEach(ma => {
+                    let rowClass = ma.id === aktuellerMitarbeiterId ? "excel-highlight-row" : "";
+                    html += `<tr class="${rowClass}"><td class="excel-name-col">${ma.name}</td>`;
                     let wochenStunden = 0;
-                    let maRow = `<td class="black-border bold left-align">${ma.name}</td>`;
 
-                    wocheTageArr.forEach(tag => {
+                    wocheTage.forEach(tag => {
                         const datumStr = `${anzeigeJahr}-${String(anzeigeMonat).padStart(2, '0')}-${String(tag).padStart(2, '0')}`;
                         const schicht = plan.find(s => s.mitarbeiter_id === ma.id && s.datum === datumStr);
-                        const ev = events.find(e => e.datum === datumStr);
-                        
-                        let textZeit = "";
-                        let textSt = "";
-                        let bgStyle = (ma.id === aktuellerMitarbeiterId) ? "background-color: #e6f2ff;" : "";
 
                         if (schicht) {
                             if (schicht.schicht_code === "FEIERTAG") {
-                                textZeit = ev ? ev.titel : "FEIERTAG";
-                                textSt = "8,0";
+                                const ev = events.find(e => e.datum === datumStr);
+                                html += `<td>${ev ? ev.titel : "FEIERTAG"}</td><td>8,0</td>`;
                                 wochenStunden += 8.0;
                             } else {
-                                textZeit = excelZeiten[schicht.schicht_code] || "";
-                                textSt = excelStunden[schicht.schicht_code] || "";
-                                if (textSt) wochenStunden += parseFloat(textSt.replace(',', '.'));
+                                html += `<td>${kuerzel[schicht.schicht_code] || schicht.schicht_code}</td><td>${stunden[schicht.schicht_code] || "0,0"}</td>`;
+                                if(stunden[schicht.schicht_code]) wochenStunden += parseFloat(stunden[schicht.schicht_code].replace(',', '.'));
                             }
+                        } else {
+                            html += `<td></td><td></td>`;
                         }
-                        maRow += `<td class="black-border" style="${bgStyle}">${textZeit}</td><td class="black-border" style="${bgStyle}">${textSt}</td>`;
                     });
-
-                    for(let i=wocheTageArr.length; i<6; i++) maRow += '<td colspan="2" class="no-border"></td>';
-
-                    let summeTxt = wochenStunden > 0 ? wochenStunden.toFixed(1).replace('.', ',') : "";
-                    maRow += `<td class="black-border bold">${summeTxt}</td>`;
-                    maRow += `<td class="black-border bold left-align">${ma.name}</td>`;
-                    addRow(maRow);
+                    for(let i = wocheTage.length; i < 6; i++) html += `<td></td><td></td>`;
+                    
+                    let sumText = wochenStunden > 0 ? wochenStunden.toFixed(1).replace('.', ',') : "";
+                    html += `<td class="excel-sum-col">${sumText}</td><td class="excel-name-end">${ma.name}</td></tr>`;
                 });
-
-                addRow(`<td colspan="15" class="no-border"></td>`);
-                addRow(`<td colspan="15" class="no-border"></td>`);
+                
+                // Abstand zwischen den Wochen
+                html += `<tr><td colspan="15" style="border: none; height: 20px;"></td></tr>`;
             }
 
-            html += `</table></div></div>`;
+            html += '</table></div>';
             container.innerHTML = html;
         }
 
-        // --- EXISTIERENDE LOGIK FÜR MEIN PLAN & BÖRSE ---
+        // --- MEIN PLAN & BÖRSE ---
         async function ladeMeinPlan() {
             const container = document.getElementById('plan-container');
             const heuteDatum = new Date().toISOString().split('T')[0];
@@ -407,26 +425,31 @@
             });
         }
 
-        async function schichtZuruecknehmen(anfrage_id) {
-            if (!confirm("Möchtest du das Abgeben dieser Schicht wirklich rückgängig machen?")) return;
-            const { error } = await dbClient.from('Schicht_Anfragen').delete().eq('id', anfrage_id);
-            if (error) alert("Fehler: " + error.message);
-            else { ladeMeinPlan(); if (document.getElementById('view-boerse').style.display === 'block') ladeBoerse(); }
+        function schichtZuruecknehmen(anfrage_id) {
+            showConfirm("Möchtest du das Abgeben dieser Schicht wirklich rückgängig machen?", async () => {
+                const { error } = await dbClient.from('Schicht_Anfragen').delete().eq('id', anfrage_id);
+                if (error) showAlert("Fehler: " + error.message);
+                else { ladeMeinPlan(); if (document.getElementById('view-boerse').style.display === 'block') ladeBoerse(); }
+            });
         }
 
-        async function schichtAbgeben(datum, schicht_code) {
-            if (!confirm("Möchtest du diese Schicht wirklich freigeben? Du bleibst dafür verantwortlich, bis die Chefin einen Tausch genehmigt!")) return;
-            const { error } = await dbClient.from('Schicht_Anfragen').insert([{ datum: datum, schicht_code: schicht_code, von_mitarbeiter_id: aktuellerMitarbeiterId, status: 'OFFEN' }]);
-            if (error) alert("Fehler: " + error.message);
-            else ladeMeinPlan();
+        function schichtAbgeben(datum, schicht_code) {
+            showConfirm("Möchtest du diese Schicht wirklich freigeben?\nDu bleibst dafür verantwortlich, bis die Chefin einen Tausch genehmigt!", async () => {
+                const { error } = await dbClient.from('Schicht_Anfragen').insert([{ datum: datum, schicht_code: schicht_code, von_mitarbeiter_id: aktuellerMitarbeiterId, status: 'OFFEN' }]);
+                if (error) showAlert("Fehler: " + error.message);
+                else ladeMeinPlan();
+            });
         }
 
-        async function schichtUebernehmen(anfrage_id) {
-            let willTauschen = confirm("Möchtest du diese Schicht übernehmen?\n\nHinweis: Wenn du bereits viele Stunden hast, bittet dich die Chefin evtl., dafür eine andere Schicht abzugeben. Anfrage jetzt an Chefin senden?");
-            if (!willTauschen) return;
-            const { error } = await dbClient.from('Schicht_Anfragen').update({ fuer_mitarbeiter_id: aktuellerMitarbeiterId, status: 'ANGEFRAGT' }).eq('id', anfrage_id);
-            if (error) alert("Fehler: " + error.message);
-            else { alert("Anfrage wurde an die Chefin gesendet! Sobald sie bestätigt, erscheint die Schicht in deinem Plan."); ladeBoerse(); }
+        function schichtUebernehmen(anfrage_id) {
+            showConfirm("Möchtest du diese Schicht übernehmen?\n\nHinweis: Wenn du bereits viele Stunden hast, bittet dich die Chefin evtl., dafür eine andere Schicht abzugeben.", async () => {
+                const { error } = await dbClient.from('Schicht_Anfragen').update({ fuer_mitarbeiter_id: aktuellerMitarbeiterId, status: 'ANGEFRAGT' }).eq('id', anfrage_id);
+                if (error) showAlert("Fehler: " + error.message);
+                else { 
+                    showAlert("Anfrage wurde an die Chefin gesendet! Sobald sie bestätigt, erscheint die Schicht in deinem Plan."); 
+                    ladeBoerse(); 
+                }
+            });
         }
     </script>
 </body>
