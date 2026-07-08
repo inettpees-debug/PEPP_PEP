@@ -11,42 +11,43 @@
         
         h1 { font-size: 24px; color: #007AFF; text-align: center; margin-top: 0; border-bottom: 2px solid #f0f0f5; padding-bottom: 15px;}
         
-        .selector-box { margin-bottom: 25px; }
-        label { display: block; font-size: 14px; font-weight: bold; margin-bottom: 8px; color: #555; }
-        select { width: 100%; padding: 12px; border: 2px solid #e1e1e8; border-radius: 8px; font-size: 16px; background-color: #fafafa; margin-bottom: 15px; }
+        .form-group { margin-bottom: 15px; }
+        input { width: 100%; padding: 12px; border: 2px solid #e1e1e8; border-radius: 8px; font-size: 16px; background-color: #fafafa; box-sizing: border-box; }
         
         button { background-color: #007AFF; color: white; border: none; padding: 15px; font-size: 16px; font-weight: bold; border-radius: 8px; cursor: pointer; width: 100%; transition: 0.2s; }
         button:hover { background-color: #0056b3; }
+        .btn-logout { background-color: #f8f9fa; color: #dc3545; border: 1px solid #dc3545; margin-top: 15px;}
 
-        /* Kacheln für die Schichten */
         .schicht-liste { margin-top: 20px; display: flex; flex-direction: column; gap: 12px; }
         .schicht-card { background: #f8f9fa; border-left: 5px solid #007AFF; padding: 15px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; }
-        .schicht-card.frei { border-left-color: #28a745; background: #f0fff4; }
         .schicht-card.feiertag { border-left-color: #ffc107; background: #fffcf0; }
         
         .datum { font-weight: bold; font-size: 16px; }
         .wochentag { font-size: 12px; color: #666; text-transform: uppercase; letter-spacing: 1px; }
         .zeit { font-size: 16px; font-weight: bold; background: white; padding: 5px 10px; border-radius: 6px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
-        
         .event-info { font-size: 12px; color: #d63384; font-weight: bold; margin-top: 5px; }
-        .lade-text { text-align: center; color: #666; font-style: italic; }
+        
+        .lade-text { text-align: center; color: #666; font-style: italic; margin-top: 20px;}
+        .status-msg { margin-top: 10px; font-weight: bold; font-size: 14px; text-align: center; color: #dc3545; }
     </style>
 </head>
 <body>
 
     <div class="app-container">
-        <h1>PEPP Dienstplan</h1>
-        
-        <div class="selector-box">
-            <label>Wer bist du?</label>
-            <select id="mitarbeiter-select">
-                <option value="">Bitte Namen wählen...</option>
-                </select>
-            <button onclick="ladeMeinPlan()">Meinen Plan anzeigen</button>
+        <h1>👟 Mein Dienstplan</h1>
+
+        <div id="login-view">
+            <p style="text-align: center; color: #666;">Bitte melde dich an.</p>
+            <div class="form-group"><input type="email" id="auth-email" placeholder="E-Mail Adresse"></div>
+            <div class="form-group"><input type="password" id="auth-password" placeholder="Passwort"></div>
+            <button onclick="login()">Einloggen</button>
+            <div id="auth-error" class="status-msg"></div>
         </div>
 
-        <div id="plan-container" class="schicht-liste">
-            <div class="lade-text">Wähle deinen Namen und klicke auf den Button, um deine Schichten zu sehen.</div>
+        <div id="app-view" style="display: none;">
+            <div id="willkommen-text" style="text-align: center; font-weight: bold; margin-bottom: 15px;"></div>
+            <div id="plan-container" class="schicht-liste"></div>
+            <button class="btn-logout" onclick="logout()">Abmelden</button>
         </div>
     </div>
 
@@ -55,84 +56,83 @@
         const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdmZ2l3YWpoZG1kYnlna29paHd5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMwODQ3NjcsImV4cCI6MjA5ODY2MDc2N30.jOs1S4gHjiFvUjVsfoSzzCToFAclHcZvwNw0qu43BB8';
         const dbClient = supabase.createClient(supabaseUrl, supabaseKey);
 
-        const zeiten = {
-            "VOLL": "10:00 - 18:30",
-            "SAMSTAG": "10:00 - 18:30",
-            "NACHMITTAG": "13:00 - 18:30",
-            "FLEXIBEL": "10:00 - 15:00",
-            "NOTFALL": "Joker-Schicht",
-            "FEIERTAG": "Bezahlt Frei"
-        };
+        const zeiten = { "VOLL": "10:00 - 18:30", "SAMSTAG": "10:00 - 18:30", "NACHMITTAG": "13:00 - 18:30", "FLEXIBEL": "10:00 - 15:00", "NOTFALL": "Joker-Schicht", "FEIERTAG": "Bezahlt Frei" };
         const wochenTageNamen = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
+        let aktuellerMitarbeiterId = null;
 
-        // Beim Start alle Mitarbeiter laden
-        document.addEventListener("DOMContentLoaded", async () => {
-            const { data, error } = await dbClient.from('Mitarbeiter').select('*').order('name');
-            if (error) return console.error(error);
+        document.addEventListener("DOMContentLoaded", checkSession);
+
+        async function checkSession() {
+            const { data, error } = await dbClient.auth.getSession();
+            if (data.session) loadApp(data.session.user.email);
+            else showLogin();
+        }
+
+        async function login() {
+            const email = document.getElementById('auth-email').value;
+            const password = document.getElementById('auth-password').value;
+            const btn = document.querySelector('#login-view button');
             
-            const select = document.getElementById('mitarbeiter-select');
-            data.forEach(ma => {
-                let option = document.createElement('option');
-                option.value = ma.id;
-                option.text = ma.name;
-                select.appendChild(option);
-            });
-        });
+            btn.innerText = "Prüfe...";
+            const { data, error } = await dbClient.auth.signInWithPassword({ email, password });
+            btn.innerText = "Einloggen";
+
+            if (error) document.getElementById('auth-error').innerText = error.message;
+            else checkSession();
+        }
+
+        async function logout() {
+            await dbClient.auth.signOut();
+            location.reload();
+        }
+
+        function showLogin() {
+            document.getElementById('login-view').style.display = 'block';
+            document.getElementById('app-view').style.display = 'none';
+        }
+
+        async function loadApp(email) {
+            document.getElementById('login-view').style.display = 'none';
+            document.getElementById('app-view').style.display = 'block';
+            document.getElementById('plan-container').innerHTML = '<div class="lade-text">Lade deine Schichten... ⏳</div>';
+
+            const resMa = await dbClient.from('Mitarbeiter').select('*').eq('email', email).single();
+            
+            if (resMa.error || !resMa.data) {
+                document.getElementById('plan-container').innerHTML = '<div class="lade-text" style="color:red;">Konto nicht mit einem Mitarbeiter verknüpft!</div>';
+                return;
+            }
+
+            aktuellerMitarbeiterId = resMa.data.id;
+            document.getElementById('willkommen-text').innerText = `Hallo, ${resMa.data.name}! 👋`;
+
+            ladeMeinPlan();
+        }
 
         async function ladeMeinPlan() {
-            const maId = document.getElementById('mitarbeiter-select').value;
             const container = document.getElementById('plan-container');
-            
-            if (!maId) {
-                container.innerHTML = '<div class="lade-text" style="color: red;">Bitte wähle zuerst deinen Namen aus!</div>';
-                return;
-            }
-
-            container.innerHTML = '<div class="lade-text">Lade Daten aus der Zentrale... ⏳</div>';
-
-            // Hol den Dienstplan für diesen Mitarbeiter (Ab heute)
             const heuteDatum = new Date().toISOString().split('T')[0];
-            const resPlan = await dbClient.from('Dienstplan').select('*').eq('mitarbeiter_id', maId).gte('datum', heuteDatum).order('datum');
+            
+            const resPlan = await dbClient.from('Dienstplan').select('*').eq('mitarbeiter_id', aktuellerMitarbeiterId).gte('datum', heuteDatum).order('datum');
             const resEvents = await dbClient.from('Besondere_Tage').select('*').gte('datum', heuteDatum);
 
-            if (resPlan.error || resEvents.error) {
-                container.innerHTML = '<div class="lade-text" style="color: red;">Fehler beim Laden.</div>';
-                return;
-            }
+            if (resPlan.error || resEvents.error) return container.innerHTML = '<div class="lade-text" style="color: red;">Fehler beim Laden.</div>';
+            
+            const meinPlan = resPlan.data; const events = resEvents.data;
 
-            const meinPlan = resPlan.data;
-            const events = resEvents.data;
-
-            if (meinPlan.length === 0) {
-                container.innerHTML = '<div class="lade-text">Du bist aktuell für keine anstehenden Schichten eingeteilt. 🎉</div>';
-                return;
-            }
-
-            container.innerHTML = ''; // Leeren für die Kacheln
-
+            if (meinPlan.length === 0) return container.innerHTML = '<div class="lade-text">Du hast aktuell keine anstehenden Schichten. 🎉</div>';
+            
+            container.innerHTML = '';
             meinPlan.forEach(schicht => {
-                let d = new Date(schicht.datum);
-                let tagName = wochenTageNamen[d.getDay()];
+                let d = new Date(schicht.datum); let tagName = wochenTageNamen[d.getDay()];
                 let datumDe = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth()+1).padStart(2, '0')}.`;
-                
                 let uhranzeige = zeiten[schicht.schicht_code] || "Eingeteilt";
-                let kachelKlasse = "schicht-card";
-                if (schicht.schicht_code === "FEIERTAG") kachelKlasse += " feiertag";
-
-                // Prüfen ob ein besonderes Event an dem Tag ist
+                let kachelKlasse = schicht.schicht_code === "FEIERTAG" ? "schicht-card feiertag" : "schicht-card";
+                
                 const eventHeute = events.find(e => e.datum === schicht.datum);
                 let eventHtml = eventHeute && eventHeute.titel ? `<div class="event-info">ℹ️ ${eventHeute.titel}</div>` : "";
 
-                container.innerHTML += `
-                    <div class="${kachelKlasse}">
-                        <div>
-                            <div class="wochentag">${tagName}</div>
-                            <div class="datum">${datumDe}</div>
-                            ${eventHtml}
-                        </div>
-                        <div class="zeit">${uhranzeige}</div>
-                    </div>
-                `;
+                container.innerHTML += `<div class="${kachelKlasse}"><div><div class="wochentag">${tagName}</div><div class="datum">${datumDe}</div>${eventHtml}</div><div class="zeit">${uhranzeige}</div></div>`;
             });
         }
     </script>
