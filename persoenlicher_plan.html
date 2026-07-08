@@ -7,13 +7,13 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <style>
         body { font-family: -apple-system, sans-serif; background-color: #f4f4f9; margin: 0; padding: 20px; color: #333; }
-        .app-container { background: white; padding: 25px; border-radius: 16px; box-shadow: 0 8px 20px rgba(0,0,0,0.08); max-width: 500px; margin: 0 auto; }
+        .app-container { background: white; padding: 25px; border-radius: 16px; box-shadow: 0 8px 20px rgba(0,0,0,0.08); max-width: 650px; margin: 0 auto; }
         
         h1 { font-size: 24px; color: #007AFF; text-align: center; margin-top: 0; padding-bottom: 10px;}
         
-        /* Tab Navigation */
+        /* Tab Navigation (Team-Plan zuerst) */
         .tabs { display: flex; border-bottom: 2px solid #eee; margin-bottom: 20px; }
-        .tab { flex: 1; text-align: center; padding: 10px; cursor: pointer; font-weight: bold; color: #999; border-bottom: 3px solid transparent; transition: 0.2s;}
+        .tab { flex: 1; text-align: center; padding: 10px; cursor: pointer; font-weight: bold; color: #999; border-bottom: 3px solid transparent; transition: 0.2s; font-size: 14px;}
         .tab.active { color: #007AFF; border-bottom-color: #007AFF; }
 
         .form-group { margin-bottom: 15px; }
@@ -24,6 +24,7 @@
         .btn-logout { background-color: #f8f9fa; color: #dc3545; border: 1px solid #dc3545; margin-top: 15px;}
         .btn-action { padding: 8px 12px; font-size: 13px; margin-top: 10px; background-color: #ff3b30; color: white; border: none; border-radius: 6px; cursor: pointer; width: 100%; }
         .btn-action.take { background-color: #28a745; }
+        .btn-small { background-color: #f0f0f5; color: #333; width: auto; padding: 8px 15px; border-radius: 6px; border: 1px solid #ddd; }
 
         .schicht-liste { display: flex; flex-direction: column; gap: 12px; }
         .schicht-card { background: #f8f9fa; border-left: 5px solid #007AFF; padding: 15px; border-radius: 8px; display: flex; flex-direction: column; }
@@ -36,6 +37,15 @@
         
         .lade-text { text-align: center; color: #666; font-style: italic; margin-top: 20px;}
         .status-msg { margin-top: 10px; font-weight: bold; font-size: 14px; text-align: center; color: #dc3545; }
+
+        /* Styles für die Dienstplan-Tabelle (Team-Plan) */
+        .pep-tabelle { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 600px; }
+        .pep-tabelle th, .pep-tabelle td { border: 1px solid #e1e1e8; padding: 6px 2px; text-align: center; }
+        .pep-tabelle th { background-color: #f8f9fa; font-weight: bold; font-size: 11px;}
+        .pep-tabelle td:first-child, .pep-tabelle th:first-child { position: sticky; left: 0; background-color: #fff; z-index: 2; text-align: left; padding-left: 10px; box-shadow: 2px 0 4px rgba(0,0,0,0.05);}
+        .pep-tabelle th:first-child { z-index: 3; background-color: #f8f9fa; }
+        .wochenende { background-color: #fcfcfc; }
+        .empty-state { text-align: center; color: #999; font-style: italic; padding: 20px; }
     </style>
 </head>
 <body>
@@ -43,6 +53,7 @@
     <div class="app-container">
         <h1>👟 PEPP</h1>
 
+        <!-- LOGIN BEREICH -->
         <div id="login-view">
             <p style="text-align: center; color: #666;">Bitte melde dich an.</p>
             <div class="form-group"><input type="email" id="auth-email" placeholder="E-Mail Adresse"></div>
@@ -51,19 +62,34 @@
             <div id="auth-error" class="status-msg"></div>
         </div>
 
+        <!-- APP BEREICH -->
         <div id="app-view" style="display: none;">
             
             <div class="tabs">
-                <div class="tab active" id="tab-plan" onclick="switchTab('plan')">Mein Plan</div>
+                <!-- NEU: Team-Plan an erster Stelle -->
+                <div class="tab active" id="tab-team" onclick="switchTab('team')">Team-Plan</div>
+                <div class="tab" id="tab-plan" onclick="switchTab('plan')">Mein Plan</div>
                 <div class="tab" id="tab-boerse" onclick="switchTab('boerse')">Tauschbörse</div>
             </div>
 
             <div id="willkommen-text" style="text-align: center; font-weight: bold; margin-bottom: 15px;"></div>
             
-            <div id="view-plan">
+            <!-- NEU: VIEW TEAM-PLAN -->
+            <div id="view-team">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; padding: 0 5px;">
+                    <button class="btn-small" onclick="monatWechseln(-1)">◀</button>
+                    <h3 id="team-plan-monat" style="margin: 0; font-size: 16px; color: #007AFF;">Lade...</h3>
+                    <button class="btn-small" onclick="monatWechseln(1)">▶</button>
+                </div>
+                <div id="team-plan-container" style="overflow-x: auto; border: 1px solid #eee; border-radius: 8px;"></div>
+            </div>
+
+            <!-- VIEW: MEIN PLAN -->
+            <div id="view-plan" style="display: none;">
                 <div id="plan-container" class="schicht-liste"></div>
             </div>
 
+            <!-- VIEW: TAUSCHBÖRSE -->
             <div id="view-boerse" style="display: none;">
                 <p style="font-size: 13px; color: #666; margin-bottom: 15px;">Hier siehst du offene Schichten. Wenn du eine übernimmst, muss die Chefin dies final bestätigen.</p>
                 <div id="boerse-container" class="schicht-liste"></div>
@@ -81,16 +107,25 @@
         const zeiten = { "VOLL": "10:00 - 18:30", "SAMSTAG": "10:00 - 18:30", "NACHMITTAG": "13:00 - 18:30", "FLEXIBEL": "10:00 - 15:00", "NOTFALL": "Joker", "FEIERTAG": "Bezahlt Frei" };
         const wochenTageNamen = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
         let aktuellerMitarbeiterId = null;
+        
+        // Globale Variablen für den Team-Plan Monatsschalter
+        let anzeigeMonat = new Date().getMonth() + 1;
+        let anzeigeJahr = new Date().getFullYear();
 
         document.addEventListener("DOMContentLoaded", checkSession);
 
         function switchTab(tab) {
+            document.getElementById('tab-team').className = tab === 'team' ? 'tab active' : 'tab';
             document.getElementById('tab-plan').className = tab === 'plan' ? 'tab active' : 'tab';
             document.getElementById('tab-boerse').className = tab === 'boerse' ? 'tab active' : 'tab';
+            
+            document.getElementById('view-team').style.display = tab === 'team' ? 'block' : 'none';
             document.getElementById('view-plan').style.display = tab === 'plan' ? 'block' : 'none';
             document.getElementById('view-boerse').style.display = tab === 'boerse' ? 'block' : 'none';
+            
             if (tab === 'boerse') ladeBoerse();
-            else ladeMeinPlan();
+            else if (tab === 'plan') ladeMeinPlan();
+            else ladeTeamPlan();
         }
 
         async function checkSession() {
@@ -100,15 +135,15 @@
         }
 
         async function login() {
-            const email = document.getElementById('auth-email').value;
-            const password = document.getElementById('auth-password').value;
+            const email = document.getElementById('auth-email').value.trim();
+            const password = document.getElementById('auth-password').value.trim();
             const btn = document.querySelector('#login-view button');
             
             btn.innerText = "Prüfe...";
             const { data, error } = await dbClient.auth.signInWithPassword({ email, password });
             btn.innerText = "Einloggen";
 
-            if (error) document.getElementById('auth-error').innerText = error.message;
+            if (error) document.getElementById('auth-error').innerText = "Fehler: " + error.message;
             else checkSession();
         }
 
@@ -125,17 +160,97 @@
         async function loadApp(email) {
             document.getElementById('login-view').style.display = 'none';
             document.getElementById('app-view').style.display = 'block';
-            document.getElementById('plan-container').innerHTML = '<div class="lade-text">Lade deine Schichten... ⏳</div>';
 
             const resMa = await dbClient.from('Mitarbeiter').select('*').eq('email', email).single();
-            if (resMa.error || !resMa.data) return document.getElementById('plan-container').innerHTML = '<div class="lade-text" style="color:red;">Konto nicht mit einem Mitarbeiter verknüpft!</div>';
+            if (resMa.error || !resMa.data) return alert('Konto nicht mit einem Mitarbeiter verknüpft!');
 
             aktuellerMitarbeiterId = resMa.data.id;
             document.getElementById('willkommen-text').innerText = `Hallo, ${resMa.data.name}! 👋`;
 
-            ladeMeinPlan();
+            // Startseite ist jetzt der Team-Plan
+            switchTab('team');
         }
 
+        // --- NEU: TEAM PLAN RENDERER ---
+        function monatWechseln(offset) {
+            anzeigeMonat += offset;
+            if (anzeigeMonat > 12) { anzeigeMonat = 1; anzeigeJahr++; }
+            if (anzeigeMonat < 1) { anzeigeMonat = 12; anzeigeJahr--; }
+            ladeTeamPlan();
+        }
+
+        async function ladeTeamPlan() {
+            const container = document.getElementById('team-plan-container');
+            const titelText = document.getElementById('team-plan-monat');
+            const monateNamen = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+            
+            titelText.innerText = `${monateNamen[anzeigeMonat - 1]} ${anzeigeJahr}`;
+            container.innerHTML = '<div class="lade-text" style="padding:20px;">Lade Dienstplan... ⏳</div>';
+            
+            let startDatum = `${anzeigeJahr}-${String(anzeigeMonat).padStart(2,'0')}-01`;
+            let tageImMonat = new Date(anzeigeJahr, anzeigeMonat, 0).getDate();
+            let endDatum = `${anzeigeJahr}-${String(anzeigeMonat).padStart(2,'0')}-${tageImMonat}`;
+
+            const [resMa, resPlan] = await Promise.all([
+                dbClient.from('Mitarbeiter').select('*').order('name'),
+                dbClient.from('Dienstplan').select('*').gte('datum', startDatum).lte('datum', endDatum)
+            ]);
+
+            if (resMa.error || resPlan.error) return container.innerHTML = '<div class="error" style="padding:20px;">Fehler beim Laden.</div>';
+            
+            const mitarbeiter = resMa.data; const plan = resPlan.data;
+
+            if (plan.length === 0) {
+                container.innerHTML = `<div class="empty-state">Für ${monateNamen[anzeigeMonat - 1]} ist noch kein Dienstplan online.</div>`;
+                return;
+            }
+
+            const kuerzel = { "VOLL": "V", "SAMSTAG": "S", "NACHMITTAG": "N", "FLEXIBEL": "F", "NOTFALL": "J", "FEIERTAG": "FT" };
+            const farben = { "VOLL": "#e6f7ff", "SAMSTAG": "#fffbe6", "NACHMITTAG": "#f6ffed", "FLEXIBEL": "#f9f0ff", "FEIERTAG": "#ffccc7", "NOTFALL": "#fff0f6" };
+            const wochentageKurz = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+
+            let html = '<table class="pep-tabelle"><thead><tr><th>Team</th>';
+            for (let t = 1; t <= tageImMonat; t++) {
+                let d = new Date(anzeigeJahr, anzeigeMonat - 1, t);
+                let thClass = (d.getDay() === 0) ? 'class="wochenende"' : '';
+                html += `<th ${thClass}>${wochentageKurz[d.getDay()]}<br>${String(t).padStart(2,'0')}.</th>`;
+            }
+            html += '</tr></thead><tbody>';
+
+            mitarbeiter.forEach(ma => {
+                // Den eigenen Namen in der Tabelle hervorheben
+                let nameHtml = ma.id === aktuellerMitarbeiterId ? `<strong style="color:#007AFF;">${ma.name}</strong>` : `<strong>${ma.name}</strong>`;
+                html += `<tr><td>${nameHtml}</td>`;
+                for (let t = 1; t <= tageImMonat; t++) {
+                    let datumStr = `${anzeigeJahr}-${String(anzeigeMonat).padStart(2,'0')}-${String(t).padStart(2,'0')}`;
+                    let schicht = plan.find(s => s.mitarbeiter_id === ma.id && s.datum === datumStr);
+                    let tdClass = (new Date(anzeigeJahr, anzeigeMonat - 1, t).getDay() === 0) ? 'class="wochenende"' : '';
+                    
+                    if (schicht) {
+                        let c = kuerzel[schicht.schicht_code] || "?"; let f = farben[schicht.schicht_code] || "#fff";
+                        // Eigene Schichten werden mit einem dunkleren Rand versehen, damit man sie sofort sieht
+                        let borderStyle = ma.id === aktuellerMitarbeiterId ? 'border: 2px solid #007AFF;' : '';
+                        html += `<td ${tdClass} style="background-color:${f}; ${borderStyle}" title="${schicht.schicht_code}">${c}</td>`;
+                    } else {
+                        html += `<td ${tdClass}></td>`;
+                    }
+                }
+                html += '</tr>';
+            });
+
+            html += '</tbody></table>';
+            html += `<div style="padding: 10px; font-size: 11px; color: #666; display: flex; gap: 10px; flex-wrap: wrap; background: #fff;">
+                <span><strong style="background:#e6f7ff; padding:2px 4px; border:1px solid #ccc;">V</strong> Voll</span>
+                <span><strong style="background:#f6ffed; padding:2px 4px; border:1px solid #ccc;">N</strong> Nachmittag</span>
+                <span><strong style="background:#f9f0ff; padding:2px 4px; border:1px solid #ccc;">F</strong> Flexibel</span>
+                <span><strong style="background:#fffbe6; padding:2px 4px; border:1px solid #ccc;">S</strong> Samstag</span>
+                <span><strong style="background:#ffccc7; padding:2px 4px; border:1px solid #ccc;">FT</strong> Feiertag</span>
+            </div>`;
+
+            container.innerHTML = html;
+        }
+
+        // --- EXISTIERENDE LOGIK FÜR MEIN PLAN & BÖRSE ---
         async function ladeMeinPlan() {
             const container = document.getElementById('plan-container');
             const heuteDatum = new Date().toISOString().split('T')[0];
@@ -158,11 +273,9 @@
                 let datumDe = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth()+1).padStart(2, '0')}.`;
                 let uhranzeige = zeiten[schicht.schicht_code];
                 
-                // Prüfen ob bereits eine Tauschanfrage existiert
                 const anfrage = meineAnfragen.find(a => a.datum === schicht.datum && a.schicht_code === schicht.schicht_code);
                 
-                let buttonHtml = '';
-                let statusHtml = '';
+                let buttonHtml = ''; let statusHtml = '';
 
                 if (anfrage) {
                     if (anfrage.status === 'OFFEN') {
@@ -192,12 +305,7 @@
             container.innerHTML = '<div class="lade-text">Suche nach offenen Schichten... ⏳</div>';
             const heuteDatum = new Date().toISOString().split('T')[0];
 
-            // Hole offene Schichten
-            const { data, error } = await dbClient.from('Schicht_Anfragen')
-                .select('*, Mitarbeiter:von_mitarbeiter_id(name)')
-                .eq('status', 'OFFEN')
-                .gte('datum', heuteDatum)
-                .order('datum');
+            const { data, error } = await dbClient.from('Schicht_Anfragen').select('*, Mitarbeiter:von_mitarbeiter_id(name)').eq('status', 'OFFEN').gte('datum', heuteDatum).order('datum');
 
             if (error) return container.innerHTML = '<div class="lade-text" style="color: red;">Fehler beim Laden.</div>';
             if (data.length === 0) return container.innerHTML = '<div class="lade-text">Aktuell gibt es keine offenen Schichten.</div>';
@@ -232,25 +340,14 @@
 
         async function schichtZuruecknehmen(anfrage_id) {
             if (!confirm("Möchtest du das Abgeben dieser Schicht wirklich rückgängig machen?")) return;
-            
             const { error } = await dbClient.from('Schicht_Anfragen').delete().eq('id', anfrage_id);
-
             if (error) alert("Fehler: " + error.message);
-            else {
-                ladeMeinPlan();
-                if (document.getElementById('view-boerse').style.display === 'block') {
-                    ladeBoerse();
-                }
-            }
+            else { ladeMeinPlan(); if (document.getElementById('view-boerse').style.display === 'block') ladeBoerse(); }
         }
 
         async function schichtAbgeben(datum, schicht_code) {
             if (!confirm("Möchtest du diese Schicht wirklich freigeben? Du bleibst dafür verantwortlich, bis die Chefin einen Tausch genehmigt!")) return;
-            
-            const { error } = await dbClient.from('Schicht_Anfragen').insert([
-                { datum: datum, schicht_code: schicht_code, von_mitarbeiter_id: aktuellerMitarbeiterId, status: 'OFFEN' }
-            ]);
-
+            const { error } = await dbClient.from('Schicht_Anfragen').insert([{ datum: datum, schicht_code: schicht_code, von_mitarbeiter_id: aktuellerMitarbeiterId, status: 'OFFEN' }]);
             if (error) alert("Fehler: " + error.message);
             else ladeMeinPlan();
         }
@@ -258,16 +355,9 @@
         async function schichtUebernehmen(anfrage_id) {
             let willTauschen = confirm("Möchtest du diese Schicht übernehmen?\n\nHinweis: Wenn du bereits viele Stunden hast, bittet dich die Chefin evtl., dafür eine andere Schicht abzugeben. Anfrage jetzt an Chefin senden?");
             if (!willTauschen) return;
-
-            const { error } = await dbClient.from('Schicht_Anfragen')
-                .update({ fuer_mitarbeiter_id: aktuellerMitarbeiterId, status: 'ANGEFRAGT' })
-                .eq('id', anfrage_id);
-
+            const { error } = await dbClient.from('Schicht_Anfragen').update({ fuer_mitarbeiter_id: aktuellerMitarbeiterId, status: 'ANGEFRAGT' }).eq('id', anfrage_id);
             if (error) alert("Fehler: " + error.message);
-            else {
-                alert("Anfrage wurde an die Chefin gesendet! Sobald sie bestätigt, erscheint die Schicht in deinem Plan.");
-                ladeBoerse();
-            }
+            else { alert("Anfrage wurde an die Chefin gesendet! Sobald sie bestätigt, erscheint die Schicht in deinem Plan."); ladeBoerse(); }
         }
     </script>
 </body>
