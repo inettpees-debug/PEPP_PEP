@@ -106,7 +106,7 @@
 
         async function generierePlan() {
             document.getElementById('btn-download').style.display = "none";
-            logge("--- START ALGORITHMUS (INTELLIGENTE EVENTS) ---");
+            logge("--- START ALGORITHMUS (MIT LÜCKENFÜLLER) ---");
 
             const resMa = await dbClient.from('Mitarbeiter').select('*');
             const resWuensche = await dbClient.from('Wuensche').select('*');
@@ -140,6 +140,7 @@
             const tageImMonat = new Date(zielJahr, zielMonat + 1, 0).getDate();
 
             let fertigerPlan = [];
+            let unbesetzteSchichten = []; // NEU: Hier sammeln wir die Lücken
 
             for (let tag = 1; tag <= tageImMonat; tag++) {
                 const aktuellesDatum = new Date(zielJahr, zielMonat, tag);
@@ -168,17 +169,13 @@
                     } else continue; 
                 }
 
-                logge(`\n📅 Plane ${wochentageNamen[wochentagZahl]}, den ${datumStr}...`);
                 let benoetigteSchichtenHeute = wochentagZahl === 0 ? ["VOLL", "VOLL", "NACHMITTAG"] : [...bedarfMatrix[wochentagZahl]];
 
                 if (eventHeute && eventHeute.kategorie === "EXTRA") {
-                    logge(`✨ Sonderbedarf aktiv für: ${eventHeute.titel}`);
                     for(let i=0; i < (eventHeute.extra_voll || 0); i++) benoetigteSchichtenHeute.push("VOLL");
                     for(let i=0; i < (eventHeute.extra_nachmittag || 0); i++) benoetigteSchichtenHeute.push("NACHMITTAG");
                     for(let i=0; i < (eventHeute.extra_flexibel || 0); i++) benoetigteSchichtenHeute.push("FLEXIBEL");
                 }
-
-                if (eventHeute && eventHeute.kategorie === "INFO") logge(`ℹ️ Event-Info aktiv: ${eventHeute.titel}`);
 
                 for (let gesuchteSchicht of benoetigteSchichtenHeute) {
                     let schichtVergeben = false;
@@ -200,6 +197,7 @@
                             if (runde === 4 && ma.schicht_profil !== "NOTFALL") continue;
                             if (ma.fester_freier_tag === wochentageNamen[wochentagZahl]) continue;
 
+                            // Härtester Cut: Wer drüber ist, ist drüber!
                             if (runde === 1 || runde === 2) {
                                 if (istStunden[ma.id] + schichtStunden[gesuchteSchicht] > ma.soll_stunden) continue;
                             } else if (runde === 3) {
@@ -218,6 +216,57 @@
                             break; 
                         }
                     }
+                    
+                    // NEU: Wenn nach 4 Runden niemand gefunden wurde, merke die Lücke
+                    if (!schichtVergeben) {
+                        unbesetzteSchichten.push({ datum: datumStr, schicht_code: gesuchteSchicht, wochentagZahl: wochentagZahl });
+                    }
+                }
+            }
+
+            // --- NEUER FINALER DURCHLAUF: LÜCKEN FÜLLEN MIT MINUS-STUNDEN-LEUTEN ---
+            if (unbesetzteSchichten.length > 0) {
+                logge(`\n🔍 Starte finalen Durchlauf für ${unbesetzteSchichten.length} unbesetzte Schichten...`);
+                let restLuecken = 0;
+                
+                for (let luecke of unbesetzteSchichten) {
+                    let lueckeGefuellt = false;
+                    
+                    // MA sortieren: Wer die meisten fehlenden Stunden hat, steht oben
+                    mitarbeiter.sort((a, b) => {
+                        let fehlendA = a.soll_stunden - istStunden[a.id];
+                        let fehlendB = b.soll_stunden - istStunden[b.id];
+                        return fehlendB - fehlendA;
+                    });
+
+                    for (let ma of mitarbeiter) {
+                        const checkKey = `${ma.id}-${luecke.datum}`;
+                        if (diensteProTag[checkKey]) continue; 
+                        if (ma.fester_freier_tag === wochentageNamen[luecke.wochentagZahl]) continue; 
+                        
+                        // Urlaubs-Check
+                        const wunschHeute = wuensche.find(w => w.mitarbeiter_id === ma.id && w.datum === luecke.datum);
+                        if (wunschHeute) {
+                            if (wunschHeute.typ === "G") continue; 
+                            if (wunschHeute.typ === "V" && (luecke.schicht_code === "VOLL" || luecke.schicht_code === "FLEXIBEL" || luecke.schicht_code === "SAMSTAG")) continue; 
+                            if (wunschHeute.typ === "N" && (luecke.schicht_code === "VOLL" || luecke.schicht_code === "NACHMITTAG" || luecke.schicht_code === "SAMSTAG")) continue; 
+                        }
+
+                        // Hat er noch Minusstunden? Dann egal welches Profil, trag ihn ein!
+                        if (istStunden[ma.id] < ma.soll_stunden) {
+                            fertigerPlan.push({ datum: luecke.datum, schicht_code: luecke.schicht_code, mitarbeiter_id: ma.id });
+                            istStunden[ma.id] += schichtStunden[luecke.schicht_code];
+                            diensteProTag[checkKey] = true;
+                            lueckeGefuellt = true;
+                            logge(`  -> 🟢 Lücke am ${luecke.datum} (${luecke.schicht_code}) mit ${ma.name} gefüllt.`);
+                            break;
+                        }
+                    }
+                    if (!lueckeGefuellt) restLuecken++;
+                }
+                
+                if (restLuecken > 0) {
+                    logge(`⚠️ Es bleiben ${restLuecken} Schichten unbesetzt (Personalmangel / Alle im Urlaub / Alle Stunden voll).`);
                 }
             }
 
