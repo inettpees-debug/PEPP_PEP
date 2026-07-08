@@ -25,15 +25,24 @@
         .btn-delete { background-color: #dc3545; padding: 6px 10px; font-size: 12px; width: auto; }
         .btn-delete:hover { background-color: #c82333; }
         .btn-logout { background-color: #dc3545; width: auto; float: right; margin-top: -55px; }
+        
+        /* Neue Buttons für Genehmigungen */
+        .btn-success { background-color: #28a745; padding: 6px 10px; font-size: 12px; width: auto; }
+        .btn-success:hover { background-color: #218838; }
+        .btn-warning { background-color: #ffc107; color: #333; padding: 6px 10px; font-size: 12px; width: auto; }
+        .btn-warning:hover { background-color: #e0a800; }
 
         table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 14px; }
-        th, td { text-align: left; padding: 10px; border-bottom: 1px solid #eee; }
+        th, td { text-align: left; padding: 10px; border-bottom: 1px solid #eee; vertical-align: middle;}
         th { background-color: #f8f9fa; font-weight: bold; }
         tr:hover { background-color: #f1f1f1; }
         
         .status-msg { margin-top: 10px; font-weight: bold; font-size: 14px; }
         .success { color: #28a745; }
         .error { color: #dc3545; }
+        
+        .alert-box { background-color: #fff3cd; border-left: 5px solid #ffc107; padding: 15px; border-radius: 6px; margin-bottom: 20px;}
+        .empty-state { text-align: center; color: #999; font-style: italic; padding: 20px; }
     </style>
 </head>
 <body>
@@ -52,11 +61,20 @@
         <div id="auth-error" class="status-msg error"></div>
     </div>
 
-    <!-- 📊 DASHBOARD BEREICH (Versteckt bis Login) -->
+    <!-- 📊 DASHBOARD BEREICH -->
     <div id="dashboard-view" class="dashboard" style="display: none;">
         <button class="btn-logout" onclick="logout()">Abmelden</button>
         <h1>👩‍💼 PEPP - Datenverwaltung</h1>
         <p class="info-text">Hier kannst du das Team und besondere Kalendertage (Feiertage, Events) pflegen.</p>
+
+        <!-- BEREICH 0: GENEHMIGUNGS-ASSISTENT (NEU) -->
+        <div class="alert-box">
+            <h2 style="margin-top: 0; color: #856404; border-bottom: none;">🚨 Genehmigungs-Assistent</h2>
+            <p style="font-size: 13px; color: #666; margin-bottom: 10px;">Hier siehst du Krankmeldungen und Tauschanfragen aus dem Team. Keine Schicht wird im Plan geändert, bevor du nicht dein "Go" gibst.</p>
+            <div id="tausch-container">
+                <!-- Tabelle wird per JS gefüllt -->
+            </div>
+        </div>
 
         <!-- BEREICH 1: MITARBEITER -->
         <h2>👥 Team-Verwaltung</h2>
@@ -129,6 +147,8 @@
         const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdmZ2l3YWpoZG1kYnlna29paHd5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMwODQ3NjcsImV4cCI6MjA5ODY2MDc2N30.jOs1S4gHjiFvUjVsfoSzzCToFAclHcZvwNw0qu43BB8';
         const dbClient = supabase.createClient(supabaseUrl, supabaseKey);
 
+        let alleMitarbeiterGlobal = []; // Für die Dropdowns im Tausch-Bereich
+
         // --- AUTHENTIFIZIERUNG ---
         document.addEventListener("DOMContentLoaded", checkSession);
 
@@ -160,7 +180,7 @@
 
         async function logout() {
             await dbClient.auth.signOut();
-            location.reload(); // Seite neu laden um Ansicht zurückzusetzen
+            location.reload(); 
         }
 
         function zeigeDashboard() {
@@ -168,9 +188,127 @@
             document.getElementById('dashboard-view').style.display = 'block';
             ladeMitarbeiter();
             ladeEvents();
+            ladeAnfragen(); // NEU
         }
 
-        // --- DATENBANK LOGIK (Wie gehabt) ---
+        // --- NEU: TAUSCHBÖRSE & GENEHMIGUNGEN ---
+        async function ladeAnfragen() {
+            const container = document.getElementById('tausch-container');
+            
+            // Lade Mitarbeiter für die Namensauflösung
+            const resMa = await dbClient.from('Mitarbeiter').select('*');
+            if (resMa.error) return;
+            alleMitarbeiterGlobal = resMa.data;
+            let maMap = {};
+            alleMitarbeiterGlobal.forEach(ma => maMap[ma.id] = ma.name);
+
+            // Hole nur offene oder angefragte Schichten
+            const { data, error } = await dbClient.from('Schicht_Anfragen')
+                .select('*')
+                .in('status', ['OFFEN', 'ANGEFRAGT'])
+                .order('datum');
+
+            if (error || data.length === 0) {
+                container.innerHTML = '<div class="empty-state">✅ Alles ruhig! Aktuell gibt es keine offenen Krankmeldungen oder Tauschanfragen.</div>';
+                return;
+            }
+
+            // Dropdown-Optionen für manuelle Zuweisung generieren
+            let optionenHtml = '<option value="">-- Person wählen --</option>';
+            alleMitarbeiterGlobal.forEach(ma => {
+                optionenHtml += `<option value="${ma.id}">${ma.name}</option>`;
+            });
+
+            let html = `<table><thead><tr><th>Datum</th><th>Schicht</th><th>Von</th><th>Zustand / Aktion</th></tr></thead><tbody>`;
+            
+            data.forEach(anf => {
+                let d = new Date(anf.datum); let datumDe = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth()+1).padStart(2, '0')}.`;
+                let vonName = maMap[anf.von_mitarbeiter_id] || 'Unbekannt';
+                
+                let aktionHtml = '';
+                if (anf.status === 'ANGEFRAGT') {
+                    let fuerName = maMap[anf.fuer_mitarbeiter_id] || 'Unbekannt';
+                    aktionHtml = `
+                        <div style="color: #007AFF; font-weight:bold; margin-bottom: 5px;">🔄 ${fuerName} will übernehmen</div>
+                        <button class="btn-success" onclick="tauschGenehmigen(${anf.id}, '${anf.datum}', '${anf.schicht_code}', ${anf.von_mitarbeiter_id}, ${anf.fuer_mitarbeiter_id})">✅ Erlauben</button>
+                        <button class="btn-warning" onclick="tauschAblehnen(${anf.id})">❌ Ablehnen</button>
+                    `;
+                } else if (anf.status === 'OFFEN') {
+                    aktionHtml = `
+                        <div style="color: #dc3545; font-weight:bold; margin-bottom: 5px;">🚨 Niemand gefunden (Schicht OFFEN)</div>
+                        <div style="display:flex; gap: 5px; align-items:center;">
+                            <select id="assign-${anf.id}" style="padding: 5px; margin:0; width:auto; font-size: 12px;">${optionenHtml}</select>
+                            <button class="btn-success" onclick="manuellZuweisen(${anf.id}, '${anf.datum}', '${anf.schicht_code}', ${anf.von_mitarbeiter_id})">Zuweisen</button>
+                        </div>
+                        <button class="btn-delete" style="margin-top: 5px;" onclick="anfrageLoeschen(${anf.id})">🗑️ Anfrage löschen (Bleibt bei ${vonName})</button>
+                    `;
+                }
+
+                html += `<tr>
+                            <td><strong>${datumDe}</strong></td>
+                            <td>${anf.schicht_code}</td>
+                            <td>${vonName}</td>
+                            <td>${aktionHtml}</td>
+                         </tr>`;
+            });
+
+            html += `</tbody></table>`;
+            container.innerHTML = html;
+        }
+
+        async function tauschGenehmigen(anfrageId, datum, schichtCode, vonId, fuerId) {
+            if(!confirm("Diesen Tausch wirklich im Dienstplan fest eintragen?")) return;
+            
+            // 1. Dienstplan updaten (Alten MA durch neuen MA ersetzen)
+            const resPlan = await dbClient.from('Dienstplan')
+                .update({ mitarbeiter_id: fuerId })
+                .eq('datum', datum)
+                .eq('schicht_code', schichtCode)
+                .eq('mitarbeiter_id', vonId);
+
+            if (resPlan.error) return alert("Fehler beim Update des Dienstplans: " + resPlan.error.message);
+
+            // 2. Anfrage auf "GENEHMIGT" setzen (damit sie aus der Liste verschwindet)
+            await dbClient.from('Schicht_Anfragen').update({ status: 'GENEHMIGT' }).eq('id', anfrageId);
+            ladeAnfragen(); // Liste aktualisieren
+        }
+
+        async function tauschAblehnen(anfrageId) {
+            if(!confirm("Tausch ablehnen? Die Schicht geht dann zurück in die Tauschbörse für andere Kollegen.")) return;
+            // Status zurück auf OFFEN, den Bewerber (fuer_mitarbeiter_id) wieder leeren
+            await dbClient.from('Schicht_Anfragen').update({ status: 'OFFEN', fuer_mitarbeiter_id: null }).eq('id', anfrageId);
+            ladeAnfragen();
+        }
+
+        async function manuellZuweisen(anfrageId, datum, schichtCode, vonId) {
+            const selectEl = document.getElementById(`assign-${anfrageId}`);
+            const neuerId = selectEl.value;
+            
+            if (!neuerId) return alert("Bitte wähle zuerst eine Person aus dem Dropdown aus!");
+            if(!confirm("Die Schicht jetzt dieser Person zuweisen?")) return;
+
+            // Dienstplan updaten
+            const resPlan = await dbClient.from('Dienstplan')
+                .update({ mitarbeiter_id: neuerId })
+                .eq('datum', datum)
+                .eq('schicht_code', schichtCode)
+                .eq('mitarbeiter_id', vonId);
+
+            if (resPlan.error) return alert("Fehler: " + resPlan.error.message);
+
+            // Anfrage als erledigt markieren
+            await dbClient.from('Schicht_Anfragen').update({ status: 'GENEHMIGT', fuer_mitarbeiter_id: neuerId }).eq('id', anfrageId);
+            ladeAnfragen();
+        }
+
+        async function anfrageLoeschen(anfrageId) {
+            if(!confirm("Anfrage wirklich löschen? Die Schicht bleibt ganz normal bei der ursprünglichen Person bestehen.")) return;
+            await dbClient.from('Schicht_Anfragen').delete().eq('id', anfrageId);
+            ladeAnfragen();
+        }
+
+
+        // --- DATENBANK LOGIK (Mitarbeiter & Events - Wie gehabt) ---
         async function ladeMitarbeiter() {
             const { data, error } = await dbClient.from('Mitarbeiter').select('*').order('name');
             if (error) return console.error(error);
@@ -195,13 +333,14 @@
 
             const { error } = await dbClient.from('Mitarbeiter').insert([{ name, email: email, soll_stunden: stunden, schicht_profil: profil, fester_freier_tag: frei }]);
             if (error) zeigeStatus('ma-status', 'Fehler: ' + error.message, false);
-            else { zeigeStatus('ma-status', '✅ Angelegt!', true); document.getElementById('ma-name').value = ''; document.getElementById('ma-email').value = ''; document.getElementById('ma-stunden').value = ''; ladeMitarbeiter(); }
+            else { zeigeStatus('ma-status', '✅ Angelegt!', true); document.getElementById('ma-name').value = ''; document.getElementById('ma-email').value = ''; document.getElementById('ma-stunden').value = ''; ladeMitarbeiter(); ladeAnfragen(); }
         }
 
         async function mitarbeiterLoeschen(id) {
             if (!confirm("Wirklich löschen?")) return;
             await dbClient.from('Mitarbeiter').delete().eq('id', id);
             ladeMitarbeiter();
+            ladeAnfragen();
         }
 
         async function ladeEvents() {
