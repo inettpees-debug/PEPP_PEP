@@ -43,7 +43,6 @@
     <div class="app-container">
         <h1>👟 PEPP</h1>
 
-        <!-- LOGIN BEREICH -->
         <div id="login-view">
             <p style="text-align: center; color: #666;">Bitte melde dich an.</p>
             <div class="form-group"><input type="email" id="auth-email" placeholder="E-Mail Adresse"></div>
@@ -52,7 +51,6 @@
             <div id="auth-error" class="status-msg"></div>
         </div>
 
-        <!-- APP BEREICH -->
         <div id="app-view" style="display: none;">
             
             <div class="tabs">
@@ -62,12 +60,10 @@
 
             <div id="willkommen-text" style="text-align: center; font-weight: bold; margin-bottom: 15px;"></div>
             
-            <!-- VIEW: MEIN PLAN -->
             <div id="view-plan">
                 <div id="plan-container" class="schicht-liste"></div>
             </div>
 
-            <!-- VIEW: TAUSCHBÖRSE -->
             <div id="view-boerse" style="display: none;">
                 <p style="font-size: 13px; color: #666; margin-bottom: 15px;">Hier siehst du offene Schichten. Wenn du eine übernimmst, muss die Chefin dies final bestätigen.</p>
                 <div id="boerse-container" class="schicht-liste"></div>
@@ -260,9 +256,7 @@
         }
 
         async function schichtUebernehmen(anfrage_id) {
-            let willTauschen = confirm("Möchtest du diese Schicht übernehmen?
-
-Hinweis: Wenn du bereits viele Stunden hast, bittet dich die Chefin evtl., dafür eine andere Schicht abzugeben. Anfrage jetzt an Chefin senden?");
+            let willTauschen = confirm("Möchtest du diese Schicht übernehmen?\n\nHinweis: Wenn du bereits viele Stunden hast, bittet dich die Chefin evtl., dafür eine andere Schicht abzugeben. Anfrage jetzt an Chefin senden?");
             if (!willTauschen) return;
 
             const { error } = await dbClient.from('Schicht_Anfragen')
