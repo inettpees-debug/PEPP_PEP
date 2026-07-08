@@ -29,9 +29,8 @@
         <h1>👟 PEPP Portal</h1>
         <p class="subtitle">Willkommen im zentralen System zur Dienstplanung.</p>
         
-        <div class="section-title">Für das Team (Frei zugänglich)</div>
+        <div class="section-title">Für das Team (Persönlicher Login)</div>
         <div class="grid">
-            <!-- HIER IST DER DATEINAME JETZT ANGEPASST -->
             <a href="persoenlicher_plan.html" class="card">
                 <span class="icon">📱</span>
                 <span class="title">Mein Dienstplan</span>
@@ -46,29 +45,17 @@
 
         <div class="section-title">Für die Geschäftsführung (Geschützt)</div>
         <div class="grid">
-            <a onclick="checkPassword('chefin.html')" class="card">
+            <a href="chefin.html" class="card">
                 <span class="icon">👩‍💼</span>
                 <span class="title">Datenverwaltung</span>
                 <span class="desc">Team & Events pflegen</span>
             </a>
-            <a onclick="checkPassword('admin.html')" class="card">
+            <a href="admin.html" class="card">
                 <span class="icon">⚙️</span>
                 <span class="title">Planungs-Cockpit</span>
                 <span class="desc">Algorithmus & Excel-Export</span>
             </a>
         </div>
     </div>
-
-    <script>
-        function checkPassword(zielSeite) {
-            const eingabe = prompt("🔒 Geschützter Bereich. Bitte gib das Passwort ein:");
-            if (eingabe === null) return; 
-            if (eingabe === "Chefin2026") {
-                window.location.href = zielSeite;
-            } else {
-                alert("❌ Falsches Passwort! Zugriff verweigert.");
-            }
-        }
-    </script>
 </body>
 </html>
