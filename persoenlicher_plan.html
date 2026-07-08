@@ -185,68 +185,137 @@
             const monateNamen = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
             
             titelText.innerText = `${monateNamen[anzeigeMonat - 1]} ${anzeigeJahr}`;
-            container.innerHTML = '<div class="lade-text" style="padding:20px;">Lade Dienstplan... ⏳</div>';
+            container.innerHTML = '<div class="lade-text" style="padding:20px;">Lade Excel-Ansicht... ⏳</div>';
             
             let startDatum = `${anzeigeJahr}-${String(anzeigeMonat).padStart(2,'0')}-01`;
             let tageImMonat = new Date(anzeigeJahr, anzeigeMonat, 0).getDate();
             let endDatum = `${anzeigeJahr}-${String(anzeigeMonat).padStart(2,'0')}-${tageImMonat}`;
 
-            const [resMa, resPlan] = await Promise.all([
+            const [resMa, resPlan, resEvents] = await Promise.all([
                 dbClient.from('Mitarbeiter').select('*').order('name'),
-                dbClient.from('Dienstplan').select('*').gte('datum', startDatum).lte('datum', endDatum)
+                dbClient.from('Dienstplan').select('*').gte('datum', startDatum).lte('datum', endDatum),
+                dbClient.from('Besondere_Tage').select('*').gte('datum', startDatum).lte('datum', endDatum)
             ]);
 
             if (resMa.error || resPlan.error) return container.innerHTML = '<div class="error" style="padding:20px;">Fehler beim Laden.</div>';
             
-            const mitarbeiter = resMa.data; const plan = resPlan.data;
+            const mitarbeiter = resMa.data; 
+            const plan = resPlan.data;
+            const events = resEvents?.data || [];
 
             if (plan.length === 0) {
                 container.innerHTML = `<div class="empty-state">Für ${monateNamen[anzeigeMonat - 1]} ist noch kein Dienstplan online.</div>`;
                 return;
             }
 
-            const kuerzel = { "VOLL": "V", "SAMSTAG": "S", "NACHMITTAG": "N", "FLEXIBEL": "F", "NOTFALL": "J", "FEIERTAG": "FT" };
-            const farben = { "VOLL": "#e6f7ff", "SAMSTAG": "#fffbe6", "NACHMITTAG": "#f6ffed", "FLEXIBEL": "#f9f0ff", "FEIERTAG": "#ffccc7", "NOTFALL": "#fff0f6" };
-            const wochentageKurz = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+            const excelZeiten = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)" };
+            const excelStunden = { "VOLL": "8,0", "SAMSTAG": "8,0", "NACHMITTAG": "5,5", "FLEXIBEL": "5,0", "NOTFALL": "5,0" };
+            const wochenTageKurz = ["SO", "MO", "DI", "MI", "DO", "FR", "SA"];
 
-            let html = '<table class="pep-tabelle"><thead><tr><th>Team</th>';
-            for (let t = 1; t <= tageImMonat; t++) {
-                let d = new Date(anzeigeJahr, anzeigeMonat - 1, t);
-                let thClass = (d.getDay() === 0) ? 'class="wochenende"' : '';
-                html += `<th ${thClass}>${wochentageKurz[d.getDay()]}<br>${String(t).padStart(2,'0')}.</th>`;
+            let html = `
+            <div class="excel-wrapper">
+                <div class="excel-header">
+                    <span style="font-size: 16px;">📊</span> PEP_System_${monateNamen[anzeigeMonat - 1]}_${anzeigeJahr}.xlsx
+                </div>
+                <div class="excel-container">
+                    <table class="excel-table">
+            `;
+
+            // Spaltenköpfe A-O generieren
+            html += '<tr><th class="excel-col-header"></th>';
+            const cols = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O'];
+            cols.forEach(c => html += `<th class="excel-col-header">${c}</th>`);
+            html += '</tr>';
+
+            let rowNum = 1;
+            function addRow(content, height = 22) {
+                html += `<tr style="height: ${height}px"><th class="excel-row-header">${rowNum++}</th>${content}</tr>`;
             }
-            html += '</tr></thead><tbody>';
 
-            mitarbeiter.forEach(ma => {
-                // Den eigenen Namen in der Tabelle hervorheben
-                let nameHtml = ma.id === aktuellerMitarbeiterId ? `<strong style="color:#007AFF;">${ma.name}</strong>` : `<strong>${ma.name}</strong>`;
-                html += `<tr><td>${nameHtml}</td>`;
-                for (let t = 1; t <= tageImMonat; t++) {
-                    let datumStr = `${anzeigeJahr}-${String(anzeigeMonat).padStart(2,'0')}-${String(t).padStart(2,'0')}`;
-                    let schicht = plan.find(s => s.mitarbeiter_id === ma.id && s.datum === datumStr);
-                    let tdClass = (new Date(anzeigeJahr, anzeigeMonat - 1, t).getDay() === 0) ? 'class="wochenende"' : '';
-                    
-                    if (schicht) {
-                        let c = kuerzel[schicht.schicht_code] || "?"; let f = farben[schicht.schicht_code] || "#fff";
-                        // Eigene Schichten werden mit einem dunkleren Rand versehen, damit man sie sofort sieht
-                        let borderStyle = ma.id === aktuellerMitarbeiterId ? 'border: 2px solid #007AFF;' : '';
-                        html += `<td ${tdClass} style="background-color:${f}; ${borderStyle}" title="${schicht.schicht_code}">${c}</td>`;
-                    } else {
-                        html += `<td ${tdClass}></td>`;
+            addRow(`<td colspan="15" class="no-border bold left-align" style="font-size: 18px;">Personalplan</td>`, 30);
+            addRow(`<td colspan="15" class="no-border left-align" style="font-size: 14px;">${monateNamen[anzeigeMonat - 1]} ${anzeigeJahr}</td>`);
+            addRow(`<td colspan="15" class="no-border"></td>`);
+
+            // Blöcke zu je 6 Tagen bauen (wie im Original-Excel)
+            let tagZaehler = 1;
+            while (tagZaehler <= tageImMonat) {
+                let wocheTageArr = [];
+                for (let i = 0; i < 6; i++) {
+                    if (tagZaehler > tageImMonat) break;
+                    let date = new Date(anzeigeJahr, anzeigeMonat - 1, tagZaehler);
+                    if (date.getDay() === 0) { // Sonntage überspringen, genau wie im Download
+                        tagZaehler++; 
+                        date = new Date(anzeigeJahr, anzeigeMonat - 1, tagZaehler);
+                        if (tagZaehler > tageImMonat) break;
                     }
+                    wocheTageArr.push(tagZaehler);
+                    tagZaehler++;
                 }
-                html += '</tr>';
-            });
+                if (wocheTageArr.length === 0) break;
 
-            html += '</tbody></table>';
-            html += `<div style="padding: 10px; font-size: 11px; color: #666; display: flex; gap: 10px; flex-wrap: wrap; background: #fff;">
-                <span><strong style="background:#e6f7ff; padding:2px 4px; border:1px solid #ccc;">V</strong> Voll</span>
-                <span><strong style="background:#f6ffed; padding:2px 4px; border:1px solid #ccc;">N</strong> Nachmittag</span>
-                <span><strong style="background:#f9f0ff; padding:2px 4px; border:1px solid #ccc;">F</strong> Flexibel</span>
-                <span><strong style="background:#fffbe6; padding:2px 4px; border:1px solid #ccc;">S</strong> Samstag</span>
-                <span><strong style="background:#ffccc7; padding:2px 4px; border:1px solid #ccc;">FT</strong> Feiertag</span>
-            </div>`;
+                // Zeile: Wochentage & Events
+                let rowWT = '<td class="no-border"></td>';
+                wocheTageArr.forEach((tag) => {
+                    const datumStr = `${anzeigeJahr}-${String(anzeigeMonat).padStart(2, '0')}-${String(tag).padStart(2, '0')}`;
+                    const ev = events.find(e => e.datum === datumStr);
+                    let date = new Date(anzeigeJahr, anzeigeMonat - 1, tag);
+                    let text = (ev && ev.titel) ? ev.titel : wochenTageKurz[date.getDay()];
+                    rowWT += `<td colspan="2" class="black-border bold" style="font-size: ${(ev && ev.titel)?'10px':'12px'};">${text}</td>`;
+                });
+                for(let i=wocheTageArr.length; i<6; i++) rowWT += '<td colspan="2" class="no-border"></td>';
+                rowWT += '<td colspan="2" class="no-border"></td>';
+                addRow(rowWT);
 
+                // Zeile: Datum
+                let rowDatum = '<td class="no-border"></td>';
+                wocheTageArr.forEach((tag) => {
+                    rowDatum += `<td colspan="2" class="black-border">${String(tag).padStart(2, '0')}. ${monateNamen[anzeigeMonat - 1].substring(0,3)}</td>`;
+                });
+                for(let i=wocheTageArr.length; i<6; i++) rowDatum += '<td colspan="2" class="no-border"></td>';
+                rowDatum += '<td colspan="2" class="no-border"></td>';
+                addRow(rowDatum);
+
+                // Mitarbeiter Zeilen
+                mitarbeiter.forEach(ma => {
+                    let wochenStunden = 0;
+                    let maRow = `<td class="black-border bold left-align">${ma.name}</td>`;
+
+                    wocheTageArr.forEach(tag => {
+                        const datumStr = `${anzeigeJahr}-${String(anzeigeMonat).padStart(2, '0')}-${String(tag).padStart(2, '0')}`;
+                        const schicht = plan.find(s => s.mitarbeiter_id === ma.id && s.datum === datumStr);
+                        const ev = events.find(e => e.datum === datumStr);
+                        
+                        let textZeit = "";
+                        let textSt = "";
+                        let bgStyle = (ma.id === aktuellerMitarbeiterId) ? "background-color: #e6f2ff;" : "";
+
+                        if (schicht) {
+                            if (schicht.schicht_code === "FEIERTAG") {
+                                textZeit = ev ? ev.titel : "FEIERTAG";
+                                textSt = "8,0";
+                                wochenStunden += 8.0;
+                            } else {
+                                textZeit = excelZeiten[schicht.schicht_code] || "";
+                                textSt = excelStunden[schicht.schicht_code] || "";
+                                if (textSt) wochenStunden += parseFloat(textSt.replace(',', '.'));
+                            }
+                        }
+                        maRow += `<td class="black-border" style="${bgStyle}">${textZeit}</td><td class="black-border" style="${bgStyle}">${textSt}</td>`;
+                    });
+
+                    for(let i=wocheTageArr.length; i<6; i++) maRow += '<td colspan="2" class="no-border"></td>';
+
+                    let summeTxt = wochenStunden > 0 ? wochenStunden.toFixed(1).replace('.', ',') : "";
+                    maRow += `<td class="black-border bold">${summeTxt}</td>`;
+                    maRow += `<td class="black-border bold left-align">${ma.name}</td>`;
+                    addRow(maRow);
+                });
+
+                addRow(`<td colspan="15" class="no-border"></td>`);
+                addRow(`<td colspan="15" class="no-border"></td>`);
+            }
+
+            html += `</table></div></div>`;
             container.innerHTML = html;
         }
 
