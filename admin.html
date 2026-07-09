@@ -279,7 +279,7 @@
             let endDatum = `${jahr}-${String(monat).padStart(2,'0')}-${tageImMonat}`;
 
             const [resMa, resPlan] = await Promise.all([
-                dbClient.from('Mitarbeiter').select('*').order('name'),
+                dbClient.from('Mitarbeiter').select('*').order('soll_stunden', { ascending: false }),
                 dbClient.from('Dienstplan').select('*').gte('datum', startDatum).lte('datum', endDatum)
             ]);
 
