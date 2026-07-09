@@ -71,11 +71,14 @@
             }
         }
 
-        async function ladeTeamPlan() {
-            const container = document.getElementById('team-plan-container');
-            const [resMa, resPlan] = await Promise.all([
-                dbClient.from('Mitarbeiter').select('*').order('name'),
-                dbClient.from('Dienstplan').select('*').gte('datum', `${anzeigeJahr}-${anzeigeMonat}-01`)
+        async function ladeTeamPlan() {let endDatum = `${anzeigeJahr}-${String(anzeigeMonat).padStart(2,'0')}-${tageImMonat}`;
+            const [resMa, resPlan, resEvents] = await Promise.all([
+                dbClient.from('Mitarbeiter').select('*').order('soll_stunden', { ascending: false }),
+                dbClient.from('Dienstplan').select('*').gte('datum', startDatum).lte('datum', endDatum),
+                dbClient.from('Besondere_Tage').select('*').gte('datum', startDatum).lte('datum', endDatum)
+            ]);
+
+            if (resMa.error || resPlan.error) return container.innerHTML = '<div class="error" style="padding:20px;">Fehler beim Laden.</div>';
             ]);
             
             let html = `<table class="excel-table"><thead><tr class="excel-header-row"><th class="name-cell">Name</th>`;
