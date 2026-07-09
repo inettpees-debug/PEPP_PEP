@@ -8,138 +8,37 @@
     <style>
         body { font-family: -apple-system, sans-serif; background-color: #f4f4f9; padding: 20px; color: #333; }
         .dashboard { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); max-width: 900px; margin: 0 auto; }
-        .login-box { max-width: 400px; text-align: center; }
-        
-        h1 { border-bottom: 2px solid #007AFF; padding-bottom: 10px; margin-bottom: 5px; }
-        h2 { margin-top: 30px; color: #007AFF; font-size: 20px; border-bottom: 1px solid #eee; padding-bottom: 5px; }
-        .info-text { color: #666; font-size: 14px; margin-bottom: 20px; }
-        
-        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 15px; }
-        .form-group { display: flex; flex-direction: column; text-align: left; margin-bottom: 15px;}
+        h1 { border-bottom: 2px solid #007AFF; padding-bottom: 10px; }
+        h2 { margin-top: 30px; color: #007AFF; font-size: 20px; }
+        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; }
+        .form-group { display: flex; flex-direction: column; margin-bottom: 15px;}
         label { font-size: 12px; font-weight: bold; margin-bottom: 5px; color: #555; }
-        input, select { padding: 10px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; width: 100%; box-sizing: border-box;}
-        
-        button { background-color: #007AFF; color: white; border: none; padding: 12px 20px; font-size: 14px; font-weight: bold; border-radius: 6px; cursor: pointer; transition: 0.2s; width: 100%;}
-        button:hover { background-color: #0056b3; }
-        
-        .btn-delete { background-color: #dc3545; padding: 6px 10px; font-size: 12px; width: auto; }
-        .btn-delete:hover { background-color: #c82333; }
-        .btn-logout { background-color: #dc3545; width: auto; float: right; margin-top: -55px; }
-        
-        /* Buttons für Genehmigungen */
-        .btn-success { background-color: #28a745; padding: 6px 10px; font-size: 12px; width: auto; }
-        .btn-success:hover { background-color: #218838; }
-        .btn-warning { background-color: #ffc107; color: #333; padding: 6px 10px; font-size: 12px; width: auto; }
-        .btn-warning:hover { background-color: #e0a800; }
-
-        table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 14px; }
-        th, td { text-align: left; padding: 10px; border-bottom: 1px solid #eee; vertical-align: middle;}
-        th { background-color: #f8f9fa; font-weight: bold; }
-        tr:hover { background-color: #f1f1f1; }
-        
-        .status-msg { margin-top: 10px; font-weight: bold; font-size: 14px; }
-        .success { color: #28a745; }
-        .error { color: #dc3545; }
-        
-        .alert-box { background-color: #fff3cd; border-left: 5px solid #ffc107; padding: 15px; border-radius: 6px; margin-bottom: 20px;}
-        .empty-state { text-align: center; color: #999; font-style: italic; padding: 20px; }
+        input, select { padding: 10px; border: 1px solid #ccc; border-radius: 6px; }
+        button { background-color: #007AFF; color: white; border: none; padding: 12px; font-weight: bold; border-radius: 6px; cursor: pointer; width: 100%;}
     </style>
 </head>
 <body>
-
-    <!-- 🔒 LOGIN BEREICH -->
-    <div id="login-view" class="dashboard login-box">
-        <h2>🔒 PEPP Login</h2>
-        <p class="info-text">Bitte melde dich an, um die Daten zu bearbeiten.</p>
-        <div class="form-group">
-            <input type="email" id="auth-email" placeholder="E-Mail Adresse">
-        </div>
-        <div class="form-group">
-            <input type="password" id="auth-password" placeholder="Passwort">
-        </div>
-        <button onclick="login()">Einloggen</button>
-        <div id="auth-error" class="status-msg error"></div>
-    </div>
-
-    <!-- 📊 DASHBOARD BEREICH -->
-    <div id="dashboard-view" class="dashboard" style="display: none;">
-        <button class="btn-logout" onclick="logout()">Abmelden</button>
-        <h1>👩‍💼 PEPP - Datenverwaltung</h1>
-        <p class="info-text">Hier kannst du das Team und besondere Kalendertage (Feiertage, Events) pflegen.</p>
-
-        <!-- BEREICH 0: GENEHMIGUNGS-ASSISTENT -->
-        <div class="alert-box">
-            <h2 style="margin-top: 0; color: #856404; border-bottom: none;">🚨 Genehmigungs-Assistent</h2>
-            <p style="font-size: 13px; color: #666; margin-bottom: 10px;">Hier siehst du Krankmeldungen und Tauschanfragen aus dem Team. Keine Schicht wird im Plan geändert, bevor du nicht dein "Go" gibst.</p>
-            <div id="tausch-container">
-                <!-- Tabelle wird per JS gefüllt -->
-            </div>
-        </div>
-
-        <!-- BEREICH 1: MITARBEITER -->
-        <h2>👥 Team-Verwaltung</h2>
-        <div class="form-grid">
-            <div class="form-group"><label>Name</label><input type="text" id="ma-name" placeholder="z.B. Lisa"></div>
-            <div class="form-group"><label>E-Mail (Für Login)</label><input type="email" id="ma-email" placeholder="lisa@schuhladen.de"></div>
-            <div class="form-group"><label>Soll-Stunden</label><input type="number" id="ma-stunden" placeholder="z.B. 128"></div>
-            <div class="form-group"><label>Schicht-Profil</label>
-                <select id="ma-profil">
-                    <option value="VOLL">VOLL (Kernschicht)</option>
-                    <option value="NACHMITTAG">NACHMITTAG</option>
-                    <option value="SAMSTAG">SAMSTAG</option>
-                    <option value="FLEXIBEL">FLEXIBEL (Springer)</option>
-                    <option value="NOTFALL">NOTFALL (Chefs)</option>
-                </select>
-            </div>
-            <div class="form-group"><label>Fester freier Tag</label>
-                <select id="ma-frei">
-                    <option value="">Keiner (Wechselnd)</option>
-                    <option value="Montag">Montag</option>
-                    <option value="Dienstag">Dienstag</option>
-                    <option value="Mittwoch">Mittwoch</option>
-                    <option value="Donnerstag">Donnerstag</option>
-                    <option value="Freitag">Freitag</option>
-                    <option value="Samstag">Samstag</option>
-                </select>
-            </div>
-        </div>
-        <button onclick="mitarbeiterSpeichern()">➕ Mitarbeiter anlegen</button>
-        <div id="ma-status" class="status-msg"></div>
-
-        <table id="ma-tabelle">
-            <thead><tr><th>Name</th><th>E-Mail</th><th>Stunden</th><th>Profil</th><th>Fester Freier Tag</th><th>Aktion</th></tr></thead>
-            <tbody></tbody>
-        </table>
-
-        <!-- BEREICH 2: BESONDERE TAGE -->
-        <h2>📅 Besondere Tage & Feiertage</h2>
-        <div class="form-grid">
-            <div class="form-group"><label>Datum</label><input type="date" id="ev-datum"></div>
-            <div class="form-group"><label>Titel (Für Excel)</label><input type="text" id="ev-titel" placeholder="z.B. Altstadtfest"></div>
-            <div class="form-group"><label>Kategorie</label>
-                <select id="ev-kategorie">
-                    <option value="GESCHLOSSEN">Laden geschlossen (Feiertag)</option>
-                    <option value="OFFEN_SO">Außerplanmäßig offen (So)</option>
-                    <option value="INFO">Nur Info (Regulärer Bedarf)</option>
-                    <option value="EXTRA">Zusätzliches Personal nötig</option>
-                </select>
-            </div>
-        </div>
+    <div id="dashboard-view" class="dashboard">
+        <h1>👩‍💼 PEPP - Team-Verwaltung</h1>
         
-        <label style="display:block; margin-top:10px; font-size:12px; font-weight:bold; color:#555;">Wenn "Zusätzliches Personal", wie viele extra?</label>
-        <div class="form-grid" style="margin-top: 5px;">
-            <div class="form-group"><label>+ Extra Voll</label><input type="number" id="ev-voll" value="0" min="0"></div>
-            <div class="form-group"><label>+ Extra Nachmittag</label><input type="number" id="ev-nachmittag" value="0" min="0"></div>
-            <div class="form-group"><label>+ Extra Flexibel</label><input type="number" id="ev-flex" value="0" min="0"></div>
+        <h2>Neuen Mitarbeiter anlegen</h2>
+        <div class="form-grid">
+            <div class="form-group"><label>Name</label><input type="text" id="ma-name"></div>
+            <div class="form-group"><label>E-Mail</label><input type="email" id="ma-email"></div>
+            <div class="form-group"><label>Soll-Stunden</label><input type="number" id="ma-stunden"></div>
+            <div class="form-group"><label>Überstunden-Konto (Start)</label><input type="number" id="ma-konto" value="0"></div>
+            <div class="form-group"><label>Darf Überstunden machen?</label>
+                <select id="ma-darf-ueberstunden"><option value="true">Ja</option><option value="false">Nein</option></select>
+            </div>
+            <div class="form-group"><label>Profil</label>
+                <select id="ma-profil">
+                    <option value="VOLL">VOLL</option><option value="NACHMITTAG">NACHMITTAG</option>
+                    <option value="SAMSTAG">SAMSTAG</option><option value="FLEXIBEL">FLEXIBEL</option>
+                </select>
+            </div>
         </div>
-
-        <button onclick="eventSpeichern()">➕ Event anlegen</button>
-        <div id="ev-status" class="status-msg"></div>
-
-        <table id="ev-tabelle">
-            <thead><tr><th>Datum</th><th>Titel</th><th>Kategorie</th><th>Extra-Bedarf</th><th>Aktion</th></tr></thead>
-            <tbody></tbody>
-        </table>
+        <button onclick="mitarbeiterSpeichern()">➕ Mitarbeiter speichern</button>
+        <div id="ma-status" style="margin-top:10px; font-weight:bold;"></div>
     </div>
 
     <script>
@@ -147,225 +46,18 @@
         const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdmZ2l3YWpoZG1kYnlna29paHd5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMwODQ3NjcsImV4cCI6MjA5ODY2MDc2N30.jOs1S4gHjiFvUjVsfoSzzCToFAclHcZvwNw0qu43BB8';
         const dbClient = supabase.createClient(supabaseUrl, supabaseKey);
 
-        let alleMitarbeiterGlobal = [];
-
-        // --- AUTHENTIFIZIERUNG ---
-        document.addEventListener("DOMContentLoaded", checkSession);
-
-        async function checkSession() {
-            const { data, error } = await dbClient.auth.getSession();
-            if (data.session) {
-                zeigeDashboard();
-            } else {
-                document.getElementById('login-view').style.display = 'block';
-                document.getElementById('dashboard-view').style.display = 'none';
-            }
-        }
-
-        async function login() {
-            const email = document.getElementById('auth-email').value.trim();
-            const password = document.getElementById('auth-password').value;
-            const btn = document.querySelector('#login-view button');
-            
-            btn.innerText = "Prüfe...";
-            const { data, error } = await dbClient.auth.signInWithPassword({ email, password });
-            btn.innerText = "Einloggen";
-
-            if (error) {
-                document.getElementById('auth-error').innerText = "❌ Login fehlgeschlagen: " + error.message;
-            } else {
-                zeigeDashboard();
-            }
-        }
-
-        async function logout() {
-            await dbClient.auth.signOut();
-            location.reload(); 
-        }
-
-        function zeigeDashboard() {
-            document.getElementById('login-view').style.display = 'none';
-            document.getElementById('dashboard-view').style.display = 'block';
-            ladeMitarbeiter();
-            ladeEvents();
-            ladeAnfragen();
-        }
-
-        // --- TAUSCHBÖRSE & GENEHMIGUNGEN ---
-        async function ladeAnfragen() {
-            const container = document.getElementById('tausch-container');
-            
-            const resMa = await dbClient.from('Mitarbeiter').select('*');
-            if (resMa.error) return;
-            alleMitarbeiterGlobal = resMa.data;
-            let maMap = {};
-            alleMitarbeiterGlobal.forEach(ma => maMap[ma.id] = ma.name);
-
-            const { data, error } = await dbClient.from('Schicht_Anfragen')
-                .select('*')
-                .in('status', ['OFFEN', 'ANGEFRAGT'])
-                .order('datum');
-
-            if (error || data.length === 0) {
-                container.innerHTML = '<div class="empty-state">✅ Alles ruhig! Aktuell gibt es keine offenen Krankmeldungen oder Tauschanfragen.</div>';
-                return;
-            }
-
-            let optionenHtml = '<option value="">-- Person wählen --</option>';
-            alleMitarbeiterGlobal.forEach(ma => {
-                optionenHtml += `<option value="${ma.id}">${ma.name}</option>`;
-            });
-
-            let html = `<table><thead><tr><th>Datum</th><th>Schicht</th><th>Von</th><th>Zustand / Aktion</th></tr></thead><tbody>`;
-            
-            data.forEach(anf => {
-                let d = new Date(anf.datum); let datumDe = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth()+1).padStart(2, '0')}.`;
-                let vonName = maMap[anf.von_mitarbeiter_id] || 'Unbekannt';
-                
-                let aktionHtml = '';
-                if (anf.status === 'ANGEFRAGT') {
-                    let fuerName = maMap[anf.fuer_mitarbeiter_id] || 'Unbekannt';
-                    aktionHtml = `
-                        <div style="color: #007AFF; font-weight:bold; margin-bottom: 5px;">🔄 ${fuerName} will übernehmen</div>
-                        <button class="btn-success" onclick="tauschGenehmigen(${anf.id}, '${anf.datum}', '${anf.schicht_code}', ${anf.von_mitarbeiter_id}, ${anf.fuer_mitarbeiter_id})">✅ Erlauben</button>
-                        <button class="btn-warning" onclick="tauschAblehnen(${anf.id})">❌ Ablehnen</button>
-                    `;
-                } else if (anf.status === 'OFFEN') {
-                    aktionHtml = `
-                        <div style="color: #dc3545; font-weight:bold; margin-bottom: 5px;">🚨 Niemand gefunden (Schicht OFFEN)</div>
-                        <div style="display:flex; gap: 5px; align-items:center;">
-                            <select id="assign-${anf.id}" style="padding: 5px; margin:0; width:auto; font-size: 12px;">${optionenHtml}</select>
-                            <button class="btn-success" onclick="manuellZuweisen(${anf.id}, '${anf.datum}', '${anf.schicht_code}', ${anf.von_mitarbeiter_id})">Zuweisen</button>
-                        </div>
-                        <button class="btn-delete" style="margin-top: 5px;" onclick="anfrageLoeschen(${anf.id})">🗑️ Anfrage löschen (Bleibt bei ${vonName})</button>
-                    `;
-                }
-
-                html += `<tr>
-                            <td><strong>${datumDe}</strong></td>
-                            <td>${anf.schicht_code}</td>
-                            <td>${vonName}</td>
-                            <td>${aktionHtml}</td>
-                         </tr>`;
-            });
-
-            html += `</tbody></table>`;
-            container.innerHTML = html;
-        }
-
-        async function tauschGenehmigen(anfrageId, datum, schichtCode, vonId, fuerId) {
-            if(!confirm("Diesen Tausch wirklich im Dienstplan fest eintragen?")) return;
-            
-            const resPlan = await dbClient.from('Dienstplan')
-                .update({ mitarbeiter_id: fuerId })
-                .eq('datum', datum)
-                .eq('schicht_code', schichtCode)
-                .eq('mitarbeiter_id', vonId);
-
-            if (resPlan.error) return alert("Fehler beim Update des Dienstplans: " + resPlan.error.message);
-
-            await dbClient.from('Schicht_Anfragen').update({ status: 'GENEHMIGT' }).eq('id', anfrageId);
-            ladeAnfragen(); 
-        }
-
-        async function tauschAblehnen(anfrageId) {
-            if(!confirm("Tausch ablehnen? Die Schicht geht dann zurück in die Tauschbörse für andere Kollegen.")) return;
-            await dbClient.from('Schicht_Anfragen').update({ status: 'OFFEN', fuer_mitarbeiter_id: null }).eq('id', anfrageId);
-            ladeAnfragen();
-        }
-
-        async function manuellZuweisen(anfrageId, datum, schichtCode, vonId) {
-            const selectEl = document.getElementById(`assign-${anfrageId}`);
-            const neuerId = selectEl.value;
-            
-            if (!neuerId) return alert("Bitte wähle zuerst eine Person aus dem Dropdown aus!");
-            if(!confirm("Die Schicht jetzt dieser Person zuweisen?")) return;
-
-            const resPlan = await dbClient.from('Dienstplan')
-                .update({ mitarbeiter_id: neuerId })
-                .eq('datum', datum)
-                .eq('schicht_code', schichtCode)
-                .eq('mitarbeiter_id', vonId);
-
-            if (resPlan.error) return alert("Fehler: " + resPlan.error.message);
-
-            await dbClient.from('Schicht_Anfragen').update({ status: 'GENEHMIGT', fuer_mitarbeiter_id: neuerId }).eq('id', anfrageId);
-            ladeAnfragen();
-        }
-
-        async function anfrageLoeschen(anfrageId) {
-            if(!confirm("Anfrage wirklich löschen? Die Schicht bleibt ganz normal bei der ursprünglichen Person bestehen.")) return;
-            await dbClient.from('Schicht_Anfragen').delete().eq('id', anfrageId);
-            ladeAnfragen();
-        }
-
-        // --- DATENBANK LOGIK (Mitarbeiter & Events) ---
-        async function ladeMitarbeiter() {
-            const { data, error } = await dbClient.from('Mitarbeiter').select('*').order('name');
-            if (error) return console.error(error);
-            const tbody = document.querySelector('#ma-tabelle tbody');
-            tbody.innerHTML = '';
-            data.forEach(ma => {
-                let freiTag = ma.fester_freier_tag ? ma.fester_freier_tag : "-";
-                let emailTxt = ma.email ? ma.email : "Fehlt";
-                tbody.innerHTML += `<tr><td><strong>${ma.name}</strong></td><td>${emailTxt}</td><td>${ma.soll_stunden}h</td><td>${ma.schicht_profil}</td><td>${freiTag}</td><td><button class="btn-delete" onclick="mitarbeiterLoeschen('${ma.id}')">Löschen</button></td></tr>`;
-            });
-        }
-
         async function mitarbeiterSpeichern() {
-            const name = document.getElementById('ma-name').value;
-            const email = document.getElementById('ma-email').value;
-            const stunden = document.getElementById('ma-stunden').value;
-            const profil = document.getElementById('ma-profil').value;
-            let frei = document.getElementById('ma-frei').value;
-            if (frei === "") frei = null;
-
-            if (!name || !stunden) return zeigeStatus('ma-status', 'Bitte Name und Stunden ausfüllen!', false);
-
-            const { error } = await dbClient.from('Mitarbeiter').insert([{ name, email: email, soll_stunden: stunden, schicht_profil: profil, fester_freier_tag: frei }]);
-            if (error) zeigeStatus('ma-status', 'Fehler: ' + error.message, false);
-            else { zeigeStatus('ma-status', '✅ Angelegt!', true); document.getElementById('ma-name').value = ''; document.getElementById('ma-email').value = ''; document.getElementById('ma-stunden').value = ''; ladeMitarbeiter(); ladeAnfragen(); }
-        }
-
-        async function mitarbeiterLoeschen(id) {
-            if (!confirm("Wirklich löschen?")) return;
-            await dbClient.from('Mitarbeiter').delete().eq('id', id);
-            ladeMitarbeiter();
-            ladeAnfragen();
-        }
-
-        async function ladeEvents() {
-            const { data, error } = await dbClient.from('Besondere_Tage').select('*').order('datum');
-            if (error) return console.error(error);
-            const tbody = document.querySelector('#ev-tabelle tbody');
-            tbody.innerHTML = '';
-            data.forEach(ev => {
-                let extras = ev.kategorie === "EXTRA" ? `V:${ev.extra_voll} | N:${ev.extra_nachmittag} | F:${ev.extra_flexibel}` : "-";
-                let d = new Date(ev.datum); let datumDe = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth()+1).padStart(2, '0')}.${d.getFullYear()}`;
-                tbody.innerHTML += `<tr><td><strong>${datumDe}</strong></td><td>${ev.titel}</td><td>${ev.kategorie}</td><td>${extras}</td><td><button class="btn-delete" onclick="eventLoeschen('${ev.datum}')">Löschen</button></td></tr>`;
-            });
-        }
-
-        async function eventSpeichern() {
-            const datum = document.getElementById('ev-datum').value; const titel = document.getElementById('ev-titel').value;
-            const kat = document.getElementById('ev-kategorie').value; const v = document.getElementById('ev-voll').value;
-            const n = document.getElementById('ev-nachmittag').value; const f = document.getElementById('ev-flex').value;
-
-            if (!datum || !titel) return zeigeStatus('ev-status', 'Datum und Titel fehlen!', false);
-            const { error } = await dbClient.from('Besondere_Tage').insert([{ datum, titel, kategorie: kat, extra_voll: v, extra_nachmittag: n, extra_flexibel: f }]);
-            if (error) zeigeStatus('ev-status', 'Fehler: ' + error.message, false);
-            else { zeigeStatus('ev-status', '✅ Angelegt!', true); document.getElementById('ev-datum').value = ''; document.getElementById('ev-titel').value = ''; ladeEvents(); }
-        }
-
-        async function eventLoeschen(datum) {
-            if (!confirm("Wirklich löschen?")) return;
-            await dbClient.from('Besondere_Tage').delete().eq('datum', datum);
-            ladeEvents();
-        }
-
-        function zeigeStatus(id, nachricht, istErfolg) {
-            const el = document.getElementById(id); el.innerText = nachricht; el.className = istErfolg ? 'status-msg success' : 'status-msg error';
-            setTimeout(() => el.innerText = '', 4000);
+            const data = {
+                name: document.getElementById('ma-name').value,
+                email: document.getElementById('ma-email').value,
+                soll_stunden: document.getElementById('ma-stunden').value,
+                ueberstunden_konto: parseFloat(document.getElementById('ma-konto').value),
+                darf_ueberstunden: document.getElementById('ma-darf-ueberstunden').value === 'true',
+                schicht_profil: document.getElementById('ma-profil').value
+            };
+            const { error } = await dbClient.from('Mitarbeiter').insert([data]);
+            if (error) document.getElementById('ma-status').innerText = "❌ Fehler: " + error.message;
+            else { document.getElementById('ma-status').innerText = "✅ Mitarbeiter angelegt!"; }
         }
     </script>
 </body>
