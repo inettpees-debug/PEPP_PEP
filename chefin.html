@@ -3,36 +3,45 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>PEPP - Admin Dashboard</title>
+    <title>PEPP - Datenverwaltung</title>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js"></script>
     <style>
-        body { font-family: -apple-system, sans-serif; background-color: #f4f4f9; padding: 20px; color: #333;}
+        body { font-family: -apple-system, sans-serif; background-color: #f4f4f9; padding: 20px; color: #333; }
         .dashboard { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); max-width: 900px; margin: 0 auto; }
         .login-box { max-width: 400px; text-align: center; }
         
-        h1 { color: #333; border-bottom: 2px solid #007AFF; padding-bottom: 10px; margin-top: 0;}
-        button { background-color: #007AFF; color: white; border: none; padding: 15px 25px; font-size: 15px; font-weight: bold; border-radius: 8px; cursor: pointer; margin: 10px 0; width: 100%; transition: 0.2s;}
+        h1 { border-bottom: 2px solid #007AFF; padding-bottom: 10px; margin-bottom: 5px; }
+        h2 { margin-top: 30px; color: #007AFF; font-size: 20px; border-bottom: 1px solid #eee; padding-bottom: 5px; }
+        .info-text { color: #666; font-size: 14px; margin-bottom: 20px; }
+        
+        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 15px; }
+        .form-group { display: flex; flex-direction: column; text-align: left; margin-bottom: 15px;}
+        label { font-size: 12px; font-weight: bold; margin-bottom: 5px; color: #555; }
+        input, select { padding: 10px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; width: 100%; box-sizing: border-box;}
+        
+        button { background-color: #007AFF; color: white; border: none; padding: 12px 20px; font-size: 14px; font-weight: bold; border-radius: 6px; cursor: pointer; transition: 0.2s; width: 100%;}
         button:hover { background-color: #0056b3; }
         
-        input { padding: 10px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; width: 100%; box-sizing: border-box; margin-bottom: 15px;}
-        .btn-logout { background-color: #dc3545; width: auto; float: right; margin-top: 5px; padding: 8px 15px; font-size: 14px;}
+        .btn-delete { background-color: #dc3545; padding: 6px 10px; font-size: 12px; width: auto; }
+        .btn-delete:hover { background-color: #c82333; }
+        .btn-logout { background-color: #dc3545; width: auto; float: right; margin-top: -55px; }
         
-        #btn-download { background-color: #28a745; }
-        #btn-download:hover { background-color: #218838; }
-        
-        .info-text { color: #666; font-size: 14px; margin-bottom: 20px; }
-        .status-msg { margin-top: 10px; font-weight: bold; font-size: 14px; text-align: center; }
-        .error { color: #dc3545; }
-        .success { color: #28a745; }
+        /* Buttons für Genehmigungen */
+        .btn-success { background-color: #28a745; padding: 6px 10px; font-size: 12px; width: auto; }
+        .btn-success:hover { background-color: #218838; }
+        .btn-warning { background-color: #ffc107; color: #333; padding: 6px 10px; font-size: 12px; width: auto; }
+        .btn-warning:hover { background-color: #e0a800; }
 
-        /* Styles für die Dienstplan-Tabelle */
-        .pep-tabelle { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 700px; }
-        .pep-tabelle th, .pep-tabelle td { border: 1px solid #e1e1e8; padding: 6px 2px; text-align: center; }
-        .pep-tabelle th { background-color: #f8f9fa; font-weight: bold; font-size: 11px;}
-        .pep-tabelle td:first-child, .pep-tabelle th:first-child { position: sticky; left: 0; background-color: #fff; z-index: 2; text-align: left; padding-left: 10px; box-shadow: 2px 0 4px rgba(0,0,0,0.05);}
-        .pep-tabelle th:first-child { z-index: 3; background-color: #f8f9fa; }
-        .wochenende { background-color: #fcfcfc; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 14px; }
+        th, td { text-align: left; padding: 10px; border-bottom: 1px solid #eee; vertical-align: middle;}
+        th { background-color: #f8f9fa; font-weight: bold; }
+        tr:hover { background-color: #f1f1f1; }
+        
+        .status-msg { margin-top: 10px; font-weight: bold; font-size: 14px; }
+        .success { color: #28a745; }
+        .error { color: #dc3545; }
+        
+        .alert-box { background-color: #fff3cd; border-left: 5px solid #ffc107; padding: 15px; border-radius: 6px; margin-bottom: 20px;}
         .empty-state { text-align: center; color: #999; font-style: italic; padding: 20px; }
     </style>
 </head>
@@ -41,9 +50,13 @@
     <!-- 🔒 LOGIN BEREICH -->
     <div id="login-view" class="dashboard login-box">
         <h2>🔒 PEPP Login</h2>
-        <p class="info-text">Bitte melde dich an, um den Dienstplan zu generieren.</p>
-        <input type="email" id="auth-email" placeholder="E-Mail Adresse">
-        <input type="password" id="auth-password" placeholder="Passwort">
+        <p class="info-text">Bitte melde dich an, um die Daten zu bearbeiten.</p>
+        <div class="form-group">
+            <input type="email" id="auth-email" placeholder="E-Mail Adresse">
+        </div>
+        <div class="form-group">
+            <input type="password" id="auth-password" placeholder="Passwort">
+        </div>
         <button onclick="login()">Einloggen</button>
         <div id="auth-error" class="status-msg error"></div>
     </div>
@@ -51,19 +64,82 @@
     <!-- 📊 DASHBOARD BEREICH -->
     <div id="dashboard-view" class="dashboard" style="display: none;">
         <button class="btn-logout" onclick="logout()">Abmelden</button>
-        <h1>⚙️ PEPP - Chefin Cockpit</h1>
-        <p class="info-text">Der Algorithmus berechnet den Monat unter Beachtung von Urlauben, Überstunden und flexiblen Event-Tagen.</p>
-        
-        <div style="display: flex; gap: 10px;">
-            <button onclick="generierePlan()">✨ Plan für nächsten Monat generieren</button>
-            <button id="btn-download" onclick="downloadExcel()" style="display: none;">📊 Excel Herunterladen</button>
+        <h1>👩‍💼 PEPP - Datenverwaltung</h1>
+        <p class="info-text">Hier kannst du das Team und besondere Kalendertage (Feiertage, Events) pflegen.</p>
+
+        <!-- BEREICH 0: GENEHMIGUNGS-ASSISTENT -->
+        <div class="alert-box">
+            <h2 style="margin-top: 0; color: #856404; border-bottom: none;">🚨 Genehmigungs-Assistent</h2>
+            <p style="font-size: 13px; color: #666; margin-bottom: 10px;">Hier siehst du Krankmeldungen und Tauschanfragen aus dem Team. Keine Schicht wird im Plan geändert, bevor du nicht dein "Go" gibst.</p>
+            <div id="tausch-container">
+                <!-- Tabelle wird per JS gefüllt -->
+            </div>
         </div>
-        <div id="status-container" class="status-msg"></div>
-        
-        <!-- NEU: Der Container für die gerenderte PEP-Tabelle -->
-        <div id="pep-table-container" style="margin-top: 30px; overflow-x: auto; border: 1px solid #eee; border-radius: 8px; padding: 15px; background: #fff;">
-            <!-- Tabelle wird hier geladen -->
+
+        <!-- BEREICH 1: MITARBEITER -->
+        <h2>👥 Team-Verwaltung</h2>
+        <div class="form-grid">
+            <div class="form-group"><label>Name</label><input type="text" id="ma-name" placeholder="z.B. Lisa"></div>
+            <div class="form-group"><label>E-Mail (Für Login)</label><input type="email" id="ma-email" placeholder="lisa@schuhladen.de"></div>
+            <div class="form-group"><label>Soll-Stunden</label><input type="number" id="ma-stunden" placeholder="z.B. 128"></div>
+            <div class="form-group"><label>Schicht-Profil</label>
+                <select id="ma-profil">
+                    <option value="VOLL">VOLL (Kernschicht)</option>
+                    <option value="NACHMITTAG">NACHMITTAG</option>
+                    <option value="SAMSTAG">SAMSTAG</option>
+                    <option value="FLEXIBEL">FLEXIBEL (Springer)</option>
+                    <option value="NOTFALL">NOTFALL (Chefs)</option>
+                </select>
+            </div>
+            <div class="form-group"><label>Fester freier Tag</label>
+                <select id="ma-frei">
+                    <option value="">Keiner (Wechselnd)</option>
+                    <option value="Montag">Montag</option>
+                    <option value="Dienstag">Dienstag</option>
+                    <option value="Mittwoch">Mittwoch</option>
+                    <option value="Donnerstag">Donnerstag</option>
+                    <option value="Freitag">Freitag</option>
+                    <option value="Samstag">Samstag</option>
+                </select>
+            </div>
         </div>
+        <button onclick="mitarbeiterSpeichern()">➕ Mitarbeiter anlegen</button>
+        <div id="ma-status" class="status-msg"></div>
+
+        <table id="ma-tabelle">
+            <thead><tr><th>Name</th><th>E-Mail</th><th>Stunden</th><th>Profil</th><th>Fester Freier Tag</th><th>Aktion</th></tr></thead>
+            <tbody></tbody>
+        </table>
+
+        <!-- BEREICH 2: BESONDERE TAGE -->
+        <h2>📅 Besondere Tage & Feiertage</h2>
+        <div class="form-grid">
+            <div class="form-group"><label>Datum</label><input type="date" id="ev-datum"></div>
+            <div class="form-group"><label>Titel (Für Excel)</label><input type="text" id="ev-titel" placeholder="z.B. Altstadtfest"></div>
+            <div class="form-group"><label>Kategorie</label>
+                <select id="ev-kategorie">
+                    <option value="GESCHLOSSEN">Laden geschlossen (Feiertag)</option>
+                    <option value="OFFEN_SO">Außerplanmäßig offen (So)</option>
+                    <option value="INFO">Nur Info (Regulärer Bedarf)</option>
+                    <option value="EXTRA">Zusätzliches Personal nötig</option>
+                </select>
+            </div>
+        </div>
+        
+        <label style="display:block; margin-top:10px; font-size:12px; font-weight:bold; color:#555;">Wenn "Zusätzliches Personal", wie viele extra?</label>
+        <div class="form-grid" style="margin-top: 5px;">
+            <div class="form-group"><label>+ Extra Voll</label><input type="number" id="ev-voll" value="0" min="0"></div>
+            <div class="form-group"><label>+ Extra Nachmittag</label><input type="number" id="ev-nachmittag" value="0" min="0"></div>
+            <div class="form-group"><label>+ Extra Flexibel</label><input type="number" id="ev-flex" value="0" min="0"></div>
+        </div>
+
+        <button onclick="eventSpeichern()">➕ Event anlegen</button>
+        <div id="ev-status" class="status-msg"></div>
+
+        <table id="ev-tabelle">
+            <thead><tr><th>Datum</th><th>Titel</th><th>Kategorie</th><th>Extra-Bedarf</th><th>Aktion</th></tr></thead>
+            <tbody></tbody>
+        </table>
     </div>
 
     <script>
@@ -71,7 +147,7 @@
         const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdmZ2l3YWpoZG1kYnlna29paHd5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMwODQ3NjcsImV4cCI6MjA5ODY2MDc2N30.jOs1S4gHjiFvUjVsfoSzzCToFAclHcZvwNw0qu43BB8';
         const dbClient = supabase.createClient(supabaseUrl, supabaseKey);
 
-        const gutschriftBeiFeiertag = true; 
+        let alleMitarbeiterGlobal = [];
 
         // --- AUTHENTIFIZIERUNG ---
         document.addEventListener("DOMContentLoaded", checkSession);
@@ -95,340 +171,201 @@
             const { data, error } = await dbClient.auth.signInWithPassword({ email, password });
             btn.innerText = "Einloggen";
 
-            if (error) document.getElementById('auth-error').innerText = "❌ Login fehlgeschlagen: " + error.message;
-            else checkSession();
+            if (error) {
+                document.getElementById('auth-error').innerText = "❌ Login fehlgeschlagen: " + error.message;
+            } else {
+                zeigeDashboard();
+            }
         }
 
         async function logout() {
             await dbClient.auth.signOut();
-            location.reload();
+            location.reload(); 
         }
 
         function zeigeDashboard() {
             document.getElementById('login-view').style.display = 'none';
             document.getElementById('dashboard-view').style.display = 'block';
+            ladeMitarbeiter();
+            ladeEvents();
+            ladeAnfragen();
+        }
+
+        // --- TAUSCHBÖRSE & GENEHMIGUNGEN ---
+        async function ladeAnfragen() {
+            const container = document.getElementById('tausch-container');
             
-            // Direkt beim Einloggen den Plan des aktuellen Monats anzeigen
-            const heute = new Date();
-            zeigeTabelle(heute.getFullYear(), heute.getMonth() + 1);
-        }
-
-        function zeigeStatus(msg, isSuccess) {
-            const el = document.getElementById('status-container');
-            el.innerText = msg;
-            el.className = isSuccess ? 'status-msg success' : 'status-msg error';
-        }
-
-        // --- ALGORITHMUS & EXCEL LOGIK ---
-        let exportMitarbeiter = []; let exportPlan = []; let exportEvents = [];
-        let exportTage = 0; let exportMonat = 0; let exportJahr = 0;
-
-        async function generierePlan() {
-            document.getElementById('btn-download').style.display = "none";
-            zeigeStatus("Berechne Dienstplan... ⏳", true);
-            console.log("--- START ALGORITHMUS ---");
-
             const resMa = await dbClient.from('Mitarbeiter').select('*');
-            const resWuensche = await dbClient.from('Wuensche').select('*');
-            const resEvents = await dbClient.from('Besondere_Tage').select('*');
-            
-            if (resMa.error || resWuensche.error || resEvents.error) return zeigeStatus("❌ FEHLER beim Laden der Tabellen!", false);
+            if (resMa.error) return;
+            alleMitarbeiterGlobal = resMa.data;
+            let maMap = {};
+            alleMitarbeiterGlobal.forEach(ma => maMap[ma.id] = ma.name);
 
-            const mitarbeiter = resMa.data; const wuensche = resWuensche.data; const events = resEvents.data;
-            exportEvents = events;
-            
-            const bedarfMatrix = {
-                1: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"],
-                2: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"],
-                3: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"],
-                4: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"], 
-                5: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"], 
-                6: ["VOLL", "VOLL", "SAMSTAG", "NACHMITTAG"]
-            };
+            const { data, error } = await dbClient.from('Schicht_Anfragen')
+                .select('*')
+                .in('status', ['OFFEN', 'ANGEFRAGT'])
+                .order('datum');
 
-            const schichtStunden = { "VOLL": 8.0, "NACHMITTAG": 5.5, "SAMSTAG": 8.0, "FLEXIBEL": 5.0, "NOTFALL": 5.0 };
-            const wochentageNamen = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
-            
-            let istStunden = {}; let diensteProTag = {}; 
-            mitarbeiter.forEach(ma => { istStunden[ma.id] = 0; });
-
-            const heute = new Date();
-            let zielMonat = heute.getMonth() + 1; let zielJahr = heute.getFullYear();
-            if (zielMonat > 11) { zielMonat = 0; zielJahr += 1; }
-            const tageImMonat = new Date(zielJahr, zielMonat + 1, 0).getDate();
-
-            let fertigerPlan = []; let unbesetzteSchichten = [];
-
-            for (let tag = 1; tag <= tageImMonat; tag++) {
-                const aktuellesDatum = new Date(zielJahr, zielMonat, tag);
-                const wochentagZahl = aktuellesDatum.getDay(); 
-                const datumStr = `${zielJahr}-${String(zielMonat + 1).padStart(2, '0')}-${String(tag).padStart(2, '0')}`;
-                
-                const eventHeute = events.find(e => e.datum === datumStr);
-
-                if (eventHeute && eventHeute.kategorie === "GESCHLOSSEN") {
-                    if (gutschriftBeiFeiertag) {
-                        mitarbeiter.forEach(ma => {
-                            if (ma.schicht_profil === "VOLL") {
-                                fertigerPlan.push({ datum: datumStr, schicht_code: "FEIERTAG", mitarbeiter_id: ma.id });
-                                istStunden[ma.id] += 8.0;
-                            }
-                        });
-                    }
-                    continue; 
-                }
-
-                if (wochentagZahl === 0) {
-                    if (!eventHeute || eventHeute.kategorie !== "OFFEN_SO") continue;
-                }
-
-                let benoetigteSchichtenHeute = wochentagZahl === 0 ? ["VOLL", "VOLL", "NACHMITTAG"] : [...bedarfMatrix[wochentagZahl]];
-
-                if (eventHeute && eventHeute.kategorie === "EXTRA") {
-                    for(let i=0; i < (eventHeute.extra_voll || 0); i++) benoetigteSchichtenHeute.push("VOLL");
-                    for(let i=0; i < (eventHeute.extra_nachmittag || 0); i++) benoetigteSchichtenHeute.push("NACHMITTAG");
-                    for(let i=0; i < (eventHeute.extra_flexibel || 0); i++) benoetigteSchichtenHeute.push("FLEXIBEL");
-                }
-
-                for (let gesuchteSchicht of benoetigteSchichtenHeute) {
-                    let schichtVergeben = false;
-                    mitarbeiter.sort((a, b) => {
-                        let ausA = a.soll_stunden > 0 ? (istStunden[a.id] / a.soll_stunden) : 1;
-                        let ausB = b.soll_stunden > 0 ? (istStunden[b.id] / b.soll_stunden) : 1;
-                        return ausA - ausB;
-                    });
-
-                    for (let runde = 1; runde <= 4; runde++) {
-                        if (schichtVergeben) break; 
-                        for (let ma of mitarbeiter) {
-                            const checkKey = `${ma.id}-${datumStr}`;
-                            if (diensteProTag[checkKey]) continue;
-
-                            if (runde === 1 && ma.schicht_profil !== gesuchteSchicht) continue;
-                            if (runde === 2 && ma.schicht_profil !== "FLEXIBEL") continue;
-                            if (runde === 3 && ma.schicht_profil !== gesuchteSchicht && ma.schicht_profil !== "FLEXIBEL") continue;
-                            if (runde === 4 && ma.schicht_profil !== "NOTFALL") continue;
-                            if (ma.fester_freier_tag === wochentageNamen[wochentagZahl]) continue;
-
-                            if (runde === 1 || runde === 2) { if (istStunden[ma.id] + schichtStunden[gesuchteSchicht] > ma.soll_stunden) continue; } 
-                            else if (runde === 3) { if (istStunden[ma.id] + schichtStunden[gesuchteSchicht] > ma.soll_stunden + 8.0) continue; }
-
-                            const wunschHeute = wuensche.find(w => w.mitarbeiter_id === ma.id && w.datum === datumStr);
-                            if (wunschHeute) {
-                                if (wunschHeute.typ === "G") continue; 
-                                if (wunschHeute.typ === "V" && (gesuchteSchicht === "VOLL" || gesuchteSchicht === "FLEXIBEL" || gesuchteSchicht === "SAMSTAG")) continue; 
-                                if (wunschHeute.typ === "N" && (gesuchteSchicht === "VOLL" || gesuchteSchicht === "NACHMITTAG" || gesuchteSchicht === "SAMSTAG")) continue; 
-                            }
-
-                            fertigerPlan.push({ datum: datumStr, schicht_code: gesuchteSchicht, mitarbeiter_id: ma.id });
-                            istStunden[ma.id] += schichtStunden[gesuchteSchicht]; diensteProTag[checkKey] = true; schichtVergeben = true;
-                            break; 
-                        }
-                    }
-                    if (!schichtVergeben) unbesetzteSchichten.push({ datum: datumStr, schicht_code: gesuchteSchicht, wochentagZahl: wochentagZahl });
-                }
-            }
-
-            // Lückenfüller
-            if (unbesetzteSchichten.length > 0) {
-                for (let luecke of unbesetzteSchichten) {
-                    mitarbeiter.sort((a, b) => (b.soll_stunden - istStunden[b.id]) - (a.soll_stunden - istStunden[a.id]));
-                    for (let ma of mitarbeiter) {
-                        const checkKey = `${ma.id}-${luecke.datum}`;
-                        if (diensteProTag[checkKey]) continue; 
-                        if (ma.fester_freier_tag === wochentageNamen[luecke.wochentagZahl]) continue; 
-                        
-                        const wunschHeute = wuensche.find(w => w.mitarbeiter_id === ma.id && w.datum === luecke.datum);
-                        if (wunschHeute) {
-                            if (wunschHeute.typ === "G") continue; 
-                            if (wunschHeute.typ === "V" && (luecke.schicht_code === "VOLL" || luecke.schicht_code === "FLEXIBEL" || luecke.schicht_code === "SAMSTAG")) continue; 
-                            if (wunschHeute.typ === "N" && (luecke.schicht_code === "VOLL" || luecke.schicht_code === "NACHMITTAG" || luecke.schicht_code === "SAMSTAG")) continue; 
-                        }
-
-                        if (istStunden[ma.id] < ma.soll_stunden) {
-                            fertigerPlan.push({ datum: luecke.datum, schicht_code: luecke.schicht_code, mitarbeiter_id: ma.id });
-                            istStunden[ma.id] += schichtStunden[luecke.schicht_code]; diensteProTag[checkKey] = true;
-                            break;
-                        }
-                    }
-                }
-            }
-
-            console.log("Speichere in Supabase...");
-            await dbClient.from('Dienstplan').delete().gte('datum', `${zielJahr}-${String(zielMonat+1).padStart(2,'0')}-01`);
-            const resSpeichern = await dbClient.from('Dienstplan').insert(fertigerPlan);
-
-            if (resSpeichern.error) zeigeStatus("❌ FEHLER beim Speichern: " + resSpeichern.error.message, false);
-            else {
-                zeigeStatus("✅ ERFOLG! Plan wurde generiert und gespeichert.", true);
-                exportMitarbeiter = mitarbeiter; exportPlan = fertigerPlan; exportTage = tageImMonat; exportMonat = zielMonat + 1; exportJahr = zielJahr;
-                document.getElementById('btn-download').style.display = "block";
-                
-                // NEU: Sofort die Tabelle anzeigen!
-                zeigeTabelle(exportJahr, exportMonat);
-            }
-        }
-
-        // --- NEU: HTML TABELLE BAUEN ---
-        async function zeigeTabelle(jahr, monat) {
-            const container = document.getElementById('pep-table-container');
-            container.innerHTML = '<p class="info-text">Lade aktuellen Dienstplan... ⏳</p>';
-            
-            let startDatum = `${jahr}-${String(monat).padStart(2,'0')}-01`;
-            let tageImMonat = new Date(jahr, monat, 0).getDate();
-            let endDatum = `${jahr}-${String(monat).padStart(2,'0')}-${tageImMonat}`;
-
-            const [resMa, resPlan] = await Promise.all([
-                dbClient.from('Mitarbeiter').select('*').order('name'),
-                dbClient.from('Dienstplan').select('*').gte('datum', startDatum).lte('datum', endDatum)
-            ]);
-
-            if (resMa.error || resPlan.error) return container.innerHTML = '<p class="error">Fehler beim Laden der Tabellendaten.</p>';
-            
-            const mitarbeiter = resMa.data; const plan = resPlan.data;
-
-            if (plan.length === 0) {
-                container.innerHTML = `<div class="empty-state">Für ${String(monat).padStart(2,'0')}/${jahr} existiert noch kein Dienstplan.</div>`;
+            if (error || data.length === 0) {
+                container.innerHTML = '<div class="empty-state">✅ Alles ruhig! Aktuell gibt es keine offenen Krankmeldungen oder Tauschanfragen.</div>';
                 return;
             }
 
-            const kuerzel = { "VOLL": "V", "SAMSTAG": "S", "NACHMITTAG": "N", "FLEXIBEL": "F", "NOTFALL": "J", "FEIERTAG": "FT" };
-            const farben = { "VOLL": "#e6f7ff", "SAMSTAG": "#fffbe6", "NACHMITTAG": "#f6ffed", "FLEXIBEL": "#f9f0ff", "FEIERTAG": "#ffccc7", "NOTFALL": "#fff0f6" };
-            const wochentageKurz = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
-            const monateNamen = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
-
-            let html = `<h3 style="margin-top:0; color:#007AFF;">Plan: ${monateNamen[monat-1]} ${jahr}</h3>`;
-            html += '<table class="pep-tabelle"><thead><tr><th>Team</th>';
-            for (let t = 1; t <= tageImMonat; t++) {
-                let d = new Date(jahr, monat - 1, t);
-                let thClass = (d.getDay() === 0) ? 'class="wochenende"' : '';
-                html += `<th ${thClass}>${wochentageKurz[d.getDay()]}<br>${String(t).padStart(2,'0')}.</th>`;
-            }
-            html += '</tr></thead><tbody>';
-
-            mitarbeiter.forEach(ma => {
-                html += `<tr><td><strong>${ma.name}</strong></td>`;
-                for (let t = 1; t <= tageImMonat; t++) {
-                    let datumStr = `${jahr}-${String(monat).padStart(2,'0')}-${String(t).padStart(2,'0')}`;
-                    let schicht = plan.find(s => s.mitarbeiter_id === ma.id && s.datum === datumStr);
-                    let tdClass = (new Date(jahr, monat - 1, t).getDay() === 0) ? 'class="wochenende"' : '';
-                    
-                    if (schicht) {
-                        let c = kuerzel[schicht.schicht_code] || "?"; let f = farben[schicht.schicht_code] || "#fff";
-                        html += `<td ${tdClass} style="background-color:${f}" title="${schicht.schicht_code}">${c}</td>`;
-                    } else {
-                        html += `<td ${tdClass}></td>`;
-                    }
-                }
-                html += '</tr>';
+            let optionenHtml = '<option value="">-- Person wählen --</option>';
+            alleMitarbeiterGlobal.forEach(ma => {
+                optionenHtml += `<option value="${ma.id}">${ma.name}</option>`;
             });
 
-            html += '</tbody></table>';
-            html += `<div style="margin-top: 15px; font-size: 12px; color: #666; display: flex; gap: 15px; flex-wrap: wrap;">
-                <span><strong style="background:#e6f7ff; padding:2px 5px; border:1px solid #ccc;">V</strong> Voll (10-18:30)</span>
-                <span><strong style="background:#f6ffed; padding:2px 5px; border:1px solid #ccc;">N</strong> Nachmittag (13-18:30)</span>
-                <span><strong style="background:#f9f0ff; padding:2px 5px; border:1px solid #ccc;">F</strong> Flexibel (10-15)</span>
-                <span><strong style="background:#fffbe6; padding:2px 5px; border:1px solid #ccc;">S</strong> Samstag (10-18:30)</span>
-                <span><strong style="background:#fff0f6; padding:2px 5px; border:1px solid #ccc;">J</strong> Joker</span>
-                <span><strong style="background:#ffccc7; padding:2px 5px; border:1px solid #ccc;">FT</strong> Frei/Feiertag</span>
-            </div>`;
+            let html = `<table><thead><tr><th>Datum</th><th>Schicht</th><th>Von</th><th>Zustand / Aktion</th></tr></thead><tbody>`;
+            
+            data.forEach(anf => {
+                let d = new Date(anf.datum); let datumDe = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth()+1).padStart(2, '0')}.`;
+                let vonName = maMap[anf.von_mitarbeiter_id] || 'Unbekannt';
+                
+                let aktionHtml = '';
+                if (anf.status === 'ANGEFRAGT') {
+                    let fuerName = maMap[anf.fuer_mitarbeiter_id] || 'Unbekannt';
+                    aktionHtml = `
+                        <div style="color: #007AFF; font-weight:bold; margin-bottom: 5px;">🔄 ${fuerName} will übernehmen</div>
+                        <button class="btn-success" onclick="tauschGenehmigen(${anf.id}, '${anf.datum}', '${anf.schicht_code}', ${anf.von_mitarbeiter_id}, ${anf.fuer_mitarbeiter_id})">✅ Erlauben</button>
+                        <button class="btn-warning" onclick="tauschAblehnen(${anf.id})">❌ Ablehnen</button>
+                    `;
+                } else if (anf.status === 'OFFEN') {
+                    aktionHtml = `
+                        <div style="color: #dc3545; font-weight:bold; margin-bottom: 5px;">🚨 Niemand gefunden (Schicht OFFEN)</div>
+                        <div style="display:flex; gap: 5px; align-items:center;">
+                            <select id="assign-${anf.id}" style="padding: 5px; margin:0; width:auto; font-size: 12px;">${optionenHtml}</select>
+                            <button class="btn-success" onclick="manuellZuweisen(${anf.id}, '${anf.datum}', '${anf.schicht_code}', ${anf.von_mitarbeiter_id})">Zuweisen</button>
+                        </div>
+                        <button class="btn-delete" style="margin-top: 5px;" onclick="anfrageLoeschen(${anf.id})">🗑️ Anfrage löschen (Bleibt bei ${vonName})</button>
+                    `;
+                }
 
+                html += `<tr>
+                            <td><strong>${datumDe}</strong></td>
+                            <td>${anf.schicht_code}</td>
+                            <td>${vonName}</td>
+                            <td>${aktionHtml}</td>
+                         </tr>`;
+            });
+
+            html += `</tbody></table>`;
             container.innerHTML = html;
         }
 
-        async function downloadExcel() {
-            // Unveränderter Excel-Export Code (wird bei Bedarf ausgeführt)
-            const workbook = new ExcelJS.Workbook();
-            const sheet = workbook.addWorksheet('Personalplan', { views: [{ showGridLines: false }] });
+        async function tauschGenehmigen(anfrageId, datum, schichtCode, vonId, fuerId) {
+            if(!confirm("Diesen Tausch wirklich im Dienstplan fest eintragen?")) return;
+            
+            const resPlan = await dbClient.from('Dienstplan')
+                .update({ mitarbeiter_id: fuerId })
+                .eq('datum', datum)
+                .eq('schicht_code', schichtCode)
+                .eq('mitarbeiter_id', vonId);
 
-            const zeiten = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)" };
-            const stunden = { "VOLL": "8,0", "SAMSTAG": "8,0", "NACHMITTAG": "5,5", "FLEXIBEL": "5,0", "NOTFALL": "5,0" };
-            const wochenTage = ["SO", "MO", "DI", "MI", "DO", "FR", "SA"];
-            const monate = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
+            if (resPlan.error) return alert("Fehler beim Update des Dienstplans: " + resPlan.error.message);
 
-            sheet.columns = [
-                { width: 14 }, { width: 11 }, { width: 5 }, { width: 11 }, { width: 5 }, { width: 11 }, { width: 5 },
-                { width: 11 }, { width: 5 }, { width: 11 }, { width: 5 }, { width: 11 }, { width: 5 }, { width: 8 }, { width: 14 }
-            ];
+            await dbClient.from('Schicht_Anfragen').update({ status: 'GENEHMIGT' }).eq('id', anfrageId);
+            ladeAnfragen(); 
+        }
 
-            sheet.getCell('A1').value = "Personalplan"; sheet.getCell('A1').font = { size: 14, bold: true };
-            sheet.getCell('A2').value = monate[exportMonat - 1] + " " + exportJahr; sheet.getCell('A2').font = { size: 12 };
+        async function tauschAblehnen(anfrageId) {
+            if(!confirm("Tausch ablehnen? Die Schicht geht dann zurück in die Tauschbörse für andere Kollegen.")) return;
+            await dbClient.from('Schicht_Anfragen').update({ status: 'OFFEN', fuer_mitarbeiter_id: null }).eq('id', anfrageId);
+            ladeAnfragen();
+        }
 
-            let currentRow = 4; let tagZaehler = 1;
+        async function manuellZuweisen(anfrageId, datum, schichtCode, vonId) {
+            const selectEl = document.getElementById(`assign-${anfrageId}`);
+            const neuerId = selectEl.value;
+            
+            if (!neuerId) return alert("Bitte wähle zuerst eine Person aus dem Dropdown aus!");
+            if(!confirm("Die Schicht jetzt dieser Person zuweisen?")) return;
 
-            while (tagZaehler <= exportTage) {
-                let wocheTage = [];
-                for (let i = 0; i < 6; i++) {
-                    if (tagZaehler > exportTage) break;
-                    let date = new Date(exportJahr, exportMonat - 1, tagZaehler);
-                    if (date.getDay() === 0) { tagZaehler++; date = new Date(exportJahr, exportMonat - 1, tagZaehler); if (tagZaehler > exportTage) break; }
-                    wocheTage.push(tagZaehler); tagZaehler++;
-                }
-                if (wocheTage.length === 0) break;
+            const resPlan = await dbClient.from('Dienstplan')
+                .update({ mitarbeiter_id: neuerId })
+                .eq('datum', datum)
+                .eq('schicht_code', schichtCode)
+                .eq('mitarbeiter_id', vonId);
 
-                let rowWochentage = sheet.getRow(currentRow); let rowDatum = sheet.getRow(currentRow + 1);
-                [rowWochentage, rowDatum].forEach(r => {
-                    for(let c=2; c<=13; c++) {
-                        r.getCell(c).border = { top: {style:'thin'}, bottom: {style:'thin'}, left: {style:'thin'}, right: {style:'thin'} };
-                        r.getCell(c).alignment = { horizontal: 'center', vertical: 'middle' };
-                    }
-                });
+            if (resPlan.error) return alert("Fehler: " + resPlan.error.message);
 
-                wocheTage.forEach((tag, index) => {
-                    let colStart = 2 + (index * 2); let date = new Date(exportJahr, exportMonat - 1, tag);
-                    const datumStr = `${exportJahr}-${String(exportMonat).padStart(2, '0')}-${String(tag).padStart(2, '0')}`;
-                    const ev = exportEvents.find(e => e.datum === datumStr);
+            await dbClient.from('Schicht_Anfragen').update({ status: 'GENEHMIGT', fuer_mitarbeiter_id: neuerId }).eq('id', anfrageId);
+            ladeAnfragen();
+        }
 
-                    sheet.mergeCells(currentRow, colStart, currentRow, colStart + 1);
-                    rowWochentage.getCell(colStart).value = (ev && ev.titel) ? ev.titel : wochenTage[date.getDay()];
-                    rowWochentage.getCell(colStart).font = { bold: true, size: (ev && ev.titel) ? 8.5 : 11 };
+        async function anfrageLoeschen(anfrageId) {
+            if(!confirm("Anfrage wirklich löschen? Die Schicht bleibt ganz normal bei der ursprünglichen Person bestehen.")) return;
+            await dbClient.from('Schicht_Anfragen').delete().eq('id', anfrageId);
+            ladeAnfragen();
+        }
 
-                    sheet.mergeCells(currentRow + 1, colStart, currentRow + 1, colStart + 1);
-                    rowDatum.getCell(colStart).value = `${String(tag).padStart(2, '0')}. ${monate[exportMonat - 1]}`;
-                });
+        // --- DATENBANK LOGIK (Mitarbeiter & Events) ---
+        async function ladeMitarbeiter() {
+            const { data, error } = await dbClient.from('Mitarbeiter').select('*').order('name');
+            if (error) return console.error(error);
+            const tbody = document.querySelector('#ma-tabelle tbody');
+            tbody.innerHTML = '';
+            data.forEach(ma => {
+                let freiTag = ma.fester_freier_tag ? ma.fester_freier_tag : "-";
+                let emailTxt = ma.email ? ma.email : "Fehlt";
+                tbody.innerHTML += `<tr><td><strong>${ma.name}</strong></td><td>${emailTxt}</td><td>${ma.soll_stunden}h</td><td>${ma.schicht_profil}</td><td>${freiTag}</td><td><button class="btn-delete" onclick="mitarbeiterLoeschen('${ma.id}')">Löschen</button></td></tr>`;
+            });
+        }
 
-                currentRow += 2;
+        async function mitarbeiterSpeichern() {
+            const name = document.getElementById('ma-name').value;
+            const email = document.getElementById('ma-email').value;
+            const stunden = document.getElementById('ma-stunden').value;
+            const profil = document.getElementById('ma-profil').value;
+            let frei = document.getElementById('ma-frei').value;
+            if (frei === "") frei = null;
 
-                exportMitarbeiter.forEach(ma => {
-                    let row = sheet.getRow(currentRow);
-                    row.getCell(1).value = ma.name; row.getCell(1).font = { bold: true };
-                    let wochenStunden = 0;
+            if (!name || !stunden) return zeigeStatus('ma-status', 'Bitte Name und Stunden ausfüllen!', false);
 
-                    wocheTage.forEach((tag, index) => {
-                        let colStart = 2 + (index * 2);
-                        const datumStr = `${exportJahr}-${String(exportMonat).padStart(2, '0')}-${String(tag).padStart(2, '0')}`;
-                        const schicht = exportPlan.find(s => s.mitarbeiter_id === ma.id && s.datum === datumStr);
+            const { error } = await dbClient.from('Mitarbeiter').insert([{ name, email: email, soll_stunden: stunden, schicht_profil: profil, fester_freier_tag: frei }]);
+            if (error) zeigeStatus('ma-status', 'Fehler: ' + error.message, false);
+            else { zeigeStatus('ma-status', '✅ Angelegt!', true); document.getElementById('ma-name').value = ''; document.getElementById('ma-email').value = ''; document.getElementById('ma-stunden').value = ''; ladeMitarbeiter(); ladeAnfragen(); }
+        }
 
-                        let zelleSchicht = row.getCell(colStart); let zelleStunden = row.getCell(colStart + 1);
-                        zelleSchicht.border = { top: {style:'thin'}, bottom: {style:'thin'}, left: {style:'thin'}, right: {style:'thin'} };
-                        zelleStunden.border = { top: {style:'thin'}, bottom: {style:'thin'}, left: {style:'thin'}, right: {style:'thin'} };
-                        zelleSchicht.alignment = { horizontal: 'center' }; zelleStunden.alignment = { horizontal: 'center' };
+        async function mitarbeiterLoeschen(id) {
+            if (!confirm("Wirklich löschen?")) return;
+            await dbClient.from('Mitarbeiter').delete().eq('id', id);
+            ladeMitarbeiter();
+            ladeAnfragen();
+        }
 
-                        if (schicht) {
-                            if (schicht.schicht_code === "FEIERTAG") {
-                                const ev = exportEvents.find(e => e.datum === datumStr);
-                                zelleSchicht.value = ev ? ev.titel : "FEIERTAG"; zelleStunden.value = "8,0"; wochenStunden += 8.0;
-                            } else {
-                                zelleSchicht.value = zeiten[schicht.schicht_code]; zelleStunden.value = stunden[schicht.schicht_code];
-                                wochenStunden += parseFloat(stunden[schicht.schicht_code].replace(',', '.'));
-                            }
-                        }
-                    });
+        async function ladeEvents() {
+            const { data, error } = await dbClient.from('Besondere_Tage').select('*').order('datum');
+            if (error) return console.error(error);
+            const tbody = document.querySelector('#ev-tabelle tbody');
+            tbody.innerHTML = '';
+            data.forEach(ev => {
+                let extras = ev.kategorie === "EXTRA" ? `V:${ev.extra_voll} | N:${ev.extra_nachmittag} | F:${ev.extra_flexibel}` : "-";
+                let d = new Date(ev.datum); let datumDe = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth()+1).padStart(2, '0')}.${d.getFullYear()}`;
+                tbody.innerHTML += `<tr><td><strong>${datumDe}</strong></td><td>${ev.titel}</td><td>${ev.kategorie}</td><td>${extras}</td><td><button class="btn-delete" onclick="eventLoeschen('${ev.datum}')">Löschen</button></td></tr>`;
+            });
+        }
 
-                    row.getCell(14).value = wochenStunden > 0 ? wochenStunden.toFixed(1).replace('.', ',') : "";
-                    row.getCell(14).font = { bold: true }; row.getCell(14).alignment = { horizontal: 'center' };
-                    row.getCell(14).border = { top: {style:'thin'}, bottom: {style:'thin'}, left: {style:'thin'}, right: {style:'thin'} };
-                    row.getCell(15).value = ma.name; row.getCell(15).font = { bold: true };
-                    currentRow++;
-                });
-                currentRow += 2; 
-            }
+        async function eventSpeichern() {
+            const datum = document.getElementById('ev-datum').value; const titel = document.getElementById('ev-titel').value;
+            const kat = document.getElementById('ev-kategorie').value; const v = document.getElementById('ev-voll').value;
+            const n = document.getElementById('ev-nachmittag').value; const f = document.getElementById('ev-flex').value;
 
-            const buffer = await workbook.xlsx.writeBuffer();
-            const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-            const url = window.URL.createObjectURL(blob);
-            const a = document.createElement('a'); a.href = url; a.download = `PEP_System_${monate[exportMonat - 1]}_${exportJahr}.xlsx`; a.click();
-            window.URL.revokeObjectURL(url);
+            if (!datum || !titel) return zeigeStatus('ev-status', 'Datum und Titel fehlen!', false);
+            const { error } = await dbClient.from('Besondere_Tage').insert([{ datum, titel, kategorie: kat, extra_voll: v, extra_nachmittag: n, extra_flexibel: f }]);
+            if (error) zeigeStatus('ev-status', 'Fehler: ' + error.message, false);
+            else { zeigeStatus('ev-status', '✅ Angelegt!', true); document.getElementById('ev-datum').value = ''; document.getElementById('ev-titel').value = ''; ladeEvents(); }
+        }
+
+        async function eventLoeschen(datum) {
+            if (!confirm("Wirklich löschen?")) return;
+            await dbClient.from('Besondere_Tage').delete().eq('datum', datum);
+            ladeEvents();
+        }
+
+        function zeigeStatus(id, nachricht, istErfolg) {
+            const el = document.getElementById(id); el.innerText = nachricht; el.className = istErfolg ? 'status-msg success' : 'status-msg error';
+            setTimeout(() => el.innerText = '', 4000);
         }
     </script>
 </body>
