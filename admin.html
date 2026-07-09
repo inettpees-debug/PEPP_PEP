@@ -261,6 +261,10 @@
             if (resSpeichern.error) zeigeStatus("❌ FEHLER beim Speichern: " + resSpeichern.error.message, false);
             else {
                 zeigeStatus("✅ ERFOLG! Plan wurde generiert und gespeichert.", true);
+                
+                // NEU: Vor dem Exportieren die Mitarbeiter-Liste einmal sauber nach Stunden absteigend sortieren!
+                mitarbeiter.sort((a, b) => b.soll_stunden - a.soll_stunden);
+                
                 exportMitarbeiter = mitarbeiter; exportPlan = fertigerPlan; exportTage = tageImMonat; exportMonat = zielMonat + 1; exportJahr = zielJahr;
                 document.getElementById('btn-download').style.display = "block";
                 
@@ -337,7 +341,6 @@
         }
 
         async function downloadExcel() {
-            // Unveränderter Excel-Export Code (wird bei Bedarf ausgeführt)
             const workbook = new ExcelJS.Workbook();
             const sheet = workbook.addWorksheet('Personalplan', { views: [{ showGridLines: false }] });
 
