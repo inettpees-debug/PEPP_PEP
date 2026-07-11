@@ -78,9 +78,9 @@
         <h2>👥 Team-Verwaltung</h2>
         <div class="form-grid">
             <div class="form-group"><label>Name</label><input type="text" id="ma-name" placeholder="z.B. Lisa"></div>
-            <div class="form-group"><label>E-Mail</label><input type="email" id="ma-email" placeholder="lisa@schuhladen.de"></div>
-            <div class="form-group"><label>Soll-Stunden</label><input type="number" id="ma-stunden" placeholder="z.B. 128"></div>
-            <div class="form-group"><label>Konto-Startwert</label><input type="number" id="ma-konto" value="0"></div>
+            <div class="form-group"><label>E-Mail (Für Login)</label><input type="email" id="ma-email" placeholder="lisa@schuhladen.de"></div>
+            <div class="form-group"><label>Soll-Stunden (Woche)</label><input type="number" id="ma-stunden" placeholder="z.B. 32"></div>
+            <div class="form-group"><label>Tage pro Woche</label><input type="number" id="ma-tage" placeholder="z.B. 4"></div>
             <div class="form-group"><label>Schicht-Profil</label>
                 <select id="ma-profil">
                     <option value="VOLL">VOLL</option><option value="NACHMITTAG">NACHMITTAG</option>
@@ -95,7 +95,7 @@
         <div id="ma-status" class="status-msg"></div>
 
         <table id="ma-tabelle">
-            <thead><tr><th>Name</th><th>Soll</th><th>Konto</th><th>Darf Überstunden?</th><th>Aktion</th></tr></thead>
+            <thead><tr><th>Name</th><th>E-Mail</th><th>h/Woche</th><th>Tage/Woche</th><th>Profil</th><th>Fester Freier Tag</th><th>Aktion</th></tr></thead>
             <tbody></tbody>
         </table>
 
@@ -156,35 +156,35 @@
         }
 
         async function ladeMitarbeiter() {
-            const { data } = await dbClient.from('Mitarbeiter').select('*');
+            const { data, error } = await dbClient.from('Mitarbeiter').select('*').order('name');
+            if (error) return console.error(error);
             const tbody = document.querySelector('#ma-tabelle tbody');
-            tbody.innerHTML = data.map(m => `<tr><td>${m.name}</td><td>${m.soll_stunden}</td><td>${m.ueberstunden_konto}</td><td>${m.darf_ueberstunden ? 'Ja' : 'Nein'}</td><td><button class="btn-delete" onclick="mitarbeiterLoeschen('${m.id}')">X</button></td></tr>`).join('');
+            tbody.innerHTML = '';
+            data.forEach(ma => {
+                let freiTag = ma.fester_freier_tag ? ma.fester_freier_tag : "-";
+                let emailTxt = ma.email ? ma.email : "Fehlt";
+                let tageTxt = ma.tage_pro_woche ? ma.tage_pro_woche : 5;
+                tbody.innerHTML += `<tr><td><strong>${ma.name}</strong></td><td>${emailTxt}</td><td>${ma.soll_stunden}h</td><td>${tageTxt} Tage</td><td>${ma.schicht_profil}</td><td>${freiTag}</td><td><button class="btn-delete" onclick="mitarbeiterLoeschen('${ma.id}')">Löschen</button></td></tr>`;
+            });
         }
 
         async function mitarbeiterSpeichern() {
-            const data = {
-                name: document.getElementById('ma-name').value,
-                email: document.getElementById('ma-email').value,
-                soll_stunden: document.getElementById('ma-stunden').value,
-                ueberstunden_konto: parseFloat(document.getElementById('ma-konto').value),
-                darf_ueberstunden: document.getElementById('ma-darf-ueberstunden').value === 'true',
-                schicht_profil: document.getElementById('ma-profil').value
-            };
-            await dbClient.from('Mitarbeiter').insert([data]);
-            ladeMitarbeiter();
+            const name = document.getElementById('ma-name').value;
+            const email = document.getElementById('ma-email').value;
+            const stunden = document.getElementById('ma-stunden').value;
+            const tage = document.getElementById('ma-tage').value;
+            const profil = document.getElementById('ma-profil').value;
+            let frei = document.getElementById('ma-frei').value;
+            if (frei === "") frei = null;
+
+            if (!name || !stunden || !tage) return zeigeStatus('ma-status', 'Bitte Name, Stunden und Tage ausfüllen!', false);
+
+            const { error } = await dbClient.from('Mitarbeiter').insert([{ name, email: email, soll_stunden: stunden, tage_pro_woche: tage, schicht_profil: profil, fester_freier_tag: frei }]);
+            if (error) zeigeStatus('ma-status', 'Fehler: ' + error.message, false);
+            else { zeigeStatus('ma-status', '✅ Angelegt!', true); document.getElementById('ma-name').value = ''; document.getElementById('ma-email').value = ''; document.getElementById('ma-stunden').value = ''; document.getElementById('ma-tage').value = ''; ladeMitarbeiter(); ladeAnfragen(); }
         }
 
-        async function mitarbeiterLoeschen(id) { await dbClient.from('Mitarbeiter').delete().eq('id', id); ladeMitarbeiter(); }
-
-        async function ladeEvents() {
-            const { data } = await dbClient.from('Besondere_Tage').select('*');
-            const tbody = document.querySelector('#ev-tabelle tbody');
-            tbody.innerHTML = data.map(e => `<tr><td>${e.datum}</td><td>${e.titel}</td><td>${e.kategorie}</td><td><button class="btn-delete" onclick="eventLoeschen('${e.datum}')">X</button></td></tr>`).join('');
-        }
-
-        async function eventSpeichern() {
-            await dbClient.from('Besondere_Tage').insert([{ datum: document.getElementById('ev-datum').value, titel: document.getElementById('ev-titel').value, kategorie: document.getElementById('ev-kategorie').value }]);
-            ladeEvents();
+        async function mitarbeiterLoeschen(id) {
         }
 
         async function eventLoeschen(datum) { await dbClient.from('Besondere_Tage').delete().eq('datum', datum); ladeEvents(); }
