@@ -98,11 +98,11 @@
             <!-- NEU: Das Zeitkonto Dashboard -->
             <div class="dashboard-grid">
                 <div class="stat-card">
-                    <div class="stat-label">Soll (Monat)</div>
+                    <div class="stat-label">Soll (Woche)</div>
                     <div class="stat-value" id="stat-soll">0 h</div>
                 </div>
                 <div class="stat-card">
-                    <div class="stat-label">Geplant</div>
+                    <div class="stat-label">Geplant (Diese Woche)</div>
                     <div class="stat-value" id="stat-geplant">0 h</div>
                 </div>
                 <div class="stat-card" style="grid-column: span 2;">
@@ -244,18 +244,24 @@
             switchTab('team');
         }
 
-        // --- NEU: Dashboard Werte laden ---
+        // --- NEU: Dashboard Werte laden (Wöchentlich) ---
         async function ladeDashboardWerte(maDaten) {
             const heute = new Date();
-            let startDatum = `${heute.getFullYear()}-${String(heute.getMonth() + 1).padStart(2,'0')}-01`;
-            let tageImMonat = new Date(heute.getFullYear(), heute.getMonth() + 1, 0).getDate();
-            let endDatum = `${heute.getFullYear()}-${String(heute.getMonth() + 1).padStart(2,'0')}-${tageImMonat}`;
+            // Start der aktuellen Woche (Montag)
+            const startOfWeek = new Date(heute);
+            startOfWeek.setDate(heute.getDate() - (heute.getDay() === 0 ? 6 : heute.getDay() - 1));
+            // Ende der aktuellen Woche (Sonntag)
+            const endOfWeek = new Date(startOfWeek);
+            endOfWeek.setDate(startOfWeek.getDate() + 6);
+
+            const startDatumStr = startOfWeek.toISOString().split('T')[0];
+            const endDatumStr = endOfWeek.toISOString().split('T')[0];
 
             const { data: plan } = await dbClient.from('Dienstplan')
                 .select('*')
                 .eq('mitarbeiter_id', maDaten.id)
-                .gte('datum', startDatum)
-                .lte('datum', endDatum);
+                .gte('datum', startDatumStr)
+                .lte('datum', endDatumStr);
             
             let geplanteStunden = 0;
             if(plan) {
@@ -264,12 +270,14 @@
                 });
             }
 
-            document.getElementById('stat-soll').innerText = `${maDaten.soll_stunden} h`;
+            document.getElementById('stat-soll').innerText = `${maDaten.soll_stunden || 0} h`;
             
             const elGeplant = document.getElementById('stat-geplant');
             elGeplant.innerText = `${geplanteStunden.toFixed(1)} h`;
-            if (geplanteStunden > maDaten.soll_stunden) elGeplant.className = 'stat-value positive';
-            else if (geplanteStunden < maDaten.soll_stunden) elGeplant.className = 'stat-value negative';
+            
+            const sollStundenWoche = maDaten.soll_stunden || 0;
+            if (geplanteStunden > sollStundenWoche) elGeplant.className = 'stat-value positive';
+            else if (geplanteStunden < sollStundenWoche) elGeplant.className = 'stat-value negative';
             else elGeplant.className = 'stat-value';
 
             // ueberstunden_konto aus DB anzeigen, Default 0
