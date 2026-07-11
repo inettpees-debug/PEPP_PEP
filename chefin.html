@@ -8,43 +8,158 @@
     <style>
         body { font-family: -apple-system, sans-serif; background-color: #f4f4f9; padding: 20px; color: #333; }
         .dashboard { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); max-width: 900px; margin: 0 auto; }
-        h1 { border-bottom: 2px solid #007AFF; padding-bottom: 10px; }
-        h2 { margin-top: 30px; color: #007AFF; font-size: 20px; }
-        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; }
-        .form-group { display: flex; flex-direction: column; margin-bottom: 15px;}
+        .login-box { max-width: 400px; text-align: center; }
+        
+        h1 { border-bottom: 2px solid #007AFF; padding-bottom: 10px; margin-bottom: 5px; }
+        h2 { margin-top: 30px; color: #007AFF; font-size: 20px; border-bottom: 1px solid #eee; padding-bottom: 5px; }
+        .info-text { color: #666; font-size: 14px; margin-bottom: 20px; }
+        
+        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 15px; }
+        .form-group { display: flex; flex-direction: column; text-align: left; margin-bottom: 15px;}
         label { font-size: 12px; font-weight: bold; margin-bottom: 5px; color: #555; }
-        input, select { padding: 10px; border: 1px solid #ccc; border-radius: 6px; }
-        button { background-color: #007AFF; color: white; border: none; padding: 12px; font-weight: bold; border-radius: 6px; cursor: pointer; width: 100%;}
+        input, select { padding: 10px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; width: 100%; box-sizing: border-box;}
+        
+        button { background-color: #007AFF; color: white; border: none; padding: 12px 20px; font-size: 14px; font-weight: bold; border-radius: 6px; cursor: pointer; transition: 0.2s; width: 100%;}
+        button:hover { background-color: #0056b3; }
+        
+        .btn-delete { background-color: #dc3545; padding: 6px 10px; font-size: 12px; width: auto; }
+        .btn-delete:hover { background-color: #c82333; }
+        .btn-logout { background-color: #dc3545; width: auto; float: right; margin-top: -55px; }
+        
+        /* Buttons für Genehmigungen */
+        .btn-success { background-color: #28a745; padding: 6px 10px; font-size: 12px; width: auto; }
+        .btn-success:hover { background-color: #218838; }
+        .btn-warning { background-color: #ffc107; color: #333; padding: 6px 10px; font-size: 12px; width: auto; }
+        .btn-warning:hover { background-color: #e0a800; }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 14px; }
+        th, td { text-align: left; padding: 10px; border-bottom: 1px solid #eee; vertical-align: middle;}
+        th { background-color: #f8f9fa; font-weight: bold; }
+        tr:hover { background-color: #f1f1f1; }
+        
+        .status-msg { margin-top: 10px; font-weight: bold; font-size: 14px; }
+        .success { color: #28a745; }
+        .error { color: #dc3545; }
+        
+        .alert-box { background-color: #fff3cd; border-left: 5px solid #ffc107; padding: 15px; border-radius: 6px; margin-bottom: 20px;}
+        .empty-state { text-align: center; color: #999; font-style: italic; padding: 20px; }
     </style>
 </head>
 <body>
-    <div id="dashboard-view" class="dashboard">
-        <h1>👩‍💼 PEPP - Team-Verwaltung</h1>
-        
-        <h2>Neuen Mitarbeiter anlegen</h2>
+
+    <!-- 🔒 LOGIN BEREICH -->
+    <div id="login-view" class="dashboard login-box">
+        <h2>🔒 PEPP Login</h2>
+        <p class="info-text">Bitte melde dich an, um die Daten zu bearbeiten.</p>
+        <div class="form-group">
+            <input type="email" id="auth-email" placeholder="E-Mail Adresse">
+        </div>
+        <div class="form-group">
+            <input type="password" id="auth-password" placeholder="Passwort">
+        </div>
+        <button onclick="login()">Einloggen</button>
+        <div id="auth-error" class="status-msg error"></div>
+    </div>
+
+    <!-- 📊 DASHBOARD BEREICH -->
+    <div id="dashboard-view" class="dashboard" style="display: none;">
+        <button class="btn-logout" onclick="logout()">Abmelden</button>
+        <h1>👩‍💼 PEPP - Datenverwaltung</h1>
+        <p class="info-text">Hier kannst du das Team und besondere Kalendertage (Feiertage, Events) pflegen.</p>
+
+        <!-- BEREICH 0: GENEHMIGUNGS-ASSISTENT -->
+        <div class="alert-box">
+            <h2 style="margin-top: 0; color: #856404; border-bottom: none;">🚨 Genehmigungs-Assistent</h2>
+            <p style="font-size: 13px; color: #666; margin-bottom: 10px;">Hier siehst du Krankmeldungen und Tauschanfragen aus dem Team.</p>
+            <div id="tausch-container"></div>
+        </div>
+
+        <!-- BEREICH 1: MITARBEITER -->
+        <h2>👥 Team-Verwaltung</h2>
         <div class="form-grid">
-            <div class="form-group"><label>Name</label><input type="text" id="ma-name"></div>
-            <div class="form-group"><label>E-Mail</label><input type="email" id="ma-email"></div>
-            <div class="form-group"><label>Soll-Stunden</label><input type="number" id="ma-stunden"></div>
-            <div class="form-group"><label>Überstunden-Konto (Start)</label><input type="number" id="ma-konto" value="0"></div>
-            <div class="form-group"><label>Darf Überstunden machen?</label>
-                <select id="ma-darf-ueberstunden"><option value="true">Ja</option><option value="false">Nein</option></select>
-            </div>
-            <div class="form-group"><label>Profil</label>
+            <div class="form-group"><label>Name</label><input type="text" id="ma-name" placeholder="z.B. Lisa"></div>
+            <div class="form-group"><label>E-Mail</label><input type="email" id="ma-email" placeholder="lisa@schuhladen.de"></div>
+            <div class="form-group"><label>Soll-Stunden</label><input type="number" id="ma-stunden" placeholder="z.B. 128"></div>
+            <div class="form-group"><label>Konto-Startwert</label><input type="number" id="ma-konto" value="0"></div>
+            <div class="form-group"><label>Schicht-Profil</label>
                 <select id="ma-profil">
                     <option value="VOLL">VOLL</option><option value="NACHMITTAG">NACHMITTAG</option>
                     <option value="SAMSTAG">SAMSTAG</option><option value="FLEXIBEL">FLEXIBEL</option>
                 </select>
             </div>
+            <div class="form-group"><label>Darf Überstunden?</label>
+                <select id="ma-darf-ueberstunden"><option value="true">Ja</option><option value="false">Nein</option></select>
+            </div>
         </div>
-        <button onclick="mitarbeiterSpeichern()">➕ Mitarbeiter speichern</button>
-        <div id="ma-status" style="margin-top:10px; font-weight:bold;"></div>
+        <button onclick="mitarbeiterSpeichern()">➕ Mitarbeiter anlegen</button>
+        <div id="ma-status" class="status-msg"></div>
+
+        <table id="ma-tabelle">
+            <thead><tr><th>Name</th><th>Soll</th><th>Konto</th><th>Darf?</th><th>Aktion</th></tr></thead>
+            <tbody></tbody>
+        </table>
+
+        <!-- BEREICH 2: BESONDERE TAGE -->
+        <h2>📅 Besondere Tage</h2>
+        <div class="form-grid">
+            <div class="form-group"><label>Datum</label><input type="date" id="ev-datum"></div>
+            <div class="form-group"><label>Titel</label><input type="text" id="ev-titel"></div>
+            <div class="form-group"><label>Kategorie</label>
+                <select id="ev-kategorie">
+                    <option value="GESCHLOSSEN">Geschlossen</option><option value="OFFEN_SO">Offen</option>
+                    <option value="EXTRA">Extra Bedarf</option>
+                </select>
+            </div>
+        </div>
+        <button onclick="eventSpeichern()">➕ Event anlegen</button>
+        <table id="ev-tabelle">
+            <thead><tr><th>Datum</th><th>Titel</th><th>Kategorie</th><th>Aktion</th></tr></thead>
+            <tbody></tbody>
+        </table>
     </div>
 
     <script>
         const supabaseUrl = 'https://gfgiwajhdmdbygkoihwy.supabase.co';
         const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdmZ2l3YWpoZG1kYnlna29paHd5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMwODQ3NjcsImV4cCI6MjA5ODY2MDc2N30.jOs1S4gHjiFvUjVsfoSzzCToFAclHcZvwNw0qu43BB8';
         const dbClient = supabase.createClient(supabaseUrl, supabaseKey);
+
+        document.addEventListener("DOMContentLoaded", checkSession);
+
+        async function checkSession() {
+            const { data } = await dbClient.auth.getSession();
+            if (data.session) zeigeDashboard();
+        }
+
+        async function login() {
+            const email = document.getElementById('auth-email').value.trim();
+            const password = document.getElementById('auth-password').value;
+            const { error } = await dbClient.auth.signInWithPassword({ email, password });
+            if (error) document.getElementById('auth-error').innerText = error.message;
+            else zeigeDashboard();
+        }
+
+        async function logout() { await dbClient.auth.signOut(); location.reload(); }
+
+        function zeigeDashboard() {
+            document.getElementById('login-view').style.display = 'none';
+            document.getElementById('dashboard-view').style.display = 'block';
+            ladeMitarbeiter(); ladeEvents(); ladeAnfragen();
+        }
+
+        async function ladeAnfragen() {
+            const { data } = await dbClient.from('Schicht_Anfragen').select('*').in('status', ['OFFEN', 'ANGEFRAGT']);
+            const container = document.getElementById('tausch-container');
+            if (!data || data.length === 0) return container.innerHTML = '<div class="empty-state">✅ Alles ruhig!</div>';
+            let html = `<table><tbody>`;
+            data.forEach(a => html += `<tr><td>${a.datum}</td><td>${a.schicht_code}</td><td>${a.status}</td></tr>`);
+            container.innerHTML = html + `</tbody></table>`;
+        }
+
+        async function ladeMitarbeiter() {
+            const { data } = await dbClient.from('Mitarbeiter').select('*');
+            const tbody = document.querySelector('#ma-tabelle tbody');
+            tbody.innerHTML = data.map(m => `<tr><td>${m.name}</td><td>${m.soll_stunden}</td><td>${m.ueberstunden_konto}</td><td>${m.darf_ueberstunden ? 'Ja' : 'Nein'}</td><td><button class="btn-delete" onclick="mitarbeiterLoeschen('${m.id}')">X</button></td></tr>`).join('');
+        }
 
         async function mitarbeiterSpeichern() {
             const data = {
@@ -55,10 +170,24 @@
                 darf_ueberstunden: document.getElementById('ma-darf-ueberstunden').value === 'true',
                 schicht_profil: document.getElementById('ma-profil').value
             };
-            const { error } = await dbClient.from('Mitarbeiter').insert([data]);
-            if (error) document.getElementById('ma-status').innerText = "❌ Fehler: " + error.message;
-            else { document.getElementById('ma-status').innerText = "✅ Mitarbeiter angelegt!"; }
+            await dbClient.from('Mitarbeiter').insert([data]);
+            ladeMitarbeiter();
         }
+
+        async function mitarbeiterLoeschen(id) { await dbClient.from('Mitarbeiter').delete().eq('id', id); ladeMitarbeiter(); }
+
+        async function ladeEvents() {
+            const { data } = await dbClient.from('Besondere_Tage').select('*');
+            const tbody = document.querySelector('#ev-tabelle tbody');
+            tbody.innerHTML = data.map(e => `<tr><td>${e.datum}</td><td>${e.titel}</td><td>${e.kategorie}</td><td><button class="btn-delete" onclick="eventLoeschen('${e.datum}')">X</button></td></tr>`).join('');
+        }
+
+        async function eventSpeichern() {
+            await dbClient.from('Besondere_Tage').insert([{ datum: document.getElementById('ev-datum').value, titel: document.getElementById('ev-titel').value, kategorie: document.getElementById('ev-kategorie').value }]);
+            ladeEvents();
+        }
+
+        async function eventLoeschen(datum) { await dbClient.from('Besondere_Tage').delete().eq('datum', datum); ladeEvents(); }
     </script>
 </body>
 </html>
