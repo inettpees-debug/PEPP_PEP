@@ -149,8 +149,16 @@
             const schichtStunden = { "VOLL": 8.0, "NACHMITTAG": 5.5, "SAMSTAG": 8.0, "FLEXIBEL": 5.0, "NOTFALL": 5.0 };
             const wochentageNamen = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
             
-            let istStunden = {}; let diensteProTag = {}; 
-            mitarbeiter.forEach(ma => { istStunden[ma.id] = 0; });
+            // Hilfsfunktion für Kalenderwoche
+            const getKW = (date) => {
+                const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+                const dayNum = d.getUTCDay() || 7;
+                d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+                const yearStart = new Date(Date.UTC(d.getUTCFullYear(),0,1));
+                return Math.ceil((((d - yearStart) / 86400000) + 1)/7);
+            };
+
+            let istStundenKW = {}; let istTageKW = {}; let diensteProTag = {}; 
 
             const heute = new Date();
             let zielMonat = heute.getMonth() + 1; let zielJahr = heute.getFullYear();
@@ -163,6 +171,13 @@
                 const aktuellesDatum = new Date(zielJahr, zielMonat, tag);
                 const wochentagZahl = aktuellesDatum.getDay(); 
                 const datumStr = `${zielJahr}-${String(zielMonat + 1).padStart(2, '0')}-${String(tag).padStart(2, '0')}`;
+                const kw = getKW(aktuellesDatum);
+
+                // Initialisiere die KW-Zähler für jeden Mitarbeiter
+                if (!istStundenKW[kw]) {
+                    istStundenKW[kw] = {}; istTageKW[kw] = {};
+                    mitarbeiter.forEach(ma => { istStundenKW[kw][ma.id] = 0; istTageKW[kw][ma.id] = 0; });
+                }
                 
                 const eventHeute = events.find(e => e.datum === datumStr);
 
@@ -171,7 +186,8 @@
                         mitarbeiter.forEach(ma => {
                             if (ma.schicht_profil === "VOLL") {
                                 fertigerPlan.push({ datum: datumStr, schicht_code: "FEIERTAG", mitarbeiter_id: ma.id });
-                                istStunden[ma.id] += 8.0;
+                                istStundenKW[kw][ma.id] += 8.0;
+                                istTageKW[kw][ma.id] += 1;
                             }
                         });
                     }
@@ -193,8 +209,9 @@
                 for (let gesuchteSchicht of benoetigteSchichtenHeute) {
                     let schichtVergeben = false;
                     mitarbeiter.sort((a, b) => {
-                        let ausA = a.soll_stunden > 0 ? (istStunden[a.id] / a.soll_stunden) : 1;
-                        let ausB = b.soll_stunden > 0 ? (istStunden[b.id] / b.soll_stunden) : 1;
+                        let zielStunden = a.soll_stunden || 40;
+                        let ausA = zielStunden > 0 ? (istStundenKW[kw][a.id] / zielStunden) : 1;
+                        let ausB = (b.soll_stunden || 40) > 0 ? (istStundenKW[kw][b.id] / (b.soll_stunden || 40)) : 1;
                         return ausA - ausB;
                     });
 
@@ -204,14 +221,22 @@
                             const checkKey = `${ma.id}-${datumStr}`;
                             if (diensteProTag[checkKey]) continue;
 
+                            let limitTage = ma.tage_pro_woche || 5;
+                            let limitStunden = ma.soll_stunden || 40;
+
                             if (runde === 1 && ma.schicht_profil !== gesuchteSchicht) continue;
                             if (runde === 2 && ma.schicht_profil !== "FLEXIBEL") continue;
                             if (runde === 3 && ma.schicht_profil !== gesuchteSchicht && ma.schicht_profil !== "FLEXIBEL") continue;
                             if (runde === 4 && ma.schicht_profil !== "NOTFALL") continue;
                             if (ma.fester_freier_tag === wochentageNamen[wochentagZahl]) continue;
 
-                            if (runde === 1 || runde === 2) { if (istStunden[ma.id] + schichtStunden[gesuchteSchicht] > ma.soll_stunden) continue; } 
-                            else if (runde === 3) { if (istStunden[ma.id] + schichtStunden[gesuchteSchicht] > ma.soll_stunden + 8.0) continue; }
+                            if (runde === 1 || runde === 2) { 
+                                if (istStundenKW[kw][ma.id] + schichtStunden[gesuchteSchicht] > limitStunden) continue; 
+                                if (istTageKW[kw][ma.id] >= limitTage) continue;
+                            } else if (runde === 3) { 
+                                if (istStundenKW[kw][ma.id] + schichtStunden[gesuchteSchicht] > limitStunden + 8.0) continue; 
+                                if (istTageKW[kw][ma.id] >= limitTage + 1) continue;
+                            }
 
                             const wunschHeute = wuensche.find(w => w.mitarbeiter_id === ma.id && w.datum === datumStr);
                             if (wunschHeute) {
@@ -221,23 +246,30 @@
                             }
 
                             fertigerPlan.push({ datum: datumStr, schicht_code: gesuchteSchicht, mitarbeiter_id: ma.id });
-                            istStunden[ma.id] += schichtStunden[gesuchteSchicht]; diensteProTag[checkKey] = true; schichtVergeben = true;
+                            istStundenKW[kw][ma.id] += schichtStunden[gesuchteSchicht]; 
+                            istTageKW[kw][ma.id] += 1;
+                            diensteProTag[checkKey] = true; 
+                            schichtVergeben = true;
                             break; 
                         }
                     }
-                    if (!schichtVergeben) unbesetzteSchichten.push({ datum: datumStr, schicht_code: gesuchteSchicht, wochentagZahl: wochentagZahl });
+                    if (!schichtVergeben) unbesetzteSchichten.push({ datum: datumStr, schicht_code: gesuchteSchicht, wochentagZahl: wochentagZahl, kw: kw });
                 }
             }
 
             // Lückenfüller
             if (unbesetzteSchichten.length > 0) {
                 for (let luecke of unbesetzteSchichten) {
-                    mitarbeiter.sort((a, b) => (b.soll_stunden - istStunden[b.id]) - (a.soll_stunden - istStunden[a.id]));
+                    let kw = luecke.kw;
+                    mitarbeiter.sort((a, b) => ((b.soll_stunden||40) - istStundenKW[kw][b.id]) - ((a.soll_stunden||40) - istStundenKW[kw][a.id]));
                     for (let ma of mitarbeiter) {
                         const checkKey = `${ma.id}-${luecke.datum}`;
                         if (diensteProTag[checkKey]) continue; 
                         if (ma.fester_freier_tag === wochentageNamen[luecke.wochentagZahl]) continue; 
                         
+                        let limitTage = ma.tage_pro_woche || 5;
+                        let limitStunden = ma.soll_stunden || 40;
+
                         const wunschHeute = wuensche.find(w => w.mitarbeiter_id === ma.id && w.datum === luecke.datum);
                         if (wunschHeute) {
                             if (wunschHeute.typ === "G") continue; 
@@ -245,9 +277,11 @@
                             if (wunschHeute.typ === "N" && (luecke.schicht_code === "VOLL" || luecke.schicht_code === "NACHMITTAG" || luecke.schicht_code === "SAMSTAG")) continue; 
                         }
 
-                        if (istStunden[ma.id] < ma.soll_stunden) {
+                        if (istStundenKW[kw][ma.id] < limitStunden && istTageKW[kw][ma.id] < limitTage) {
                             fertigerPlan.push({ datum: luecke.datum, schicht_code: luecke.schicht_code, mitarbeiter_id: ma.id });
-                            istStunden[ma.id] += schichtStunden[luecke.schicht_code]; diensteProTag[checkKey] = true;
+                            istStundenKW[kw][ma.id] += schichtStunden[luecke.schicht_code]; 
+                            istTageKW[kw][ma.id] += 1;
+                            diensteProTag[checkKey] = true;
                             break;
                         }
                     }
