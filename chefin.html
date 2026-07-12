@@ -43,9 +43,27 @@
         
         .alert-box { background-color: #fff3cd; border-left: 5px solid #ffc107; padding: 15px; border-radius: 6px; margin-bottom: 20px;}
         .empty-state { text-align: center; color: #999; font-style: italic; padding: 20px; }
+
+        /* Custom Modal (kein natives alert/confirm) */
+        #custom-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); z-index: 9999; align-items: center; justify-content: center; backdrop-filter: blur(3px); }
+        .modal-content { background: #fff; padding: 25px; border-radius: 12px; max-width: 420px; width: 90%; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
+        #custom-modal-text { font-size: 15px; margin-bottom: 20px; line-height: 1.5; white-space: pre-wrap; }
+        #custom-modal-buttons { display: flex; gap: 10px; justify-content: center; }
+
+        /* Extra-Bedarf Felder nur bei Kategorie EXTRA */
+        .extra-fields { display: none; grid-column: 1 / -1; }
+        .extra-fields.visible { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
     </style>
 </head>
 <body>
+
+    <!-- Custom Popups statt alert()/confirm() -->
+    <div id="custom-modal">
+        <div class="modal-content">
+            <p id="custom-modal-text"></p>
+            <div id="custom-modal-buttons"></div>
+        </div>
+    </div>
 
     <!-- 🔒 LOGIN BEREICH -->
     <div id="login-view" class="dashboard login-box">
@@ -85,17 +103,30 @@
                 <select id="ma-profil">
                     <option value="VOLL">VOLL</option><option value="NACHMITTAG">NACHMITTAG</option>
                     <option value="SAMSTAG">SAMSTAG</option><option value="FLEXIBEL">FLEXIBEL</option>
+                    <option value="NOTFALL">NOTFALL (Joker)</option>
                 </select>
             </div>
             <div class="form-group"><label>Darf Überstunden?</label>
                 <select id="ma-darf-ueberstunden"><option value="true">Ja</option><option value="false">Nein</option></select>
+            </div>
+            <div class="form-group"><label>Fester Freier Tag</label>
+                <select id="ma-frei">
+                    <option value="">– Keiner –</option>
+                    <option value="Montag">Montag</option>
+                    <option value="Dienstag">Dienstag</option>
+                    <option value="Mittwoch">Mittwoch</option>
+                    <option value="Donnerstag">Donnerstag</option>
+                    <option value="Freitag">Freitag</option>
+                    <option value="Samstag">Samstag</option>
+                    <option value="Sonntag">Sonntag</option>
+                </select>
             </div>
         </div>
         <button onclick="mitarbeiterSpeichern()">➕ Mitarbeiter anlegen</button>
         <div id="ma-status" class="status-msg"></div>
 
         <table id="ma-tabelle">
-            <thead><tr><th>Name</th><th>E-Mail</th><th>h/Woche</th><th>Tage/Woche</th><th>Profil</th><th>Fester Freier Tag</th><th>Aktion</th></tr></thead>
+            <thead><tr><th>Name</th><th>E-Mail</th><th>h/Woche</th><th>Tage/Woche</th><th>Profil</th><th>Fester Freier Tag</th><th>Überstunden?</th><th>Aktion</th></tr></thead>
             <tbody></tbody>
         </table>
 
@@ -105,15 +136,21 @@
             <div class="form-group"><label>Datum</label><input type="date" id="ev-datum"></div>
             <div class="form-group"><label>Titel</label><input type="text" id="ev-titel"></div>
             <div class="form-group"><label>Kategorie</label>
-                <select id="ev-kategorie">
-                    <option value="GESCHLOSSEN">Geschlossen</option><option value="OFFEN_SO">Offen</option>
+                <select id="ev-kategorie" onchange="toggleExtraFields()">
+                    <option value="GESCHLOSSEN">Geschlossen</option><option value="OFFEN_SO">Offen (Sonntag)</option>
+                    <option value="INFO">Info</option>
                     <option value="EXTRA">Extra Bedarf</option>
                 </select>
+            </div>
+            <div class="extra-fields" id="extra-fields">
+                <div class="form-group" style="margin:0;"><label>Extra VOLL</label><input type="number" id="ev-extra-voll" min="0" value="0"></div>
+                <div class="form-group" style="margin:0;"><label>Extra NACHMITTAG</label><input type="number" id="ev-extra-nachmittag" min="0" value="0"></div>
+                <div class="form-group" style="margin:0;"><label>Extra FLEXIBEL</label><input type="number" id="ev-extra-flexibel" min="0" value="0"></div>
             </div>
         </div>
         <button onclick="eventSpeichern()">➕ Event anlegen</button>
         <table id="ev-tabelle">
-            <thead><tr><th>Datum</th><th>Titel</th><th>Kategorie</th><th>Aktion</th></tr></thead>
+            <thead><tr><th>Datum</th><th>Titel</th><th>Kategorie</th><th>Extra-Bedarf</th><th>Aktion</th></tr></thead>
             <tbody></tbody>
         </table>
     </div>
@@ -123,8 +160,34 @@
         const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdmZ2l3YWpoZG1kYnlna29paHd5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMwODQ3NjcsImV4cCI6MjA5ODY2MDc2N30.jOs1S4gHjiFvUjVsfoSzzCToFAclHcZvwNw0qu43BB8';
         const dbClient = supabase.createClient(supabaseUrl, supabaseKey);
 
+        // Lookup-Listen für die Anzeige
+        const schichtNamen = { "VOLL": "Voll (10-18:30)", "NACHMITTAG": "Nachmittag (13-18:30)", "SAMSTAG": "Samstag (10-18:30)", "FLEXIBEL": "Flexibel (10-15)", "NOTFALL": "Joker", "FEIERTAG": "Frei/Feiertag" };
+        const kategorieNamen = { "GESCHLOSSEN": "Geschlossen", "OFFEN_SO": "Offen (Sonntag)", "INFO": "Info", "EXTRA": "Extra Bedarf" };
+
         document.addEventListener("DOMContentLoaded", checkSession);
 
+        // --- Custom Modal System (kein natives alert/confirm) ---
+        function showAlert(msg) {
+            document.getElementById('custom-modal').style.display = 'flex';
+            document.getElementById('custom-modal-text').innerText = msg;
+            document.getElementById('custom-modal-buttons').innerHTML = '<button style="width:auto; padding:10px 20px;" onclick="closeModal()">OK</button>';
+        }
+
+        function showConfirm(msg, onConfirm) {
+            document.getElementById('custom-modal').style.display = 'flex';
+            document.getElementById('custom-modal-text').innerText = msg;
+            document.getElementById('custom-modal-buttons').innerHTML = `
+                <button style="background:#6c757d; width:auto; padding:10px 20px;" onclick="closeModal()">Abbrechen</button>
+                <button style="width:auto; padding:10px 20px;" id="confirm-btn">Ja, weiter</button>
+            `;
+            document.getElementById('confirm-btn').onclick = () => { closeModal(); onConfirm(); };
+        }
+
+        function closeModal() {
+            document.getElementById('custom-modal').style.display = 'none';
+        }
+
+        // --- Auth ---
         async function checkSession() {
             const { data } = await dbClient.auth.getSession();
             if (data.session) zeigeDashboard();
@@ -146,15 +209,141 @@
             ladeMitarbeiter(); ladeEvents(); ladeAnfragen();
         }
 
-        async function ladeAnfragen() {
-            const { data } = await dbClient.from('Schicht_Anfragen').select('*').in('status', ['OFFEN', 'ANGEFRAGT']);
-            const container = document.getElementById('tausch-container');
-            if (!data || data.length === 0) return container.innerHTML = '<div class="empty-state">✅ Alles ruhig!</div>';
-            let html = `<table><tbody>`;
-            data.forEach(a => html += `<tr><td>${a.datum}</td><td>${a.schicht_code}</td><td>${a.status}</td></tr>`);
-            container.innerHTML = html + `</tbody></table>`;
+        // --- Hilfsfunktion für Statusmeldungen im Formular ---
+        function zeigeStatus(elId, msg, isSuccess) {
+            const el = document.getElementById(elId);
+            if (!el) return;
+            el.innerText = msg;
+            el.className = 'status-msg ' + (isSuccess ? 'success' : 'error');
         }
 
+        // Hilfsfunktion: deutsches Datum aus ISO-String
+        function formatDatum(iso) {
+            const d = new Date(iso);
+            return `${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}.${d.getFullYear()}`;
+        }
+
+        // ===========================================
+        // BEREICH 0: GENEHMIGUNGS-ASSISTENT (Tauschbörse)
+        // ===========================================
+        async function ladeAnfragen() {
+            const { data, error } = await dbClient.from('Schicht_Anfragen')
+                .select('*, vonMa:Von_Mitarbeiter(name), fuerMa:Fuer_Mitarbeiter(name)')
+                .in('status', ['OFFEN', 'ANGEFRAGT'])
+                .order('datum', { ascending: true });
+
+            const container = document.getElementById('tausch-container');
+            if (error) return container.innerHTML = `<div class="empty-state" style="color:#dc3545;">Fehler beim Laden der Anfragen.</div>`;
+            if (!data || data.length === 0) return container.innerHTML = '<div class="empty-state">✅ Alles ruhig! Keine offenen Anfragen.</div>';
+
+            let html = `<table style="margin-top:0;"><thead><tr>
+                <th>Datum</th><th>Schicht</th><th>Von</th><th>Für (Tausch)</th><th>Status</th><th>Aktion</th>
+            </tr></thead><tbody>`;
+
+            data.forEach(a => {
+                const vonName = a.vonMa ? a.vonMa.name : 'Unbekannt';
+                const fuerName = a.fuerMa ? a.fuerMa.name : '–';
+                const schichtTxt = schichtNamen[a.schicht_code] || a.schicht_code;
+                const statusBadge = a.status === 'OFFEN'
+                    ? '<span style="background:#fff3cd; color:#856404; padding:3px 8px; border-radius:4px; font-size:12px;">Auf Börse</span>'
+                    : '<span style="background:#cce5ff; color:#004085; padding:3px 8px; border-radius:4px; font-size:12px;">Angefragt</span>';
+
+                let aktionHtml = '';
+                if (a.status === 'OFFEN') {
+                    // Niemand hat bisher übernommen -> nur abbrechen möglich
+                    aktionHtml = `<button class="btn-delete" onclick="anfrageAbbrechen('${a.id}')">Abbrechen</button>`;
+                } else if (a.status === 'ANGEFRAGT') {
+                    // Kollege hat übernommen -> Genehmigen / Ablehnen
+                    aktionHtml = `
+                        <div style="display:flex; gap:5px; justify-content:flex-start;">
+                            <button class="btn-success" onclick="anfrageGenehmigen('${a.id}')">Genehmigen</button>
+                            <button class="btn-delete" onclick="anfrageAblehnen('${a.id}')">Ablehnen</button>
+                        </div>`;
+                }
+
+                html += `<tr>
+                    <td>${formatDatum(a.datum)}</td>
+                    <td>${schichtTxt}</td>
+                    <td><strong>${vonName}</strong></td>
+                    <td>${fuerName}</td>
+                    <td>${statusBadge}</td>
+                    <td>${aktionHtml}</td>
+                </tr>`;
+            });
+
+            html += `</tbody></table>`;
+            container.innerHTML = html;
+        }
+
+        // OFFEN -> Anfrage komplett entfernen (Schicht bleibt beim ursprünglichen Mitarbeiter)
+        async function anfrageAbbrechen(id) {
+            showConfirm("Diese Anfrage wirklich abbrechen?\nDie Schicht bleibt beim ursprünglichen Mitarbeiter.", async () => {
+                const { error } = await dbClient.from('Schicht_Anfragen').delete().eq('id', id);
+                if (error) showAlert("Fehler: " + error.message);
+                else ladeAnfragen();
+            });
+        }
+
+        // ANGEFRAGT -> OFFEN zurücksetzen (Kollege zurückweisen)
+        async function anfrageAblehnen(id) {
+            showConfirm("Anfrage ablehnen?\nDie Schicht landet wieder auf der Tauschbörse.", async () => {
+                const { error } = await dbClient.from('Schicht_Anfragen')
+                    .update({ status: 'OFFEN', fuer_mitarbeiter_id: null }).eq('id', id);
+                if (error) showAlert("Fehler: " + error.message);
+                else ladeAnfragen();
+            });
+        }
+
+        // ANGEFRAGT -> GENEHMIGT + Dienstplan umtragen auf den übernehmenden Mitarbeiter
+        async function anfrageGenehmigen(id) {
+            // 1. Anfrage samt verknüpfter Namen laden
+            const { data: anfrage, error: errLoad } = await dbClient.from('Schicht_Anfragen')
+                .select('*, vonMa:Von_Mitarbeiter(name), fuerMa:Fuer_Mitarbeiter(name)')
+                .eq('id', id).single();
+            if (errLoad || !anfrage) return showAlert("Anfrage konnte nicht geladen werden.");
+
+            // Sicherheitscheck: Es muss ein Empfänger gesetzt sein
+            if (!anfrage.fuer_mitarbeiter_id) {
+                showAlert("Diese Anfrage hat keinen Empfänger. Sie kann nicht genehmigt werden.");
+                return;
+            }
+
+            const vonName = anfrage.vonMa ? anfrage.vonMa.name : 'Unbekannt';
+            const fuerName = anfrage.fuerMa ? anfrage.fuerMa.name : 'Unbekannt';
+
+            showConfirm(
+                `Tausch genehmigen?\n\n${formatDatum(anfrage.datum)} – ${schichtNamen[anfrage.schicht_code] || anfrage.schicht_code}\nVon: ${vonName}\nAn: ${fuerName}\n\nDie Schicht wird im Dienstplan umgetragen.`,
+                async () => {
+                    // 2. Dienstplan: ursprüngliche Schicht auf den übernehmenden Mitarbeiter umtragen
+                    const { data: updated, error: errUpdate } = await dbClient.from('Dienstplan')
+                        .update({ mitarbeiter_id: anfrage.fuer_mitarbeiter_id })
+                        .eq('datum', anfrage.datum)
+                        .eq('schicht_code', anfrage.schicht_code)
+                        .eq('mitarbeiter_id', anfrage.von_mitarbeiter_id)
+                        .select('id');
+
+                    if (errUpdate) return showAlert("Fehler beim Aktualisieren des Dienstplans: " + errUpdate.message);
+
+                    // 3. Sicherheitscheck: Wurde wirklich eine Zeile geändert?
+                    if (!updated || updated.length === 0) {
+                        showAlert("Achtung: Keine passende Schicht im Dienstplan gefunden!\nMöglicherweise wurde sie bereits geändert. Die Anfrage bleibt offen.");
+                        return;
+                    }
+
+                    // 4. Anfrage auf GENEHMIGT setzen
+                    const { error: errStatus } = await dbClient.from('Schicht_Anfragen')
+                        .update({ status: 'GENEHMIGT' }).eq('id', id);
+                    if (errStatus) return showAlert("Dienstplan aktualisiert, aber Anfrage-Status konnte nicht gesetzt werden: " + errStatus.message);
+
+                    showAlert("✅ Tausch genehmigt! Die Schicht wurde im Dienstplan umgetragen.");
+                    ladeAnfragen();
+                }
+            );
+        }
+
+        // ===========================================
+        // BEREICH 1: MITARBEITER
+        // ===========================================
         async function ladeMitarbeiter() {
             const { data, error } = await dbClient.from('Mitarbeiter').select('*').order('name');
             if (error) return console.error(error);
@@ -164,30 +353,138 @@
                 let freiTag = ma.fester_freier_tag ? ma.fester_freier_tag : "-";
                 let emailTxt = ma.email ? ma.email : "Fehlt";
                 let tageTxt = ma.tage_pro_woche ? ma.tage_pro_woche : 5;
-                tbody.innerHTML += `<tr><td><strong>${ma.name}</strong></td><td>${emailTxt}</td><td>${ma.soll_stunden}h</td><td>${tageTxt} Tage</td><td>${ma.schicht_profil}</td><td>${freiTag}</td><td><button class="btn-delete" onclick="mitarbeiterLoeschen('${ma.id}')">Löschen</button></td></tr>`;
+                let ueberTxt = ma.darf_ueberstunden ? "Ja" : "Nein";
+                tbody.innerHTML += `<tr><td><strong>${ma.name}</strong></td><td>${emailTxt}</td><td>${ma.soll_stunden}h</td><td>${tageTxt} Tage</td><td>${ma.schicht_profil}</td><td>${freiTag}</td><td>${ueberTxt}</td><td><button class="btn-delete" onclick="mitarbeiterLoeschen('${ma.id}')">Löschen</button></td></tr>`;
             });
         }
 
         async function mitarbeiterSpeichern() {
-            const name = document.getElementById('ma-name').value;
-            const email = document.getElementById('ma-email').value;
+            const name = document.getElementById('ma-name').value.trim();
+            const email = document.getElementById('ma-email').value.trim();
             const stunden = document.getElementById('ma-stunden').value;
             const tage = document.getElementById('ma-tage').value;
             const profil = document.getElementById('ma-profil').value;
             let frei = document.getElementById('ma-frei').value;
+            const darfUeber = document.getElementById('ma-darf-ueberstunden').value === 'true';
+
             if (frei === "") frei = null;
 
             if (!name || !stunden || !tage) return zeigeStatus('ma-status', 'Bitte Name, Stunden und Tage ausfüllen!', false);
 
-            const { error } = await dbClient.from('Mitarbeiter').insert([{ name, email: email, soll_stunden: stunden, tage_pro_woche: tage, schicht_profil: profil, fester_freier_tag: frei }]);
+            const { error } = await dbClient.from('Mitarbeiter').insert([{
+                name,
+                email: email || null,
+                soll_stunden: parseInt(stunden),
+                tage_pro_woche: parseInt(tage),
+                schicht_profil: profil,
+                fester_freier_tag: frei,
+                darf_ueberstunden: darfUeber
+            }]);
+
             if (error) zeigeStatus('ma-status', 'Fehler: ' + error.message, false);
-            else { zeigeStatus('ma-status', '✅ Angelegt!', true); document.getElementById('ma-name').value = ''; document.getElementById('ma-email').value = ''; document.getElementById('ma-stunden').value = ''; document.getElementById('ma-tage').value = ''; ladeMitarbeiter(); ladeAnfragen(); }
+            else {
+                zeigeStatus('ma-status', '✅ Angelegt!', true);
+                // Formular zurücksetzen
+                document.getElementById('ma-name').value = '';
+                document.getElementById('ma-email').value = '';
+                document.getElementById('ma-stunden').value = '';
+                document.getElementById('ma-tage').value = '';
+                document.getElementById('ma-frei').value = '';
+                ladeMitarbeiter();
+            }
         }
 
         async function mitarbeiterLoeschen(id) {
+            showConfirm("Diesen Mitarbeiter wirklich löschen?\nHinweis: Schichten und Anfragen in der Datenbank verweisen ggf. noch auf diese Person.", async () => {
+                const { error } = await dbClient.from('Mitarbeiter').delete().eq('id', id);
+                if (error) {
+                    // Wahrscheinlich FK-Constraint (z.B. noch verknüpfte Schichten)
+                    showAlert("Löschen fehlgeschlagen:\n" + error.message + "\n\nBitte erst alle Schichten/Anfragen dieser Person entfernen.");
+                } else {
+                    ladeMitarbeiter();
+                }
+            });
         }
 
-        async function eventLoeschen(datum) { await dbClient.from('Besondere_Tage').delete().eq('datum', datum); ladeEvents(); }
+        // ===========================================
+        // BEREICH 2: BESONDERE TAGE (Events / Feiertage)
+        // ===========================================
+        function toggleExtraFields() {
+            const kat = document.getElementById('ev-kategorie').value;
+            const wrap = document.getElementById('extra-fields');
+            if (kat === 'EXTRA') wrap.classList.add('visible');
+            else wrap.classList.remove('visible');
+        }
+
+        async function ladeEvents() {
+            const { data, error } = await dbClient.from('Besondere_Tage').select('*').order('datum', { ascending: true });
+            if (error) return console.error(error);
+            const tbody = document.querySelector('#ev-tabelle tbody');
+            tbody.innerHTML = '';
+
+            if (!data || data.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" class="empty-state">Noch keine besonderen Tage angelegt.</td></tr>';
+                return;
+            }
+
+            data.forEach(ev => {
+                let extraTxt = '–';
+                if (ev.kategorie === 'EXTRA') {
+                    const teile = [];
+                    if (ev.extra_voll) teile.push(`${ev.extra_voll}× VOLL`);
+                    if (ev.extra_nachmittag) teile.push(`${ev.extra_nachmittag}× NACHMITTAG`);
+                    if (ev.extra_flexibel) teile.push(`${ev.extra_flexibel}× FLEXIBEL`);
+                    extraTxt = teile.length ? teile.join(', ') : '0';
+                }
+                tbody.innerHTML += `<tr>
+                    <td>${formatDatum(ev.datum)}</td>
+                    <td>${ev.titel || '–'}</td>
+                    <td>${kategorieNamen[ev.kategorie] || ev.kategorie}</td>
+                    <td>${extraTxt}</td>
+                    <td><button class="btn-delete" onclick="eventLoeschen('${ev.datum}')">Löschen</button></td>
+                </tr>`;
+            });
+        }
+
+        async function eventSpeichern() {
+            const datum = document.getElementById('ev-datum').value;
+            const titel = document.getElementById('ev-titel').value.trim();
+            const kategorie = document.getElementById('ev-kategorie').value;
+
+            if (!datum) return showAlert("Bitte ein Datum auswählen!");
+
+            const payload = {
+                datum,
+                titel: titel || null,
+                kategorie,
+                extra_voll: parseInt(document.getElementById('ev-extra-voll').value) || 0,
+                extra_nachmittag: parseInt(document.getElementById('ev-extra-nachmittag').value) || 0,
+                extra_flexibel: parseInt(document.getElementById('ev-extra-flexibel').value) || 0
+            };
+
+            // Upsert, da 'datum' der Primärschlüssel ist -> erneutes Speichern aktualisiert statt fehlschlägt
+            const { error } = await dbClient.from('Besondere_Tage').upsert([payload]);
+            if (error) showAlert("Fehler beim Speichern: " + error.message);
+            else {
+                // Formular zurücksetzen
+                document.getElementById('ev-datum').value = '';
+                document.getElementById('ev-titel').value = '';
+                document.getElementById('ev-kategorie').value = 'GESCHLOSSEN';
+                document.getElementById('ev-extra-voll').value = 0;
+                document.getElementById('ev-extra-nachmittag').value = 0;
+                document.getElementById('ev-extra-flexibel').value = 0;
+                toggleExtraFields();
+                ladeEvents();
+            }
+        }
+
+        async function eventLoeschen(datum) {
+            showConfirm("Diesen besonderen Tag wirklich löschen?", async () => {
+                const { error } = await dbClient.from('Besondere_Tage').delete().eq('datum', datum);
+                if (error) showAlert("Fehler beim Löschen: " + error.message);
+                else ladeEvents();
+            });
+        }
     </script>
 </body>
 </html>
