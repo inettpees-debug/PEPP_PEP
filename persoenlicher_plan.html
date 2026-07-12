@@ -8,9 +8,9 @@
     <style>
         body { font-family: -apple-system, sans-serif; background-color: #f4f4f9; margin: 0; padding: 20px; color: #333; }
         .app-container { background: white; padding: 25px; border-radius: 16px; box-shadow: 0 8px 20px rgba(0,0,0,0.08); max-width: 750px; margin: 0 auto; }
-        
+
         h1 { font-size: 24px; color: #007AFF; text-align: center; margin-top: 0; padding-bottom: 10px;}
-        
+
         /* Das neue Zeitkonto Dashboard */
         .dashboard-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 25px; }
         .stat-card { background: #f8f9fa; padding: 15px; border-radius: 12px; text-align: center; border: 1px solid #eee; }
@@ -18,7 +18,7 @@
         .stat-value { font-size: 20px; font-weight: bold; color: #007AFF; margin-top: 5px; }
         .stat-value.negative { color: #dc3545; }
         .stat-value.positive { color: #28a745; }
-        
+
         /* Tab Navigation */
         .tabs { display: flex; border-bottom: 2px solid #eee; margin-bottom: 20px; }
         .tab { flex: 1; text-align: center; padding: 10px; cursor: pointer; font-weight: bold; color: #999; border-bottom: 3px solid transparent; transition: 0.2s; font-size: 14px;}
@@ -26,7 +26,7 @@
 
         .form-group { margin-bottom: 15px; }
         input { width: 100%; padding: 12px; border: 2px solid #e1e1e8; border-radius: 8px; font-size: 16px; background-color: #fafafa; box-sizing: border-box; }
-        
+
         button { background-color: #007AFF; color: white; border: none; padding: 15px; font-size: 16px; font-weight: bold; border-radius: 8px; cursor: pointer; width: 100%; transition: 0.2s; }
         button:hover { background-color: #0056b3; }
         .btn-logout { background-color: #f8f9fa; color: #dc3545; border: 1px solid #dc3545; margin-top: 15px;}
@@ -37,12 +37,12 @@
         .schicht-liste { display: flex; flex-direction: column; gap: 12px; }
         .schicht-card { background: #f8f9fa; border-left: 5px solid #007AFF; padding: 15px; border-radius: 8px; display: flex; flex-direction: column; }
         .schicht-header { display: flex; justify-content: space-between; align-items: center; }
-        
+
         .datum { font-weight: bold; font-size: 16px; }
         .wochentag { font-size: 12px; color: #666; text-transform: uppercase; letter-spacing: 1px; }
         .zeit { font-size: 16px; font-weight: bold; background: white; padding: 5px 10px; border-radius: 6px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
         .status-badge { font-size: 11px; padding: 3px 6px; border-radius: 4px; background: #ffeeba; color: #856404; font-weight: bold; margin-top: 8px; display: inline-block;}
-        
+
         .lade-text { text-align: center; color: #666; font-style: italic; margin-top: 20px;}
         .status-msg { margin-top: 10px; font-weight: bold; font-size: 14px; text-align: center; color: #dc3545; }
 
@@ -53,12 +53,12 @@
         .excel-title-row td { border: none; font-size: 18px; font-weight: bold; text-align: left; color: #107c41; padding: 5px 0; }
         .excel-subtitle-row td { border: none; font-size: 14px; text-align: left; padding-bottom: 15px; color: #555; }
         .excel-header-row td { background-color: #f3f2f1; font-weight: bold; border-top: 2px solid #000; border-bottom: 2px solid #000; }
-        
+
         .excel-name-col { text-align: left !important; font-weight: bold; background-color: #f9f9f9; position: sticky; left: 0; z-index: 2; border-right: 2px solid #000 !important; box-shadow: 2px 0 5px rgba(0,0,0,0.05); }
         .excel-highlight-row td { background-color: #e6f2ff !important; }
         .excel-sum-col { font-weight: bold; background-color: #f9f9f9; border-left: 2px solid #000 !important; }
         .excel-name-end { text-align: left !important; background-color: #f9f9f9; border-left: 2px solid #000 !important; }
-        
+
         .empty-state { text-align: center; color: #999; font-style: italic; padding: 20px; }
 
         /* Custom Modal */
@@ -92,9 +92,9 @@
 
         <!-- APP BEREICH -->
         <div id="app-view" style="display: none;">
-            
+
             <div id="willkommen-text" style="text-align: center; font-weight: bold; margin-bottom: 15px;"></div>
-            
+
             <!-- NEU: Das Zeitkonto Dashboard -->
             <div class="dashboard-grid">
                 <div class="stat-card">
@@ -116,7 +116,7 @@
                 <div class="tab" id="tab-plan" onclick="switchTab('plan')">Mein Plan</div>
                 <div class="tab" id="tab-boerse" onclick="switchTab('boerse')">Tauschbörse</div>
             </div>
-            
+
             <!-- VIEW: TEAM-PLAN (EXCEL STYLE) -->
             <div id="view-team">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
@@ -147,12 +147,13 @@
         const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdmZ2l3YWpoZG1kYnlna29paHd5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMwODQ3NjcsImV4cCI6MjA5ODY2MDc2N30.jOs1S4gHjiFvUjVsfoSzzCToFAclHcZvwNw0qu43BB8';
         const dbClient = supabase.createClient(supabaseUrl, supabaseKey);
 
-        const zeiten = { "VOLL": "10:00 - 18:30", "SAMSTAG": "10:00 - 18:30", "NACHMITTAG": "13:00 - 18:30", "FLEXIBEL": "10:00 - 15:00", "NOTFALL": "Joker", "FEIERTAG": "Bezahlt Frei" };
-        const stundenWerte = { "VOLL": 8.0, "SAMSTAG": 8.0, "NACHMITTAG": 5.5, "FLEXIBEL": 5.0, "NOTFALL": 5.0, "FEIERTAG": 8.0 };
+        const zeiten = { "VOLL": "10:00 - 18:30", "SAMSTAG": "10:00 - 18:30", "NACHMITTAG": "13:00 - 18:30", "FLEXIBEL": "10:00 - 15:00", "NOTFALL": "Joker", "FEIERTAG": "Bezahlt Frei", "URLAUB": "Bezahlt Frei (Urlaub)", "KRANK": "Bezahlt Frei (Krank)", "GLEITZEIT": "Gleitzeit (Frei)" };
+        const stundenWerte = { "VOLL": 8.0, "SAMSTAG": 8.0, "NACHMITTAG": 5.5, "FLEXIBEL": 5.0, "NOTFALL": 5.0, "FEIERTAG": 8.0, "URLAUB": 8.0, "KRANK": 8.0, "GLEITZEIT": 0 };
         const wochenTageNamen = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
         let aktuellerMitarbeiterId = null;
         let darfUeberstunden = true;
-        
+        let meinUeberstundenKonto = 0; // Aktuelles Gleitzeitkonto (für Guard bei Gleitzeit-Antrag)
+
         let anzeigeMonat = new Date().getMonth() + 1;
         let anzeigeJahr = new Date().getFullYear();
 
@@ -184,11 +185,11 @@
             document.getElementById('tab-team').className = tab === 'team' ? 'tab active' : 'tab';
             document.getElementById('tab-plan').className = tab === 'plan' ? 'tab active' : 'tab';
             document.getElementById('tab-boerse').className = tab === 'boerse' ? 'tab active' : 'tab';
-            
+
             document.getElementById('view-team').style.display = tab === 'team' ? 'block' : 'none';
             document.getElementById('view-plan').style.display = tab === 'plan' ? 'block' : 'none';
             document.getElementById('view-boerse').style.display = tab === 'boerse' ? 'block' : 'none';
-            
+
             if (tab === 'boerse') ladeBoerse();
             else if (tab === 'plan') ladeMeinPlan();
             else ladeTeamPlan();
@@ -205,7 +206,7 @@
             const email = document.getElementById('auth-email').value.trim();
             const password = document.getElementById('auth-password').value.trim();
             const btn = document.querySelector('#login-view button');
-            
+
             btn.innerText = "Prüfe...";
             const { data, error } = await dbClient.auth.signInWithPassword({ email, password });
             btn.innerText = "Einloggen";
@@ -236,8 +237,8 @@
 
             aktuellerMitarbeiterId = resMa.data.id;
             // Falls darf_ueberstunden in der DB noch nicht existiert, gehen wir von true aus
-            darfUeberstunden = resMa.data.darf_ueberstunden !== undefined ? resMa.data.darf_ueberstunden : true; 
-            
+            darfUeberstunden = resMa.data.darf_ueberstunden !== undefined ? resMa.data.darf_ueberstunden : true;
+
             document.getElementById('willkommen-text').innerText = `Hallo, ${resMa.data.name}! 👋`;
 
             ladeDashboardWerte(resMa.data);
@@ -262,7 +263,7 @@
                 .eq('mitarbeiter_id', maDaten.id)
                 .gte('datum', startDatumStr)
                 .lte('datum', endDatumStr);
-            
+
             let geplanteStunden = 0;
             if(plan) {
                 plan.forEach(s => {
@@ -271,10 +272,10 @@
             }
 
             document.getElementById('stat-soll').innerText = `${maDaten.soll_stunden || 0} h`;
-            
+
             const elGeplant = document.getElementById('stat-geplant');
             elGeplant.innerText = `${geplanteStunden.toFixed(1)} h`;
-            
+
             const sollStundenWoche = maDaten.soll_stunden || 0;
             if (geplanteStunden > sollStundenWoche) elGeplant.className = 'stat-value positive';
             else if (geplanteStunden < sollStundenWoche) elGeplant.className = 'stat-value negative';
@@ -282,6 +283,7 @@
 
             // ueberstunden_konto aus DB anzeigen, Default 0
             let konto = maDaten.ueberstunden_konto || 0;
+            meinUeberstundenKonto = konto; // Global für Gleitzeit-Guard
             const elKonto = document.getElementById('stat-konto');
             elKonto.innerText = `${konto > 0 ? '+' : ''}${konto.toFixed(1)} h`;
             if (konto > 0) elKonto.className = 'stat-value positive';
@@ -302,16 +304,16 @@
             const titelText = document.getElementById('team-plan-monat');
             const monateNamen = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
             const wochenTageKurz = ["SO", "MO", "DI", "MI", "DO", "FR", "SA"];
-            
+
             titelText.innerText = `${monateNamen[anzeigeMonat - 1]} ${anzeigeJahr}`;
             container.innerHTML = '<div class="lade-text" style="padding:20px;">Lade Excel-Ansicht... ⏳</div>';
-            
+
             let startDatum = `${anzeigeJahr}-${String(anzeigeMonat).padStart(2,'0')}-01`;
             let tageImMonat = new Date(anzeigeJahr, anzeigeMonat, 0).getDate();
             let endDatum = `${anzeigeJahr}-${String(anzeigeMonat).padStart(2,'0')}-${tageImMonat}`;
 
             const [resMa, resPlan, resEvents] = await Promise.all([
-                // Hier auch die Mitarbeiter alphabetisch sortieren wie in Admin, falls gewünscht. 
+                // Hier auch die Mitarbeiter alphabetisch sortieren wie in Admin, falls gewünscht.
                 // Für Stunden-Sortierung: .order('soll_stunden', { ascending: false })
                 dbClient.from('Mitarbeiter').select('*').order('soll_stunden', { ascending: false }),
                 dbClient.from('Dienstplan').select('*').gte('datum', startDatum).lte('datum', endDatum),
@@ -319,7 +321,7 @@
             ]);
 
             if (resMa.error || resPlan.error) return container.innerHTML = '<div class="error" style="padding:20px;">Fehler beim Laden.</div>';
-            
+
             const mitarbeiter = resMa.data; const plan = resPlan.data; const events = resEvents.data || [];
 
             if (plan.length === 0) {
@@ -327,8 +329,8 @@
                 return;
             }
 
-            const kuerzel = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)" };
-            const stunden = { "VOLL": "8,0", "SAMSTAG": "8,0", "NACHMITTAG": "5,5", "FLEXIBEL": "5,0", "NOTFALL": "5,0" };
+            const kuerzel = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)", "URLAUB": "Urlaub", "KRANK": "Krank", "GLEITZEIT": "Gleitzeit" };
+            const stunden = { "VOLL": "8,0", "SAMSTAG": "8,0", "NACHMITTAG": "5,5", "FLEXIBEL": "5,0", "NOTFALL": "5,0", "URLAUB": null, "KRANK": null, "GLEITZEIT": null };
 
             let html = '<div class="excel-container"><table class="excel-table">';
             html += `<tr class="excel-title-row"><td colspan="15">Personalplan</td></tr>`;
@@ -341,14 +343,14 @@
                 for (let i = 0; i < 6; i++) {
                     if (tagZaehler > tageImMonat) break;
                     let date = new Date(anzeigeJahr, anzeigeMonat - 1, tagZaehler);
-                    if (date.getDay() === 0) { 
+                    if (date.getDay() === 0) {
                         // Sonntag überspringen, außer es ist "OFFEN_SO"
                         const datumStr = `${anzeigeJahr}-${String(anzeigeMonat).padStart(2, '0')}-${String(tagZaehler).padStart(2, '0')}`;
                         const ev = events.find(e => e.datum === datumStr && e.kategorie === "OFFEN_SO");
                         if(!ev) {
-                            tagZaehler++; 
-                            date = new Date(anzeigeJahr, anzeigeMonat - 1, tagZaehler); 
-                            if (tagZaehler > tageImMonat) break; 
+                            tagZaehler++;
+                            date = new Date(anzeigeJahr, anzeigeMonat - 1, tagZaehler);
+                            if (tagZaehler > tageImMonat) break;
                         }
                     }
                     wocheTage.push(tagZaehler); tagZaehler++;
@@ -392,6 +394,13 @@
                                 const ev = events.find(e => e.datum === datumStr);
                                 html += `<td>${ev ? ev.titel : "FEIERTAG"}</td><td>8,0</td>`;
                                 wochenStunden += 8.0;
+                            } else if (schicht.schicht_code === "URLAUB" || schicht.schicht_code === "KRANK") {
+                                let taeglich = (ma.soll_stunden || 40) / (ma.tage_pro_woche || 5);
+                                html += `<td>${kuerzel[schicht.schicht_code]}</td><td>${taeglich.toFixed(1).replace('.', ',')}</td>`;
+                                wochenStunden += taeglich;
+                            } else if (schicht.schicht_code === "GLEITZEIT") {
+                                // Gleitzeit: aus Überstundenkonto, keine Wochenstunden
+                                html += `<td>Gleitzeit</td><td>0,0</td>`;
                             } else {
                                 html += `<td>${kuerzel[schicht.schicht_code] || schicht.schicht_code}</td><td>${stunden[schicht.schicht_code] || "0,0"}</td>`;
                                 if(stunden[schicht.schicht_code]) wochenStunden += parseFloat(stunden[schicht.schicht_code].replace(',', '.'));
@@ -401,11 +410,11 @@
                         }
                     });
                     for(let i = wocheTage.length; i < 6; i++) html += `<td></td><td></td>`;
-                    
+
                     let sumText = wochenStunden > 0 ? wochenStunden.toFixed(1).replace('.', ',') : "";
                     html += `<td class="excel-sum-col">${sumText}</td><td class="excel-name-end">${ma.name}</td></tr>`;
                 });
-                
+
                 // Abstand zwischen den Wochen
                 html += `<tr><td colspan="15" style="border: none; height: 20px;"></td></tr>`;
             }
@@ -418,35 +427,40 @@
         async function ladeMeinPlan() {
             const container = document.getElementById('plan-container');
             const heuteDatum = new Date().toISOString().split('T')[0];
-            
+
             const [resPlan, resAnfragen] = await Promise.all([
                 dbClient.from('Dienstplan').select('*').eq('mitarbeiter_id', aktuellerMitarbeiterId).gte('datum', heuteDatum).order('datum'),
                 dbClient.from('Schicht_Anfragen').select('*').eq('von_mitarbeiter_id', aktuellerMitarbeiterId).neq('status', 'GENEHMIGT')
             ]);
 
             if (resPlan.error) return container.innerHTML = '<div class="lade-text" style="color: red;">Fehler beim Laden.</div>';
-            
+
             const meinPlan = resPlan.data;
             const meineAnfragen = resAnfragen.data || [];
 
             if (meinPlan.length === 0) return container.innerHTML = '<div class="lade-text">Du hast aktuell keine anstehenden Schichten. 🎉</div>';
-            
+
             container.innerHTML = '';
             meinPlan.forEach(schicht => {
                 let d = new Date(schicht.datum); let tagName = wochenTageNamen[d.getDay()];
                 let datumDe = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth()+1).padStart(2, '0')}.`;
                 let uhranzeige = zeiten[schicht.schicht_code];
-                
+
                 const anfrage = meineAnfragen.find(a => a.datum === schicht.datum && a.schicht_code === schicht.schicht_code);
-                
+
                 let buttonHtml = ''; let statusHtml = '';
 
                 if (anfrage) {
-                    if (anfrage.status === 'OFFEN') {
+                    if (anfrage.typ === 'GLEITZEIT' && anfrage.status === 'ANGEFRAGT') {
+                        // Eigene Gleitzeit-Anfrage (kein Tauschpartner)
+                        statusHtml = '<span class="status-badge" style="background:#e2d9f3; color:#5b3e9e;">🏖️ Gleitzeit beantragt (Warte auf Chefin)</span>';
+                        buttonHtml = `<button class="btn-action" style="background-color: #6c757d;" onclick="schichtZuruecknehmen(${anfrage.id})">Anfrage zurücknehmen</button>`;
+                    } else if (anfrage.status === 'OFFEN') {
                         statusHtml = '<span class="status-badge">Auf Marktplatz (Warte auf Kollegen)</span>';
                         buttonHtml = `<button class="btn-action" style="background-color: #6c757d;" onclick="schichtZuruecknehmen(${anfrage.id})">Rückgängig (Zurücknehmen)</button>`;
+                    } else if (anfrage.status === 'ANGEFRAGT') {
+                        statusHtml = '<span class="status-badge" style="background:#cce5ff; color:#004085;">Kollege gefunden! (Warte auf Chefin)</span>';
                     }
-                    if (anfrage.status === 'ANGEFRAGT') statusHtml = '<span class="status-badge" style="background:#cce5ff; color:#004085;">Kollege gefunden! (Warte auf Chefin)</span>';
                 } else if (schicht.schicht_code !== "FEIERTAG") {
                     // Neues Button-Konzept: Krank oder Gleitzeit
                     if (darfUeberstunden) {
@@ -479,7 +493,7 @@
             container.innerHTML = '<div class="lade-text">Suche nach offenen Schichten... ⏳</div>';
             const heuteDatum = new Date().toISOString().split('T')[0];
 
-            const { data, error } = await dbClient.from('Schicht_Anfragen').select('*, Mitarbeiter:von_mitarbeiter_id(name)').eq('status', 'OFFEN').gte('datum', heuteDatum).order('datum');
+            const { data, error } = await dbClient.from('Schicht_Anfragen').select('*, Mitarbeiter:von_mitarbeiter_id(name)').eq('status', 'OFFEN').eq('typ', 'TAUSCH').gte('datum', heuteDatum).order('datum');
 
             if (error) return container.innerHTML = '<div class="lade-text" style="color: red;">Fehler beim Laden.</div>';
             if (data.length === 0) return container.innerHTML = '<div class="lade-text">Aktuell gibt es keine offenen Schichten.</div>';
@@ -529,11 +543,24 @@
         }
 
         function gleitzeitBeantragen(datum, schicht_code) {
-            // (Wir legen hier vorerst eine normale Anfrage an, die Chefin muss manuell "erlauben" und die Schicht ggf. in Supabase austragen/umtragen)
-            showConfirm("Möchtest du für diese Schicht Gleitzeit beantragen?\nDie Anfrage geht direkt an die Chefin.", async () => {
-                // Wir speichern im Status ein "ANGEFRAGT" mit sich selbst als "fuer_mitarbeiter_id" oder einem speziellen Marker. 
-                // Einfachheitshalber speichern wir es als OFFEN und die Chefin sieht es als normale Anfrage. (Könnte später erweitert werden)
-                const { error } = await dbClient.from('Schicht_Anfragen').insert([{ datum: datum, schicht_code: schicht_code, von_mitarbeiter_id: aktuellerMitarbeiterId, status: 'OFFEN' }]);
+            // Guard: Konto muss die Schichtstunden abdecken
+            const benoetigt = stundenWerte[schicht_code] || 0;
+            if (meinUeberstundenKonto < benoetigt) {
+                showAlert(`Nicht genug Gleitzeit.\nDein Konto: ${meinUeberstundenKonto.toFixed(1)} h\nBenötigt für diese Schicht: ${benoetigt.toFixed(1)} h`);
+                return;
+            }
+
+            showConfirm(`Möchtest du für diese Schicht Gleitzeit beantragen?\nEs werden dir ${benoetigt.toFixed(1)} h vom Konto abgezogen (aktuell: ${meinUeberstundenKonto.toFixed(1)} h).\nDie Anfrage geht direkt an die Chefin zur Freigabe.`, async () => {
+                // Gleitzeit: kein Tauschpartner. typ=GLEITZEIT, status=ANGEFRAGT, fuer_mitarbeiter_id=selbst.
+                // Nie OFFEN -> taucht nicht auf der Börse auf.
+                const { error } = await dbClient.from('Schicht_Anfragen').insert([{
+                    datum: datum,
+                    schicht_code: schicht_code,
+                    von_mitarbeiter_id: aktuellerMitarbeiterId,
+                    fuer_mitarbeiter_id: aktuellerMitarbeiterId,
+                    status: 'ANGEFRAGT',
+                    typ: 'GLEITZEIT'
+                }]);
                 if (error) showAlert("Fehler: " + error.message);
                 else {
                     showAlert("Deine Gleitzeit-Anfrage wurde an die Chefin gesendet.");
@@ -546,9 +573,9 @@
             showConfirm("Möchtest du diese Schicht übernehmen?\n\nHinweis: Wenn du bereits viele Stunden hast, bittet dich die Chefin evtl., dafür eine andere Schicht abzugeben.", async () => {
                 const { error } = await dbClient.from('Schicht_Anfragen').update({ fuer_mitarbeiter_id: aktuellerMitarbeiterId, status: 'ANGEFRAGT' }).eq('id', anfrage_id);
                 if (error) showAlert("Fehler: " + error.message);
-                else { 
-                    showAlert("Anfrage wurde an die Chefin gesendet! Sobald sie bestätigt, erscheint die Schicht in deinem Plan."); 
-                    ladeBoerse(); 
+                else {
+                    showAlert("Anfrage wurde an die Chefin gesendet! Sobald sie bestätigt, erscheint die Schicht in deinem Plan.");
+                    ladeBoerse();
                 }
             });
         }

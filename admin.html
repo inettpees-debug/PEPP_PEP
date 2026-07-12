@@ -10,17 +10,17 @@
         body { font-family: -apple-system, sans-serif; background-color: #f4f4f9; padding: 20px; color: #333;}
         .dashboard { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); max-width: 900px; margin: 0 auto; }
         .login-box { max-width: 400px; text-align: center; }
-        
+
         h1 { color: #333; border-bottom: 2px solid #007AFF; padding-bottom: 10px; margin-top: 0;}
         button { background-color: #007AFF; color: white; border: none; padding: 15px 25px; font-size: 15px; font-weight: bold; border-radius: 8px; cursor: pointer; margin: 10px 0; width: 100%; transition: 0.2s;}
         button:hover { background-color: #0056b3; }
-        
+
         input { padding: 10px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; width: 100%; box-sizing: border-box; margin-bottom: 15px;}
         .btn-logout { background-color: #dc3545; width: auto; float: right; margin-top: 5px; padding: 8px 15px; font-size: 14px;}
-        
+
         #btn-download { background-color: #28a745; }
         #btn-download:hover { background-color: #218838; }
-        
+
         .info-text { color: #666; font-size: 14px; margin-bottom: 20px; }
         .status-msg { margin-top: 10px; font-weight: bold; font-size: 14px; text-align: center; }
         .error { color: #dc3545; }
@@ -34,6 +34,17 @@
         .pep-tabelle th:first-child { z-index: 3; background-color: #f8f9fa; }
         .wochenende { background-color: #fcfcfc; }
         .empty-state { text-align: center; color: #999; font-style: italic; padding: 20px; }
+
+        /* --- EXCEL STYLE (wie in persoenlicher_plan.html) --- */
+        .excel-container { overflow-x: auto; background: white; margin-top: 15px; }
+        .excel-table { border-collapse: collapse; width: max-content; font-family: 'Calibri', 'Segoe UI', Arial, sans-serif; font-size: 12.5px; }
+        .excel-table td { border: 1px solid #d4d4d4; padding: 4px 6px; text-align: center; color: #000; }
+        .excel-title-row td { border: none; font-size: 18px; font-weight: bold; text-align: left; color: #107c41; padding: 5px 0; }
+        .excel-subtitle-row td { border: none; font-size: 14px; text-align: left; padding-bottom: 15px; color: #555; }
+        .excel-header-row td { background-color: #f3f2f1; font-weight: bold; border-top: 2px solid #000; border-bottom: 2px solid #000; }
+        .excel-name-col { text-align: left !important; font-weight: bold; background-color: #f9f9f9; position: sticky; left: 0; z-index: 2; border-right: 2px solid #000 !important; box-shadow: 2px 0 5px rgba(0,0,0,0.05); }
+        .excel-sum-col { font-weight: bold; background-color: #f9f9f9; border-left: 2px solid #000 !important; }
+        .excel-name-end { text-align: left !important; background-color: #f9f9f9; border-left: 2px solid #000 !important; }
     </style>
 </head>
 <body>
@@ -53,13 +64,13 @@
         <button class="btn-logout" onclick="logout()">Abmelden</button>
         <h1>⚙️ PEPP - Chefin Cockpit</h1>
         <p class="info-text">Der Algorithmus berechnet den Monat unter Beachtung von Urlauben, Überstunden und flexiblen Event-Tagen.</p>
-        
+
         <div style="display: flex; gap: 10px;">
             <button onclick="generierePlan()">✨ Plan für nächsten Monat generieren</button>
             <button id="btn-download" onclick="downloadExcel()" style="display: none;">📊 Excel Herunterladen</button>
         </div>
         <div id="status-container" class="status-msg"></div>
-        
+
         <!-- NEU: Der Container für die gerenderte PEP-Tabelle -->
         <div id="pep-table-container" style="margin-top: 30px; overflow-x: auto; border: 1px solid #eee; border-radius: 8px; padding: 15px; background: #fff;">
             <!-- Tabelle wird hier geladen -->
@@ -71,7 +82,7 @@
         const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdmZ2l3YWpoZG1kYnlna29paHd5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMwODQ3NjcsImV4cCI6MjA5ODY2MDc2N30.jOs1S4gHjiFvUjVsfoSzzCToFAclHcZvwNw0qu43BB8';
         const dbClient = supabase.createClient(supabaseUrl, supabaseKey);
 
-        const gutschriftBeiFeiertag = true; 
+        const gutschriftBeiFeiertag = true;
 
         // --- AUTHENTIFIZIERUNG ---
         document.addEventListener("DOMContentLoaded", checkSession);
@@ -90,7 +101,7 @@
             const email = document.getElementById('auth-email').value.trim();
             const password = document.getElementById('auth-password').value;
             const btn = document.querySelector('#login-view button');
-            
+
             btn.innerText = "Prüfe...";
             const { data, error } = await dbClient.auth.signInWithPassword({ email, password });
             btn.innerText = "Einloggen";
@@ -107,7 +118,7 @@
         function zeigeDashboard() {
             document.getElementById('login-view').style.display = 'none';
             document.getElementById('dashboard-view').style.display = 'block';
-            
+
             // Direkt beim Einloggen den Plan des aktuellen Monats anzeigen
             const heute = new Date();
             zeigeTabelle(heute.getFullYear(), heute.getMonth() + 1);
@@ -131,24 +142,24 @@
             const resMa = await dbClient.from('Mitarbeiter').select('*');
             const resWuensche = await dbClient.from('Wuensche').select('*');
             const resEvents = await dbClient.from('Besondere_Tage').select('*');
-            
+
             if (resMa.error || resWuensche.error || resEvents.error) return zeigeStatus("❌ FEHLER beim Laden der Tabellen!", false);
 
             const mitarbeiter = resMa.data; const wuensche = resWuensche.data; const events = resEvents.data;
             exportEvents = events;
-            
+
             const bedarfMatrix = {
                 1: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"],
                 2: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"],
                 3: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"],
-                4: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"], 
-                5: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"], 
+                4: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"],
+                5: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"],
                 6: ["VOLL", "VOLL", "SAMSTAG", "NACHMITTAG"]
             };
 
             const schichtStunden = { "VOLL": 8.0, "NACHMITTAG": 5.5, "SAMSTAG": 8.0, "FLEXIBEL": 5.0, "NOTFALL": 5.0 };
             const wochentageNamen = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
-            
+
             // Hilfsfunktion für Kalenderwoche
             const getKW = (date) => {
                 const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
@@ -158,7 +169,7 @@
                 return Math.ceil((((d - yearStart) / 86400000) + 1)/7);
             };
 
-            let istStundenKW = {}; let istTageKW = {}; let diensteProTag = {}; 
+            let istStundenKW = {}; let istTageKW = {}; let diensteProTag = {};
 
             const heute = new Date();
             let zielMonat = heute.getMonth() + 1; let zielJahr = heute.getFullYear();
@@ -169,7 +180,7 @@
 
             for (let tag = 1; tag <= tageImMonat; tag++) {
                 const aktuellesDatum = new Date(zielJahr, zielMonat, tag);
-                const wochentagZahl = aktuellesDatum.getDay(); 
+                const wochentagZahl = aktuellesDatum.getDay();
                 const datumStr = `${zielJahr}-${String(zielMonat + 1).padStart(2, '0')}-${String(tag).padStart(2, '0')}`;
                 const kw = getKW(aktuellesDatum);
 
@@ -178,7 +189,7 @@
                     istStundenKW[kw] = {}; istTageKW[kw] = {};
                     mitarbeiter.forEach(ma => { istStundenKW[kw][ma.id] = 0; istTageKW[kw][ma.id] = 0; });
                 }
-                
+
                 const eventHeute = events.find(e => e.datum === datumStr);
 
                 if (eventHeute && eventHeute.kategorie === "GESCHLOSSEN") {
@@ -191,12 +202,29 @@
                             }
                         });
                     }
-                    continue; 
+                    continue;
                 }
 
                 if (wochentagZahl === 0) {
                     if (!eventHeute || eventHeute.kategorie !== "OFFEN_SO") continue;
                 }
+
+                // --- BEZAHLTE ABWESENHEITEN: URLAUB / KRANK als Stunden gut schreiben ---
+                // Nur an offenen Tagen (nicht GESCHLOSSEN, nicht geschlossener Sonntag).
+                // Prorata: soll_stunden / tage_pro_woche (korrekt für Teilzeit).
+                mitarbeiter.forEach(ma => {
+                    const wunschHeute = wuensche.find(w => w.mitarbeiter_id === ma.id && w.datum === datumStr);
+                    if (wunschHeute && wunschHeute.typ === "G" && wunschHeute.bezahlt) {
+                        let taeglicheStunden = (ma.soll_stunden || 40) / (ma.tage_pro_woche || 5);
+                        // Kategorie aus dem Grund extrahieren: "[URLAUB]" oder "[KRANK]"
+                        let code = "URLAUB";
+                        if (wunschHeute.grund && wunschHeute.grund.includes("[KRANK]")) code = "KRANK";
+                        fertigerPlan.push({ datum: datumStr, schicht_code: code, mitarbeiter_id: ma.id });
+                        istStundenKW[kw][ma.id] += taeglicheStunden;
+                        istTageKW[kw][ma.id] += 1;
+                        diensteProTag[`${ma.id}-${datumStr}`] = true; // Verhindert Doppelbelegung
+                    }
+                });
 
                 let benoetigteSchichtenHeute = wochentagZahl === 0 ? ["VOLL", "VOLL", "NACHMITTAG"] : [...bedarfMatrix[wochentagZahl]];
 
@@ -216,7 +244,7 @@
                     });
 
                     for (let runde = 1; runde <= 4; runde++) {
-                        if (schichtVergeben) break; 
+                        if (schichtVergeben) break;
                         for (let ma of mitarbeiter) {
                             const checkKey = `${ma.id}-${datumStr}`;
                             if (diensteProTag[checkKey]) continue;
@@ -230,27 +258,27 @@
                             if (runde === 4 && ma.schicht_profil !== "NOTFALL") continue;
                             if (ma.fester_freier_tag === wochentageNamen[wochentagZahl]) continue;
 
-                            if (runde === 1 || runde === 2) { 
-                                if (istStundenKW[kw][ma.id] + schichtStunden[gesuchteSchicht] > limitStunden) continue; 
+                            if (runde === 1 || runde === 2) {
+                                if (istStundenKW[kw][ma.id] + schichtStunden[gesuchteSchicht] > limitStunden) continue;
                                 if (istTageKW[kw][ma.id] >= limitTage) continue;
-                            } else if (runde === 3) { 
-                                if (istStundenKW[kw][ma.id] + schichtStunden[gesuchteSchicht] > limitStunden + 8.0) continue; 
+                            } else if (runde === 3) {
+                                if (istStundenKW[kw][ma.id] + schichtStunden[gesuchteSchicht] > limitStunden + 8.0) continue;
                                 if (istTageKW[kw][ma.id] >= limitTage + 1) continue;
                             }
 
                             const wunschHeute = wuensche.find(w => w.mitarbeiter_id === ma.id && w.datum === datumStr);
                             if (wunschHeute) {
-                                if (wunschHeute.typ === "G") continue; 
-                                if (wunschHeute.typ === "V" && (gesuchteSchicht === "VOLL" || gesuchteSchicht === "FLEXIBEL" || gesuchteSchicht === "SAMSTAG")) continue; 
-                                if (wunschHeute.typ === "N" && (gesuchteSchicht === "VOLL" || gesuchteSchicht === "NACHMITTAG" || gesuchteSchicht === "SAMSTAG")) continue; 
+                                if (wunschHeute.typ === "G") continue;
+                                if (wunschHeute.typ === "V" && (gesuchteSchicht === "VOLL" || gesuchteSchicht === "FLEXIBEL" || gesuchteSchicht === "SAMSTAG")) continue;
+                                if (wunschHeute.typ === "N" && (gesuchteSchicht === "VOLL" || gesuchteSchicht === "NACHMITTAG" || gesuchteSchicht === "SAMSTAG")) continue;
                             }
 
                             fertigerPlan.push({ datum: datumStr, schicht_code: gesuchteSchicht, mitarbeiter_id: ma.id });
-                            istStundenKW[kw][ma.id] += schichtStunden[gesuchteSchicht]; 
+                            istStundenKW[kw][ma.id] += schichtStunden[gesuchteSchicht];
                             istTageKW[kw][ma.id] += 1;
-                            diensteProTag[checkKey] = true; 
+                            diensteProTag[checkKey] = true;
                             schichtVergeben = true;
-                            break; 
+                            break;
                         }
                     }
                     if (!schichtVergeben) unbesetzteSchichten.push({ datum: datumStr, schicht_code: gesuchteSchicht, wochentagZahl: wochentagZahl, kw: kw });
@@ -264,22 +292,22 @@
                     mitarbeiter.sort((a, b) => ((b.soll_stunden||40) - istStundenKW[kw][b.id]) - ((a.soll_stunden||40) - istStundenKW[kw][a.id]));
                     for (let ma of mitarbeiter) {
                         const checkKey = `${ma.id}-${luecke.datum}`;
-                        if (diensteProTag[checkKey]) continue; 
-                        if (ma.fester_freier_tag === wochentageNamen[luecke.wochentagZahl]) continue; 
-                        
+                        if (diensteProTag[checkKey]) continue;
+                        if (ma.fester_freier_tag === wochentageNamen[luecke.wochentagZahl]) continue;
+
                         let limitTage = ma.tage_pro_woche || 5;
                         let limitStunden = ma.soll_stunden || 40;
 
                         const wunschHeute = wuensche.find(w => w.mitarbeiter_id === ma.id && w.datum === luecke.datum);
                         if (wunschHeute) {
-                            if (wunschHeute.typ === "G") continue; 
-                            if (wunschHeute.typ === "V" && (luecke.schicht_code === "VOLL" || luecke.schicht_code === "FLEXIBEL" || luecke.schicht_code === "SAMSTAG")) continue; 
-                            if (wunschHeute.typ === "N" && (luecke.schicht_code === "VOLL" || luecke.schicht_code === "NACHMITTAG" || luecke.schicht_code === "SAMSTAG")) continue; 
+                            if (wunschHeute.typ === "G") continue;
+                            if (wunschHeute.typ === "V" && (luecke.schicht_code === "VOLL" || luecke.schicht_code === "FLEXIBEL" || luecke.schicht_code === "SAMSTAG")) continue;
+                            if (wunschHeute.typ === "N" && (luecke.schicht_code === "VOLL" || luecke.schicht_code === "NACHMITTAG" || luecke.schicht_code === "SAMSTAG")) continue;
                         }
 
                         if (istStundenKW[kw][ma.id] < limitStunden && istTageKW[kw][ma.id] < limitTage) {
                             fertigerPlan.push({ datum: luecke.datum, schicht_code: luecke.schicht_code, mitarbeiter_id: ma.id });
-                            istStundenKW[kw][ma.id] += schichtStunden[luecke.schicht_code]; 
+                            istStundenKW[kw][ma.id] += schichtStunden[luecke.schicht_code];
                             istTageKW[kw][ma.id] += 1;
                             diensteProTag[checkKey] = true;
                             break;
@@ -295,73 +323,137 @@
             if (resSpeichern.error) zeigeStatus("❌ FEHLER beim Speichern: " + resSpeichern.error.message, false);
             else {
                 zeigeStatus("✅ ERFOLG! Plan wurde generiert und gespeichert.", true);
-                
+
                 // NEU: Vor dem Exportieren die Mitarbeiter-Liste einmal sauber nach Stunden absteigend sortieren!
                 mitarbeiter.sort((a, b) => b.soll_stunden - a.soll_stunden);
-                
+
                 exportMitarbeiter = mitarbeiter; exportPlan = fertigerPlan; exportTage = tageImMonat; exportMonat = zielMonat + 1; exportJahr = zielJahr;
                 document.getElementById('btn-download').style.display = "block";
-                
+
                 // NEU: Sofort die Tabelle anzeigen!
                 zeigeTabelle(exportJahr, exportMonat);
             }
         }
 
-        // --- NEU: HTML TABELLE BAUEN ---
+        // --- HTML TABELLE (Excel-Stil, wie persoenlicher_plan.html) ---
         async function zeigeTabelle(jahr, monat) {
             const container = document.getElementById('pep-table-container');
             container.innerHTML = '<p class="info-text">Lade aktuellen Dienstplan... ⏳</p>';
-            
+
             let startDatum = `${jahr}-${String(monat).padStart(2,'0')}-01`;
             let tageImMonat = new Date(jahr, monat, 0).getDate();
             let endDatum = `${jahr}-${String(monat).padStart(2,'0')}-${tageImMonat}`;
 
-            const [resMa, resPlan] = await Promise.all([
+            const [resMa, resPlan, resEvents] = await Promise.all([
                 dbClient.from('Mitarbeiter').select('*').order('soll_stunden', { ascending: false }),
-                dbClient.from('Dienstplan').select('*').gte('datum', startDatum).lte('datum', endDatum)
+                dbClient.from('Dienstplan').select('*').gte('datum', startDatum).lte('datum', endDatum),
+                dbClient.from('Besondere_Tage').select('*').gte('datum', startDatum).lte('datum', endDatum)
             ]);
 
             if (resMa.error || resPlan.error) return container.innerHTML = '<p class="error">Fehler beim Laden der Tabellendaten.</p>';
-            
-            const mitarbeiter = resMa.data; const plan = resPlan.data;
+
+            const mitarbeiter = resMa.data; const plan = resPlan.data; const events = resEvents.data || [];
 
             if (plan.length === 0) {
                 container.innerHTML = `<div class="empty-state">Für ${String(monat).padStart(2,'0')}/${jahr} existiert noch kein Dienstplan.</div>`;
                 return;
             }
 
-            const kuerzel = { "VOLL": "V", "SAMSTAG": "S", "NACHMITTAG": "N", "FLEXIBEL": "F", "NOTFALL": "J", "FEIERTAG": "FT" };
-            const farben = { "VOLL": "#e6f7ff", "SAMSTAG": "#fffbe6", "NACHMITTAG": "#f6ffed", "FLEXIBEL": "#f9f0ff", "FEIERTAG": "#ffccc7", "NOTFALL": "#fff0f6" };
-            const wochentageKurz = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+            // Schicht-Label (Zeit + Stunden) wie in persoenlicher_plan.html
+            const kuerzel = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)", "FEIERTAG": null, "URLAUB": "Urlaub", "KRANK": "Krank", "GLEITZEIT": "Gleitzeit" };
+            const stunden = { "VOLL": "8,0", "SAMSTAG": "8,0", "NACHMITTAG": "5,5", "FLEXIBEL": "5,0", "NOTFALL": "5,0", "URLAUB": null, "KRANK": null, "GLEITZEIT": null };
+            const farben = { "VOLL": "#e6f7ff", "SAMSTAG": "#fffbe6", "NACHMITTAG": "#f6ffed", "FLEXIBEL": "#f9f0ff", "FEIERTAG": "#ffccc7", "NOTFALL": "#fff0f6", "URLAUB": "#d4edda", "KRANK": "#f8d7da", "GLEITZEIT": "#e2d9f3" };
+            const wochenTageKurz = ["SO", "MO", "DI", "MI", "DO", "FR", "SA"];
             const monateNamen = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 
             let html = `<h3 style="margin-top:0; color:#007AFF;">Plan: ${monateNamen[monat-1]} ${jahr}</h3>`;
-            html += '<table class="pep-tabelle"><thead><tr><th>Team</th>';
-            for (let t = 1; t <= tageImMonat; t++) {
-                let d = new Date(jahr, monat - 1, t);
-                let thClass = (d.getDay() === 0) ? 'class="wochenende"' : '';
-                html += `<th ${thClass}>${wochentageKurz[d.getDay()]}<br>${String(t).padStart(2,'0')}.</th>`;
-            }
-            html += '</tr></thead><tbody>';
+            html += '<div class="excel-container"><table class="excel-table">';
+            html += `<tr class="excel-title-row"><td colspan="15">Personalplan</td></tr>`;
+            html += `<tr class="excel-subtitle-row"><td colspan="15">${monateNamen[monat-1]} ${jahr}</td></tr>`;
 
-            mitarbeiter.forEach(ma => {
-                html += `<tr><td><strong>${ma.name}</strong></td>`;
-                for (let t = 1; t <= tageImMonat; t++) {
-                    let datumStr = `${jahr}-${String(monat).padStart(2,'0')}-${String(t).padStart(2,'0')}`;
-                    let schicht = plan.find(s => s.mitarbeiter_id === ma.id && s.datum === datumStr);
-                    let tdClass = (new Date(jahr, monat - 1, t).getDay() === 0) ? 'class="wochenende"' : '';
-                    
-                    if (schicht) {
-                        let c = kuerzel[schicht.schicht_code] || "?"; let f = farben[schicht.schicht_code] || "#fff";
-                        html += `<td ${tdClass} style="background-color:${f}" title="${schicht.schicht_code}">${c}</td>`;
-                    } else {
-                        html += `<td ${tdClass}></td>`;
+            let tagZaehler = 1;
+
+            while (tagZaehler <= tageImMonat) {
+                let wocheTage = [];
+                for (let i = 0; i < 6; i++) {
+                    if (tagZaehler > tageImMonat) break;
+                    let date = new Date(jahr, monat - 1, tagZaehler);
+                    if (date.getDay() === 0) {
+                        // Sonntag überspringen, außer OFFEN_SO
+                        const datumStr = `${jahr}-${String(monat).padStart(2,'0')}-${String(tagZaehler).padStart(2,'0')}`;
+                        const ev = events.find(e => e.datum === datumStr && e.kategorie === "OFFEN_SO");
+                        if (!ev) {
+                            tagZaehler++;
+                            date = new Date(jahr, monat - 1, tagZaehler);
+                            if (tagZaehler > tageImMonat) break;
+                        }
                     }
+                    wocheTage.push(tagZaehler); tagZaehler++;
                 }
-                html += '</tr>';
-            });
+                if (wocheTage.length === 0) break;
 
-            html += '</tbody></table>';
+                // 1. Header Row (Wochentag / Event-Name)
+                html += `<tr class="excel-header-row"><td class="excel-name-col"></td>`;
+                wocheTage.forEach(tag => {
+                    let date = new Date(jahr, monat - 1, tag);
+                    const datumStr = `${jahr}-${String(monat).padStart(2,'0')}-${String(tag).padStart(2,'0')}`;
+                    const ev = events.find(e => e.datum === datumStr);
+                    let text = (ev && ev.titel) ? ev.titel : wochenTageKurz[date.getDay()];
+                    html += `<td colspan="2">${text}</td>`;
+                });
+                for (let i = wocheTage.length; i < 6; i++) html += `<td colspan="2"></td>`;
+                html += `<td rowspan="2" class="excel-sum-col" style="font-size: 10px;">Std.</td>`;
+                html += `<td rowspan="2" class="excel-name-end"></td></tr>`;
+
+                // 2. Header Row (Datum)
+                html += `<tr class="excel-header-row"><td class="excel-name-col" style="border-bottom: 2px solid #000;">Name</td>`;
+                wocheTage.forEach(tag => {
+                    let text = `${String(tag).padStart(2,'0')}. ${monateNamen[monat-1].substring(0,3)}`;
+                    html += `<td colspan="2" style="border-bottom: 2px solid #000;">${text}</td>`;
+                });
+                for (let i = wocheTage.length; i < 6; i++) html += `<td colspan="2" style="border-bottom: 2px solid #000;"></td>`;
+                html += `</tr>`;
+
+                // Mitarbeiter Data Rows
+                mitarbeiter.forEach(ma => {
+                    html += `<tr><td class="excel-name-col">${ma.name}</td>`;
+                    let wochenStunden = 0;
+
+                    wocheTage.forEach(tag => {
+                        const datumStr = `${jahr}-${String(monat).padStart(2,'0')}-${String(tag).padStart(2,'0')}`;
+                        const schicht = plan.find(s => s.mitarbeiter_id === ma.id && s.datum === datumStr);
+
+                        if (schicht) {
+                            const bg = farben[schicht.schicht_code] ? `style="background-color:${farben[schicht.schicht_code]};"` : '';
+                            if (schicht.schicht_code === "FEIERTAG") {
+                                const ev = events.find(e => e.datum === datumStr);
+                                html += `<td ${bg}>${ev ? ev.titel : "FEIERTAG"}</td><td ${bg}>8,0</td>`;
+                                wochenStunden += 8.0;
+                            } else if (schicht.schicht_code === "URLAUB" || schicht.schicht_code === "KRANK") {
+                                let taeglich = (ma.soll_stunden || 40) / (ma.tage_pro_woche || 5);
+                                html += `<td ${bg}>${kuerzel[schicht.schicht_code]}</td><td ${bg}>${taeglich.toFixed(1).replace('.', ',')}</td>`;
+                                wochenStunden += taeglich;
+                            } else if (schicht.schicht_code === "GLEITZEIT") {
+                                html += `<td ${bg}>Gleitzeit</td><td ${bg}>0,0</td>`;
+                            } else {
+                                html += `<td ${bg}>${kuerzel[schicht.schicht_code] || schicht.schicht_code}</td><td ${bg}>${stunden[schicht.schicht_code] || "0,0"}</td>`;
+                                if (stunden[schicht.schicht_code]) wochenStunden += parseFloat(stunden[schicht.schicht_code].replace(',', '.'));
+                            }
+                        } else {
+                            html += `<td></td><td></td>`;
+                        }
+                    });
+                    for (let i = wocheTage.length; i < 6; i++) html += `<td></td><td></td>`;
+
+                    let sumText = wochenStunden > 0 ? wochenStunden.toFixed(1).replace('.', ',') : "";
+                    html += `<td class="excel-sum-col">${sumText}</td><td class="excel-name-end">${ma.name}</td></tr>`;
+                });
+
+                // Abstand zwischen den Wochen
+                html += `<tr><td colspan="15" style="border: none; height: 20px;"></td></tr>`;
+            }
+
+            html += '</table></div>';
             html += `<div style="margin-top: 15px; font-size: 12px; color: #666; display: flex; gap: 15px; flex-wrap: wrap;">
                 <span><strong style="background:#e6f7ff; padding:2px 5px; border:1px solid #ccc;">V</strong> Voll (10-18:30)</span>
                 <span><strong style="background:#f6ffed; padding:2px 5px; border:1px solid #ccc;">N</strong> Nachmittag (13-18:30)</span>
@@ -369,6 +461,9 @@
                 <span><strong style="background:#fffbe6; padding:2px 5px; border:1px solid #ccc;">S</strong> Samstag (10-18:30)</span>
                 <span><strong style="background:#fff0f6; padding:2px 5px; border:1px solid #ccc;">J</strong> Joker</span>
                 <span><strong style="background:#ffccc7; padding:2px 5px; border:1px solid #ccc;">FT</strong> Frei/Feiertag</span>
+                <span><strong style="background:#d4edda; padding:2px 5px; border:1px solid #ccc;">U</strong> Urlaub (Bezahlt)</span>
+                <span><strong style="background:#f8d7da; padding:2px 5px; border:1px solid #ccc;">K</strong> Krank (Bezahlt)</span>
+                <span><strong style="background:#e2d9f3; padding:2px 5px; border:1px solid #ccc;">G</strong> Gleitzeit</span>
             </div>`;
 
             container.innerHTML = html;
@@ -378,8 +473,10 @@
             const workbook = new ExcelJS.Workbook();
             const sheet = workbook.addWorksheet('Personalplan', { views: [{ showGridLines: false }] });
 
-            const zeiten = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)" };
-            const stunden = { "VOLL": "8,0", "SAMSTAG": "8,0", "NACHMITTAG": "5,5", "FLEXIBEL": "5,0", "NOTFALL": "5,0" };
+            const zeiten = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)", "URLAUB": "URLAUB", "KRANK": "KRANK", "GLEITZEIT": "GLEITZEIT" };
+            const stunden = { "VOLL": "8,0", "SAMSTAG": "8,0", "NACHMITTAG": "5,5", "FLEXIBEL": "5,0", "NOTFALL": "5,0", "URLAUB": null, "KRANK": null, "GLEITZEIT": null };
+            // ARGB-Farben für Excel-Zellen (gleiche Farbtöne wie die HTML-Ansicht)
+            const excelFarben = { "VOLL": "FFE6F7FF", "SAMSTAG": "FFFFFBE6", "NACHMITTAG": "FFF6FFED", "FLEXIBEL": "FFF9F0FF", "NOTFALL": "FFFFF0F6", "FEIERTAG": "FFFFCCC7", "URLAUB": "FFD4EDDA", "KRANK": "FFF8D7DA", "GLEITZEIT": "FFE2D9F3" };
             const wochenTage = ["SO", "MO", "DI", "MI", "DO", "FR", "SA"];
             const monate = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
 
@@ -445,9 +542,21 @@
                             if (schicht.schicht_code === "FEIERTAG") {
                                 const ev = exportEvents.find(e => e.datum === datumStr);
                                 zelleSchicht.value = ev ? ev.titel : "FEIERTAG"; zelleStunden.value = "8,0"; wochenStunden += 8.0;
+                            } else if (schicht.schicht_code === "URLAUB" || schicht.schicht_code === "KRANK") {
+                                let taeglich = (ma.soll_stunden || 40) / (ma.tage_pro_woche || 5);
+                                zelleSchicht.value = zeiten[schicht.schicht_code];
+                                zelleStunden.value = taeglich.toFixed(1).replace('.', ',');
+                                wochenStunden += taeglich;
+                            } else if (schicht.schicht_code === "GLEITZEIT") {
+                                // Gleitzeit: Schicht aus dem Überstundenkonto genommen, keine Wochenstunden
+                                zelleSchicht.value = "GLEITZEIT"; zelleStunden.value = "0,0";
                             } else {
                                 zelleSchicht.value = zeiten[schicht.schicht_code]; zelleStunden.value = stunden[schicht.schicht_code];
                                 wochenStunden += parseFloat(stunden[schicht.schicht_code].replace(',', '.'));
+                            }
+                            // Zellfarbe via ExcelJS solid pattern fill (nur Schicht-Spalte, nicht Stunden)
+                            if (excelFarben[schicht.schicht_code]) {
+                                zelleSchicht.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: excelFarben[schicht.schicht_code] } };
                             }
                         }
                     });
@@ -458,7 +567,7 @@
                     row.getCell(15).value = ma.name; row.getCell(15).font = { bold: true };
                     currentRow++;
                 });
-                currentRow += 2; 
+                currentRow += 2;
             }
 
             const buffer = await workbook.xlsx.writeBuffer();

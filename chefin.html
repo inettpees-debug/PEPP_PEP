@@ -92,6 +92,11 @@
             <div id="tausch-container"></div>
         </div>
 
+        <!-- BEREICH 0.5: WÜNSCHE & URLAUBE -->
+        <h2>📋 Wünsche & Urlaube</h2>
+        <p style="font-size: 13px; color: #666; margin-bottom: 10px;">Alle eingetragenen Abwesenheits-Wünsche ab diesem Monat. Rot markierte Tage kollidieren mit einer Urlaubssperre (Extra-Bedarf).</p>
+        <div id="wuensche-container"></div>
+
         <!-- BEREICH 1: MITARBEITER -->
         <h2>👥 Team-Verwaltung</h2>
         <div class="form-grid">
@@ -206,7 +211,7 @@
         function zeigeDashboard() {
             document.getElementById('login-view').style.display = 'none';
             document.getElementById('dashboard-view').style.display = 'block';
-            ladeMitarbeiter(); ladeEvents(); ladeAnfragen();
+            ladeMitarbeiter(); ladeEvents(); ladeAnfragen(); ladeWuensche();
         }
 
         // --- Hilfsfunktion für Statusmeldungen im Formular ---
@@ -228,7 +233,7 @@
         // ===========================================
         async function ladeAnfragen() {
             const { data, error } = await dbClient.from('Schicht_Anfragen')
-                .select('*, vonMa:Von_Mitarbeiter(name), fuerMa:Fuer_Mitarbeiter(name)')
+                .select('*, vonMa:Von_Mitarbeiter(name, ueberstunden_konto), fuerMa:Fuer_Mitarbeiter(name)')
                 .in('status', ['OFFEN', 'ANGEFRAGT'])
                 .order('datum', { ascending: true });
 
@@ -237,23 +242,37 @@
             if (!data || data.length === 0) return container.innerHTML = '<div class="empty-state">✅ Alles ruhig! Keine offenen Anfragen.</div>';
 
             let html = `<table style="margin-top:0;"><thead><tr>
-                <th>Datum</th><th>Schicht</th><th>Von</th><th>Für (Tausch)</th><th>Status</th><th>Aktion</th>
+                <th>Datum</th><th>Schicht</th><th>Von</th><th>Für (Tausch)</th><th>Konto</th><th>Status</th><th>Aktion</th>
             </tr></thead><tbody>`;
 
             data.forEach(a => {
+                const isGleitzeit = a.typ === 'GLEITZEIT';
                 const vonName = a.vonMa ? a.vonMa.name : 'Unbekannt';
-                const fuerName = a.fuerMa ? a.fuerMa.name : '–';
+                const fuerName = isGleitzeit ? '– (Gleitzeit)' : (a.fuerMa ? a.fuerMa.name : '–');
+                const kontoWert = a.vonMa ? (a.vonMa.ueberstunden_konto || 0) : 0;
                 const schichtTxt = schichtNamen[a.schicht_code] || a.schicht_code;
-                const statusBadge = a.status === 'OFFEN'
-                    ? '<span style="background:#fff3cd; color:#856404; padding:3px 8px; border-radius:4px; font-size:12px;">Auf Börse</span>'
-                    : '<span style="background:#cce5ff; color:#004085; padding:3px 8px; border-radius:4px; font-size:12px;">Angefragt</span>';
+
+                // Status-Badge: Gleitzeit bekommt eigene Farbe
+                let statusBadge;
+                if (isGleitzeit) {
+                    statusBadge = '<span style="background:#e2d9f3; color:#5b3e9e; padding:3px 8px; border-radius:4px; font-size:12px;">🏖️ Gleitzeit</span>';
+                } else if (a.status === 'OFFEN') {
+                    statusBadge = '<span style="background:#fff3cd; color:#856404; padding:3px 8px; border-radius:4px; font-size:12px;">Auf Börse</span>';
+                } else {
+                    statusBadge = '<span style="background:#cce5ff; color:#004085; padding:3px 8px; border-radius:4px; font-size:12px;">Angefragt</span>';
+                }
 
                 let aktionHtml = '';
-                if (a.status === 'OFFEN') {
-                    // Niemand hat bisher übernommen -> nur abbrechen möglich
+                if (isGleitzeit) {
+                    // Gleitzeit-Anfragen starten als ANGEFRAGT -> direkt Genehmigen/Ablehnen
+                    aktionHtml = `
+                        <div style="display:flex; gap:5px; justify-content:flex-start;">
+                            <button class="btn-success" onclick="gleitzeitGenehmigen('${a.id}')">Genehmigen</button>
+                            <button class="btn-delete" onclick="gleitzeitAblehnen('${a.id}')">Ablehnen</button>
+                        </div>`;
+                } else if (a.status === 'OFFEN') {
                     aktionHtml = `<button class="btn-delete" onclick="anfrageAbbrechen('${a.id}')">Abbrechen</button>`;
                 } else if (a.status === 'ANGEFRAGT') {
-                    // Kollege hat übernommen -> Genehmigen / Ablehnen
                     aktionHtml = `
                         <div style="display:flex; gap:5px; justify-content:flex-start;">
                             <button class="btn-success" onclick="anfrageGenehmigen('${a.id}')">Genehmigen</button>
@@ -266,6 +285,7 @@
                     <td>${schichtTxt}</td>
                     <td><strong>${vonName}</strong></td>
                     <td>${fuerName}</td>
+                    <td>${isGleitzeit ? kontoWert.toFixed(1) + ' h' : '–'}</td>
                     <td>${statusBadge}</td>
                     <td>${aktionHtml}</td>
                 </tr>`;
@@ -339,6 +359,128 @@
                     ladeAnfragen();
                 }
             );
+        }
+
+        // GLEITZEIT -> GENEHMIGT: Schicht im Dienstplan auf GLEITZEIT setzen + Konto belasten
+        async function gleitzeitGenehmigen(id) {
+            // Schichtstunden je nach Code (lokal, da chefin.html keine globale Map hat)
+            const stundenProCode = { "VOLL": 8.0, "SAMSTAG": 8.0, "NACHMITTAG": 5.5, "FLEXIBEL": 5.0, "NOTFALL": 5.0 };
+
+            // 1. Anfrage + Konto laden
+            const { data: anfrage, error: errLoad } = await dbClient.from('Schicht_Anfragen')
+                .select('*, vonMa:Von_Mitarbeiter(name, ueberstunden_konto)')
+                .eq('id', id).single();
+            if (errLoad || !anfrage) return showAlert("Anfrage konnte nicht geladen werden.");
+
+            const stunden = stundenProCode[anfrage.schicht_code] || 0;
+            const konto = anfrage.vonMa ? (anfrage.vonMa.ueberstunden_konto || 0) : 0;
+            const vonName = anfrage.vonMa ? anfrage.vonMa.name : 'Unbekannt';
+
+            // 2. Re-Check: Konto muss weiterhin ausreichen
+            if (konto < stunden) {
+                showAlert(`Genehmigung nicht möglich.\nKonto von ${vonName}: ${konto.toFixed(1)} h\nBenötigt: ${stunden.toFixed(1)} h\n\nBitte Mitarbeitenden Bescheid geben.`);
+                return;
+            }
+
+            showConfirm(
+                `Gleitzeit genehmigen?\n\n${formatDatum(anfrage.datum)} – ${schichtNamen[anfrage.schicht_code] || anfrage.schicht_code}\n${vonName}: ${konto.toFixed(1)} h → ${(konto - stunden).toFixed(1)} h\n\nDie Schicht wird im Dienstplan als GLEITZEIT markiert.`,
+                async () => {
+                    // 3. Dienstplan: Schicht auf GLEITZEIT setzen
+                    const { data: updated, error: errUpdate } = await dbClient.from('Dienstplan')
+                        .update({ schicht_code: 'GLEITZEIT' })
+                        .eq('datum', anfrage.datum)
+                        .eq('schicht_code', anfrage.schicht_code)
+                        .eq('mitarbeiter_id', anfrage.von_mitarbeiter_id)
+                        .select('id');
+
+                    if (errUpdate) return showAlert("Fehler beim Aktualisieren des Dienstplans: " + errUpdate.message);
+                    if (!updated || updated.length === 0) {
+                        showAlert("Achtung: Keine passende Schicht im Dienstplan gefunden!\nMöglicherweise wurde sie bereits geändert. Die Anfrage bleibt offen.");
+                        return;
+                    }
+
+                    // 4. Konto belasten
+                    const { error: errKonto } = await dbClient.from('Mitarbeiter')
+                        .update({ ueberstunden_konto: konto - stunden })
+                        .eq('id', anfrage.von_mitarbeiter_id);
+                    if (errKonto) return showAlert("Dienstplan aktualisiert, aber Konto konnte nicht belastet werden: " + errKonto.message);
+
+                    // 5. Anfrage erledigen (löschen = kein Papierstraße; siehe Plan-Notiz)
+                    const { error: errDel } = await dbClient.from('Schicht_Anfragen').delete().eq('id', id);
+                    if (errDel) return showAlert("Genehmigt, aber Anfrage konnte nicht entfernt werden: " + errDel.message);
+
+                    showAlert(`✅ Gleitzeit genehmigt! ${stunden.toFixed(1)} h von ${vonName} abgezogen.`);
+                    ladeAnfragen();
+                }
+            );
+        }
+
+        // GLEITZEIT ablehnen -> Anfrage löschen (Mitarbeitende sieht die Schicht wieder frei)
+        async function gleitzeitAblehnen(id) {
+            showConfirm("Diese Gleitzeit-Anfrage ablehnen?\nDie Schicht bleibt beim Mitarbeitenden eingeplant.", async () => {
+                const { error } = await dbClient.from('Schicht_Anfragen').delete().eq('id', id);
+                if (error) showAlert("Fehler: " + error.message);
+                else ladeAnfragen();
+            });
+        }
+
+        // ===========================================
+        // BEREICH 0.5: WÜNSCHE & URLAUBE (Übersicht, nur lesend)
+        // ===========================================
+        async function ladeWuensche() {
+            // Ab ersten des aktuellen Monats laden
+            const heute = new Date();
+            const startDesMonats = new Date(heute.getFullYear(), heute.getMonth(), 1).toISOString().split('T')[0];
+
+            const [resWuensche, resEvents] = await Promise.all([
+                dbClient.from('Wuensche')
+                    .select('*, Mitarbeiter:mitarbeiter_id(name)')
+                    .gte('datum', startDesMonats)
+                    .order('datum', { ascending: true }),
+                dbClient.from('Besondere_Tage').select('datum, titel, kategorie').eq('kategorie', 'EXTRA')
+            ]);
+
+            const container = document.getElementById('wuensche-container');
+            if (resWuensche.error) return container.innerHTML = '<div class="empty-state" style="color:#dc3545;">Fehler beim Laden der Wünsche.</div>';
+
+            const wuensche = resWuensche.data || [];
+            const sperren = (resEvents.data || []).map(e => e.datum); // ISO-Daten mit Urlaubssperre
+
+            if (wuensche.length === 0) return container.innerHTML = '<div class="empty-state">Keine Wünsche für diesen Monat oder später.</div>';
+
+            const typNamen = { "G": "Ganzer Tag frei", "V": "Vormittags frei", "N": "Nachmittags frei" };
+
+            let html = `<table><thead><tr>
+                <th>Datum</th><th>Mitarbeitende</th><th>Typ</th><th>Grund</th><th>Bezahlt</th><th>Hinweis</th>
+            </tr></thead><tbody>`;
+
+            wuensche.forEach(w => {
+                const name = w.Mitarbeiter ? w.Mitarbeiter.name : 'Unbekannt';
+                const typTxt = typNamen[w.typ] || w.typ;
+                const grundTxt = w.grund || '–';
+                const bezahltTxt = w.bezahlt ? '<span style="color:#28a745;">Ja</span>' : '<span style="color:#856404;">Nein</span>';
+
+                // Rot markieren, wenn ganztägig (G) und Datum hat eine Urlaubssperre (EXTRA)
+                let hinweis = '–';
+                let rowStyle = '';
+                if (w.typ === 'G' && sperren.includes(w.datum)) {
+                    const ev = (resEvents.data || []).find(e => e.datum === w.datum);
+                    hinweis = `<span style="background:#f8d7da; color:#721c24; padding:3px 8px; border-radius:4px; font-size:12px;">⚠️ Sperre: ${ev ? ev.titel : 'Extra-Bedarf'}</span>`;
+                    rowStyle = 'style="background:#fff5f5;"';
+                }
+
+                html += `<tr ${rowStyle}>
+                    <td>${formatDatum(w.datum)}</td>
+                    <td><strong>${name}</strong></td>
+                    <td>${typTxt}</td>
+                    <td>${grundTxt}</td>
+                    <td>${bezahltTxt}</td>
+                    <td>${hinweis}</td>
+                </tr>`;
+            });
+
+            html += `</tbody></table>`;
+            container.innerHTML = html;
         }
 
         // ===========================================

@@ -8,14 +8,14 @@
     <style>
         body { font-family: -apple-system, sans-serif; background-color: #f4f4f9; margin: 0; padding: 20px; color: #333; }
         .app-container { background: white; padding: 25px; border-radius: 16px; box-shadow: 0 8px 20px rgba(0,0,0,0.08); max-width: 500px; margin: 0 auto; }
-        
+
         h1 { font-size: 24px; color: #007AFF; text-align: center; margin-top: 0; border-bottom: 2px solid #f0f0f5; padding-bottom: 15px;}
-        
+
         .form-group { margin-bottom: 15px; }
         label { display: block; font-size: 14px; font-weight: bold; margin-bottom: 8px; color: #555; }
         input, select, textarea { width: 100%; padding: 12px; border: 2px solid #e1e1e8; border-radius: 8px; font-size: 16px; background-color: #fafafa; box-sizing: border-box; font-family: inherit; }
         textarea { resize: vertical; min-height: 80px; }
-        
+
         .date-range { display: flex; gap: 10px; align-items: center; }
         .date-range > div { flex: 1; }
         .date-range span { color: #999; font-weight: bold; }
@@ -37,20 +37,28 @@
         .wunsch-info .datum { font-weight: bold; font-size: 16px; margin-bottom: 4px; color: #333; }
         .wunsch-info .typ { font-size: 13px; color: #666; background: #fff; padding: 3px 8px; border-radius: 4px; display: inline-block; margin-bottom: 4px; border: 1px solid #eee;}
         .wunsch-info .grund { font-size: 13px; color: #555; margin-top: 4px; font-style: italic; }
-        
+
         .btn-delete { background-color: #fff; color: #ff3b30; border: 1px solid #ff3b30; padding: 6px 10px; width: auto; font-size: 12px; margin-top: 0; margin-left: 10px; border-radius: 6px; }
         .btn-delete:hover { background-color: #ff3b30; color: #fff; }
-        
-        .empty-state { text-align: center; color: #999; font-style: italic; font-size: 14px; padding: 20px 0; background: #fafafa; border-radius: 8px; border: 1px dashed #ddd;}
-        
-        /* Checkbox styling */
-        .checkbox-wrapper { display: flex; align-items: center; margin-top: 10px; }
-        .checkbox-wrapper input[type="checkbox"] { width: auto; margin-right: 10px; transform: scale(1.2); }
-        .checkbox-wrapper label { margin-bottom: 0; font-weight: normal; font-size: 14px; cursor: pointer; }
 
+        .empty-state { text-align: center; color: #999; font-style: italic; font-size: 14px; padding: 20px 0; background: #fafafa; border-radius: 8px; border: 1px dashed #ddd;}
+
+        /* Custom Modal (kein natives alert/confirm) */
+        #custom-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); z-index: 9999; align-items: center; justify-content: center; backdrop-filter: blur(3px); }
+        .modal-content { background: #fff; padding: 25px; border-radius: 12px; max-width: 420px; width: 90%; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
+        #custom-modal-text { font-size: 15px; margin-bottom: 20px; line-height: 1.5; white-space: pre-wrap; }
+        #custom-modal-buttons { display: flex; gap: 10px; justify-content: center; }
     </style>
 </head>
 <body>
+
+    <!-- Custom Popups statt alert()/confirm() -->
+    <div id="custom-modal">
+        <div class="modal-content">
+            <p id="custom-modal-text"></p>
+            <div id="custom-modal-buttons"></div>
+        </div>
+    </div>
 
     <div class="app-container">
         <h1>🏖️ Urlaub & Wünsche</h1>
@@ -67,7 +75,7 @@
         <!-- APP BEREICH -->
         <div id="app-view" style="display: none;">
             <div id="willkommen-text" style="text-align: center; font-weight: bold; margin-bottom: 20px; font-size: 18px;"></div>
-            
+
             <div style="background: #f8f9fa; padding: 20px; border-radius: 12px; border: 1px solid #eee;">
                 <div class="form-group">
                     <label>Zeitraum</label>
@@ -88,13 +96,9 @@
                 </div>
 
                 <div class="form-group" id="grund-container">
-                    <label>Grund (Optional, wichtig für Planung)</label>
-                    <input type="text" id="wunsch-grund" placeholder="z.B. Erholungsurlaub, Arzttermin, Kind krank...">
-                    
-                    <div class="checkbox-wrapper" id="bezahlt-wrapper">
-                        <input type="checkbox" id="wunsch-bezahlt" checked>
-                        <label for="wunsch-bezahlt">Soll bezahlt werden (Stunden werden gutgeschrieben, z.B. bei Urlaub/Krank)</label>
-                    </div>
+                    <label>Grund (Wichtig: Bestimmt automatisch, ob der Tag bezahlt wird)</label>
+                    <input type="text" id="wunsch-grund" placeholder="z.B. Erholungsurlaub, Arzttermin, Umzug...">
+                    <small id="pay-hint" style="display:none; margin-top:6px; padding:6px 10px; border-radius:6px; font-size:13px;"></small>
                 </div>
 
                 <button id="btn-speichern" onclick="wuenscheSpeichern()">📅 Eintragen</button>
@@ -104,9 +108,9 @@
             <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-top: 30px;">
                 <h2 style="margin: 0; border: none; padding: 0;">Meine Einträge</h2>
             </div>
-            
+
             <div id="wunsch-liste" class="wunsch-liste"></div>
-            
+
             <button class="btn-logout" style="margin-top: 30px;" onclick="logout()">Abmelden</button>
         </div>
     </div>
@@ -121,16 +125,72 @@
 
         document.addEventListener("DOMContentLoaded", checkSession);
 
-        function toggleGrund() {
+        // --- Custom Modal System (kein natives alert/confirm) ---
+        function showAlert(msg) {
+            document.getElementById('custom-modal').style.display = 'flex';
+            document.getElementById('custom-modal-text').innerText = msg;
+            document.getElementById('custom-modal-buttons').innerHTML = '<button style="width:auto; padding:10px 20px;" onclick="closeModal()">OK</button>';
+        }
+
+        function showConfirm(msg, onConfirm) {
+            document.getElementById('custom-modal').style.display = 'flex';
+            document.getElementById('custom-modal-text').innerText = msg;
+            document.getElementById('custom-modal-buttons').innerHTML = `
+                <button style="background:#6c757d; width:auto; padding:10px 20px;" onclick="closeModal()">Abbrechen</button>
+                <button style="width:auto; padding:10px 20px;" id="confirm-btn">Ja, löschen</button>
+            `;
+            document.getElementById('confirm-btn').onclick = () => { closeModal(); onConfirm(); };
+        }
+
+        function closeModal() {
+            document.getElementById('custom-modal').style.display = 'none';
+        }
+
+        // --- Bezahl-Erkennung aus dem Grund-Text (EFZG-konform) ---
+        // Liefert { bezahlt, kategorie } anhand von Schlagwörtern im Freitext.
+        // Nur relevant für typ === 'G'; V/N bleiben unbezahlt (andere Schichthälfte wird gearbeitet).
+        function bestimmeBezahlt(grund, typ) {
+            if (typ !== 'G') return { bezahlt: false, kategorie: 'SONSTIG' };
+            const g = (grund || '').toLowerCase();
+            if (!g) return { bezahlt: false, kategorie: 'SONSTIG' };
+
+            // Krankheit (§ 3 EFZG)
+            const krankHits = ['krank', 'krankheit', 'arzt', 'arzttermin', 'ärzt', 'au', 'arbeitsunfäh', 'kind krank'];
+            // Urlaub (Bundesurlaubsgesetz)
+            const urlaubHits = ['urlaub', 'erholung', 'jahresurlaub', 'urlaubsanspruch', 'reise', 'vacation', 'ferien'];
+
+            if (krankHits.some(k => g.includes(k))) return { bezahlt: true, kategorie: 'KRANK' };
+            if (urlaubHits.some(k => g.includes(k))) return { bezahlt: true, kategorie: 'URLAUB' };
+            return { bezahlt: false, kategorie: 'SONSTIG' };
+        }
+
+        // Live-Hinweis unter dem Grund-Feld zeigen
+        function updatePayHint() {
             const typ = document.getElementById('wunsch-typ').value;
-            const bezahltWrapper = document.getElementById('bezahlt-wrapper');
-            // Zeige die Checkbox "Bezahlt" nur bei ganzen Tagen an
-            if (typ === 'G') {
-                bezahltWrapper.style.display = 'flex';
+            const grund = document.getElementById('wunsch-grund').value.trim();
+            const hint = document.getElementById('pay-hint');
+            if (typ !== 'G') { hint.style.display = 'none'; return; }
+            const ergebnis = bestimmeBezahlt(grund, 'G');
+            if (!grund) { hint.style.display = 'none'; return; }
+            hint.style.display = 'block';
+            if (ergebnis.bezahlt) {
+                hint.style.background = '#e6f4ea'; hint.style.color = '#28a745';
+                hint.innerText = `✓ Wird als bezahlt erkannt (${ergebnis.kategorie}).`;
             } else {
-                bezahltWrapper.style.display = 'none';
-                document.getElementById('wunsch-bezahlt').checked = false;
+                hint.style.background = '#fff3cd'; hint.style.color = '#856404';
+                hint.innerText = `Wird als unbezahlt erkannt (Sonstiges). Bei Urlaub/Krank bitte entsprechend eintragen.`;
             }
+        }
+
+        function toggleGrund() {
+            // Behalten für evtl. spätere UI-Logik; Bezahlt wird jetzt automatisch erkannt.
+            updatePayHint();
+        }
+
+        // Hilfsfunktion: ISO -> deutsches Datum
+        function formatDatum(iso) {
+            const d = new Date(iso);
+            return `${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}.${d.getFullYear()}`;
         }
 
         async function checkSession() {
@@ -143,7 +203,7 @@
             const email = document.getElementById('auth-email').value;
             const password = document.getElementById('auth-password').value;
             const btn = document.querySelector('#login-view button');
-            
+
             btn.innerText = "Prüfe...";
             const { data, error } = await dbClient.auth.signInWithPassword({ email, password });
             btn.innerText = "Einloggen";
@@ -170,7 +230,7 @@
         async function loadApp(email) {
             document.getElementById('login-view').style.display = 'none';
             document.getElementById('app-view').style.display = 'block';
-            
+
             const resMa = await dbClient.from('Mitarbeiter').select('*').eq('email', email).single();
             if (resMa.error || !resMa.data) {
                 document.getElementById('willkommen-text').innerText = 'Konto nicht mit einem Mitarbeiter verknüpft!';
@@ -178,11 +238,14 @@
             }
             aktuellerMitarbeiterId = resMa.data.id;
             document.getElementById('willkommen-text').innerText = `Hallo, ${resMa.data.name}!`;
-            
+
             // Setze Startdatum auf heute
             const heute = new Date().toISOString().split('T')[0];
             document.getElementById('wunsch-datum-start').value = heute;
-            
+
+            // Live-Hinweis aktualisieren, wenn der Grund oder Typ geändert wird
+            document.getElementById('wunsch-grund').addEventListener('input', updatePayHint);
+
             toggleGrund(); // Initiale UI-Anpassung
             ladeMeineWuensche();
         }
@@ -190,11 +253,11 @@
         async function ladeMeineWuensche() {
             const liste = document.getElementById('wunsch-liste');
             liste.innerHTML = '<div class="empty-state">Lade Einträge...</div>';
-            
+
             // Zeige auch vergangene Wünsche für den aktuellen Monat (für Übersicht)
             const heute = new Date();
             const startDesMonats = new Date(heute.getFullYear(), heute.getMonth(), 1).toISOString().split('T')[0];
-            
+
             const { data, error } = await dbClient.from('Wuensche')
                 .select('*')
                 .eq('mitarbeiter_id', aktuellerMitarbeiterId)
@@ -205,18 +268,18 @@
             if (data.length === 0) return liste.innerHTML = '<div class="empty-state">Keine Einträge für diesen Monat oder später vorhanden.</div>';
 
             liste.innerHTML = '';
-            
+
             // Hier rendern wir erstmal jeden Tag einzeln, damit man sie auch einzeln löschen kann.
             data.forEach(wunsch => {
-                let d = new Date(wunsch.datum); 
+                let d = new Date(wunsch.datum);
                 let datumDe = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth()+1).padStart(2, '0')}.${d.getFullYear()}`;
-                
+
                 let badgeStyle = wunsch.typ === 'G' ? (wunsch.bezahlt ? 'background:#e6f4ea; color:#28a745; border-color:#c3e6cb;' : 'background:#fff3cd; color:#856404; border-color:#ffeeba;') : '';
                 let typText = typNamen[wunsch.typ];
                 if (wunsch.typ === 'G') typText += wunsch.bezahlt ? ' (Bezahlt)' : ' (Unbezahlt)';
 
                 let grundHtml = wunsch.grund ? `<div class="grund">📝 ${wunsch.grund}</div>` : '';
-                
+
                 // Graue vergangene Tage aus
                 let isPast = d < new Date().setHours(0,0,0,0);
                 let opacity = isPast ? 'opacity: 0.6;' : '';
@@ -239,9 +302,8 @@
             const startDatumStr = document.getElementById('wunsch-datum-start').value;
             const endeDatumStr = document.getElementById('wunsch-datum-ende').value;
             const typ = document.getElementById('wunsch-typ').value;
-            const grund = document.getElementById('wunsch-grund').value.trim();
-            const bezahlt = typ === 'G' ? document.getElementById('wunsch-bezahlt').checked : false;
-            
+            const grundInput = document.getElementById('wunsch-grund').value.trim();
+
             const btn = document.getElementById('btn-speichern');
 
             if (!startDatumStr) {
@@ -255,13 +317,71 @@
                 return zeigeStatus('Das Enddatum darf nicht vor dem Startdatum liegen!', false);
             }
 
-            btn.disabled = true; 
+            // --- Bezahl-Status aus dem Grund ableiten (statt Selbstauskunft per Checkbox) ---
+            const ergebnis = bestimmeBezahlt(grundInput, typ);
+            const bezahlt = ergebnis.bezahlt;
+            // Kategorie im Grund hinterlegen, damit die Entscheidung später nachvollziehbar ist.
+            const grund = grundInput ? `[${ergebnis.kategorie}] ${grundInput}` : `[${ergebnis.kategorie}]`;
+
+            // Transparenz: erkannten Bezahl-Status anzeigen
+            if (typ === 'G') {
+                const txt = bezahlt ? `Erkannt: bezahlt (${ergebnis.kategorie}).` : `Erkannt: unbezahlt (Sonstiges) – bei Urlaub/Krank bitte entsprechend eintragen.`;
+                zeigeStatus(txt, bezahlt);
+            }
+
+            btn.disabled = true;
+            btn.innerText = "Prüfe...";
+
+            // --- URLAUBSSPERRE: EXTRA-Tage prüfen, nur bei ganztägiger Abwesenheit (G) ---
+            if (typ === 'G') {
+                // ISO-Strings der gesamten Spanne ermitteln (vermeidet JS-Zeitzonen-Fallen)
+                const spanneIso = [];
+                const cursor = new Date(startDatum);
+                while (cursor <= endeDatum) {
+                    const dd = String(cursor.getDate()).padStart(2, '0');
+                    const mm = String(cursor.getMonth() + 1).padStart(2, '0');
+                    const yyyy = cursor.getFullYear();
+                    spanneIso.push(`${yyyy}-${mm}-${dd}`);
+                    cursor.setDate(cursor.getDate() + 1);
+                }
+
+                const ersteIso = spanneIso[0];
+                const letzteIso = spanneIso[spanneIso.length - 1];
+
+                const { data: sperren, error: errSperren } = await dbClient.from('Besondere_Tage')
+                    .select('datum, titel')
+                    .eq('kategorie', 'EXTRA')
+                    .gte('datum', ersteIso)
+                    .lte('datum', letzteIso);
+
+                if (errSperren) {
+                    btn.disabled = false;
+                    btn.innerText = "📅 Eintragen";
+                    return zeigeStatus('Fehler bei der Prüfung der Urlaubssperre: ' + errSperren.message, false);
+                }
+
+                if (sperren && sperren.length > 0) {
+                    // Ersten Konflikt suchen (genaue ISO-String-Spanne enthält Datum?)
+                    const konflikt = sperren.find(s => spanneIso.includes(s.datum));
+                    if (konflikt) {
+                        // Insert ABGEBROCHEN, Button entsperrt, spezifische Meldung
+                        btn.disabled = false;
+                        btn.innerText = "📅 Eintragen";
+                        return zeigeStatus(
+                            `Urlaubssperre am ${formatDatum(konflikt.datum)}: ${konflikt.titel || 'Event'}. Bitte sprich persönlich mit der Chefin.`,
+                            false
+                        );
+                    }
+                }
+            }
+            // --- Ende Urlaubssperre ---
+
             btn.innerText = "Speichere...";
 
             // Generiere Array von Einträgen für jeden Tag in der Spanne
             let eintraege = [];
             let aktuellesDatum = new Date(startDatum);
-            
+
             while (aktuellesDatum <= endeDatum) {
                 // Konvertiere zu YYYY-MM-DD (lokale Zeitzone berücksichtigen)
                 const dd = String(aktuellesDatum.getDate()).padStart(2, '0');
@@ -273,45 +393,47 @@
                     mitarbeiter_id: aktuellerMitarbeiterId,
                     datum: datumString,
                     typ: typ,
-                    grund: grund || null,
+                    grund: grund,
                     bezahlt: bezahlt
                 });
-                
+
                 // Gehe zum nächsten Tag
                 aktuellesDatum.setDate(aktuellesDatum.getDate() + 1);
             }
 
             // Supabase Batch-Insert
             const { error } = await dbClient.from('Wuensche').insert(eintraege);
-            
-            btn.disabled = false; 
+
+            btn.disabled = false;
             btn.innerText = "📅 Eintragen";
 
             if (error) {
                 zeigeStatus('Fehler beim Speichern: ' + error.message, false);
             } else {
-                zeigeStatus(`✅ Erfolgreich eingetragen (${eintraege.length} Tag${eintraege.length>1?'e':''})!`, true);
-                
+                const bezahltTxt = (typ === 'G') ? (bezahlt ? ' (bezahlt)' : ' (unbezahlt)') : '';
+                zeigeStatus(`✅ Erfolgreich eingetragen (${eintraege.length} Tag${eintraege.length>1?'e':''})${bezahltTxt}!`, true);
+
                 // Formular zurücksetzen
                 document.getElementById('wunsch-datum-start').value = new Date().toISOString().split('T')[0];
                 document.getElementById('wunsch-datum-ende').value = '';
                 document.getElementById('wunsch-grund').value = '';
-                document.getElementById('wunsch-bezahlt').checked = true;
-                
-                ladeMeineWuensche(); 
+                updatePayHint();
+
+                ladeMeineWuensche();
             }
         }
 
         async function wunschLoeschen(wunschId) {
-            if (!confirm("Diesen Eintrag wirklich löschen?")) return;
-            const { error } = await dbClient.from('Wuensche').delete().eq('id', wunschId);
-            if(error) alert("Fehler beim Löschen: " + error.message);
-            else ladeMeineWuensche();
+            showConfirm("Diesen Eintrag wirklich löschen?", async () => {
+                const { error } = await dbClient.from('Wuensche').delete().eq('id', wunschId);
+                if (error) showAlert("Fehler beim Löschen: " + error.message);
+                else ladeMeineWuensche();
+            });
         }
 
         function zeigeStatus(nachricht, istErfolg) {
-            const el = document.getElementById('status-msg'); 
-            el.innerText = nachricht; 
+            const el = document.getElementById('status-msg');
+            el.innerText = nachricht;
             el.className = `status-msg show ${istErfolg ? 'success' : 'error'}`;
             setTimeout(() => {
                 el.classList.remove('show');
