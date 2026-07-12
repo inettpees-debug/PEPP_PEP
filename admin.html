@@ -17,6 +17,7 @@
 
         input { padding: 10px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; width: 100%; box-sizing: border-box; margin-bottom: 15px;}
         .btn-logout { background-color: #dc3545; width: auto; float: right; margin-top: 5px; padding: 8px 15px; font-size: 14px;}
+        .btn-small { background-color: #f0f0f5; color: #333; width: auto; padding: 8px 15px; border-radius: 6px; border: 1px solid #ddd; font-size: 14px;}
 
         #btn-download { background-color: #28a745; }
         #btn-download:hover { background-color: #218838; }
@@ -67,13 +68,13 @@
 
         <div style="display: flex; gap: 10px;">
             <button onclick="generierePlan()">✨ Plan für nächsten Monat generieren</button>
-            <button id="btn-download" onclick="downloadExcel()" style="display: none;">📊 Excel Herunterladen</button>
+            <button id="btn-download" onclick="downloadExcel()">📊 Excel Herunterladen</button>
         </div>
         <div id="status-container" class="status-msg"></div>
 
-        <!-- NEU: Der Container für die gerenderte PEP-Tabelle -->
+        <!-- Der Container für die gerenderte PEP-Tabelle -->
         <div id="pep-table-container" style="margin-top: 30px; overflow-x: auto; border: 1px solid #eee; border-radius: 8px; padding: 15px; background: #fff;">
-            <!-- Tabelle wird hier geladen -->
+            <!-- Monat-Navigation + Tabelle werden hier geladen -->
         </div>
     </div>
 
@@ -83,6 +84,10 @@
         const dbClient = supabase.createClient(supabaseUrl, supabaseKey);
 
         const gutschriftBeiFeiertag = true;
+
+        // Aktuell angezeigter Monat (für Prev/Next-Navigation)
+        let anzeigeMonat = new Date().getMonth() + 1;
+        let anzeigeJahr = new Date().getFullYear();
 
         // --- AUTHENTIFIZIERUNG ---
         document.addEventListener("DOMContentLoaded", checkSession);
@@ -120,8 +125,15 @@
             document.getElementById('dashboard-view').style.display = 'block';
 
             // Direkt beim Einloggen den Plan des aktuellen Monats anzeigen
-            const heute = new Date();
-            zeigeTabelle(heute.getFullYear(), heute.getMonth() + 1);
+            zeigeTabelle(anzeigeJahr, anzeigeMonat);
+        }
+
+        // Monat-Navigation (Prev/Next)
+        function monatWechseln(offset) {
+            anzeigeMonat += offset;
+            if (anzeigeMonat > 12) { anzeigeMonat = 1; anzeigeJahr++; }
+            if (anzeigeMonat < 1) { anzeigeMonat = 12; anzeigeJahr--; }
+            zeigeTabelle(anzeigeJahr, anzeigeMonat);
         }
 
         function zeigeStatus(msg, isSuccess) {
@@ -145,7 +157,9 @@
 
             if (resMa.error || resWuensche.error || resEvents.error) return zeigeStatus("❌ FEHLER beim Laden der Tabellen!", false);
 
-            const mitarbeiter = resMa.data; const wuensche = resWuensche.data; const events = resEvents.data;
+            const wuensche = resWuensche.data; const events = resEvents.data;
+            // BLOCK und UNSICHTBAR werden nie eingeplant und erhalten keine Feiertagsvergütung.
+            const mitarbeiter = resMa.data.filter(ma => ma.schicht_profil !== "BLOCK" && ma.schicht_profil !== "UNSICHTBAR");
             exportEvents = events;
 
             const bedarfMatrix = {
@@ -211,16 +225,15 @@
 
                 // --- BEZAHLTE ABWESENHEITEN: URLAUB / KRANK als Stunden gut schreiben ---
                 // Nur an offenen Tagen (nicht GESCHLOSSEN, nicht geschlossener Sonntag).
-                // Prorata: soll_stunden / tage_pro_woche (korrekt für Teilzeit).
+                // Pauschal 8,0 h pro Tag (wie bei FEIERTAG).
                 mitarbeiter.forEach(ma => {
                     const wunschHeute = wuensche.find(w => w.mitarbeiter_id === ma.id && w.datum === datumStr);
                     if (wunschHeute && wunschHeute.typ === "G" && wunschHeute.bezahlt) {
-                        let taeglicheStunden = (ma.soll_stunden || 40) / (ma.tage_pro_woche || 5);
                         // Kategorie aus dem Grund extrahieren: "[URLAUB]" oder "[KRANK]"
                         let code = "URLAUB";
                         if (wunschHeute.grund && wunschHeute.grund.includes("[KRANK]")) code = "KRANK";
                         fertigerPlan.push({ datum: datumStr, schicht_code: code, mitarbeiter_id: ma.id });
-                        istStundenKW[kw][ma.id] += taeglicheStunden;
+                        istStundenKW[kw][ma.id] += 8.0;
                         istTageKW[kw][ma.id] += 1;
                         diensteProTag[`${ma.id}-${datumStr}`] = true; // Verhindert Doppelbelegung
                     }
@@ -338,6 +351,11 @@
         // --- HTML TABELLE (Excel-Stil, wie persoenlicher_plan.html) ---
         async function zeigeTabelle(jahr, monat) {
             const container = document.getElementById('pep-table-container');
+            const monateNamen = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+
+            // Angezeigten Monat synchron halten
+            anzeigeMonat = monat; anzeigeJahr = jahr;
+
             container.innerHTML = '<p class="info-text">Lade aktuellen Dienstplan... ⏳</p>';
 
             let startDatum = `${jahr}-${String(monat).padStart(2,'0')}-01`;
@@ -352,10 +370,23 @@
 
             if (resMa.error || resPlan.error) return container.innerHTML = '<p class="error">Fehler beim Laden der Tabellendaten.</p>';
 
-            const mitarbeiter = resMa.data; const plan = resPlan.data; const events = resEvents.data || [];
+            // UNSICHTBAR-Mitarbeiter werden in der Tabelle und im Excel-Export ausgeblendet.
+            // BLOCK bleibt sichtbar (wird aber nie eingeplant).
+            const mitarbeiter = resMa.data.filter(ma => ma.schicht_profil !== "UNSICHTBAR"); const plan = resPlan.data; const events = resEvents.data || [];
+
+            // Export-Variablen füllen, damit "Excel Herunterladen" immer den angezeigten Monat exportiert
+            exportMitarbeiter = mitarbeiter; exportPlan = plan; exportEvents = events;
+            exportTage = tageImMonat; exportMonat = monat; exportJahr = jahr;
+
+            // Monat-Navigations-Leiste (immer sichtbar, auch bei leerem Plan)
+            const navHtml = `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <button class="btn-small" onclick="monatWechseln(-1)">◀ Letzter</button>
+                <h3 id="plan-monat-titel" style="margin:0; font-size:16px; color:#007AFF;">${monateNamen[monat-1]} ${jahr}</h3>
+                <button class="btn-small" onclick="monatWechseln(1)">Nächster ▶</button>
+            </div>`;
 
             if (plan.length === 0) {
-                container.innerHTML = `<div class="empty-state">Für ${String(monat).padStart(2,'0')}/${jahr} existiert noch kein Dienstplan.</div>`;
+                container.innerHTML = navHtml + `<div class="empty-state">Für ${monateNamen[monat-1]} ${jahr} existiert noch kein Dienstplan.</div>`;
                 return;
             }
 
@@ -364,10 +395,8 @@
             const stunden = { "VOLL": "8,0", "SAMSTAG": "8,0", "NACHMITTAG": "5,5", "FLEXIBEL": "5,0", "NOTFALL": "5,0", "URLAUB": null, "KRANK": null, "GLEITZEIT": null };
             const farben = { "VOLL": "#e6f7ff", "SAMSTAG": "#fffbe6", "NACHMITTAG": "#f6ffed", "FLEXIBEL": "#f9f0ff", "FEIERTAG": "#ffccc7", "NOTFALL": "#fff0f6", "URLAUB": "#d4edda", "KRANK": "#f8d7da", "GLEITZEIT": "#e2d9f3" };
             const wochenTageKurz = ["SO", "MO", "DI", "MI", "DO", "FR", "SA"];
-            const monateNamen = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 
-            let html = `<h3 style="margin-top:0; color:#007AFF;">Plan: ${monateNamen[monat-1]} ${jahr}</h3>`;
-            html += '<div class="excel-container"><table class="excel-table">';
+            let html = '<div class="excel-container"><table class="excel-table">';
             html += `<tr class="excel-title-row"><td colspan="15">Personalplan</td></tr>`;
             html += `<tr class="excel-subtitle-row"><td colspan="15">${monateNamen[monat-1]} ${jahr}</td></tr>`;
 
@@ -388,6 +417,8 @@
                             if (tagZaehler > tageImMonat) break;
                         }
                     }
+                    // Wochenstart ist Montag: neuer Montag bricht den Block (sofern nicht leer)
+                    if (date.getDay() === 1 && wocheTage.length > 0) break;
                     wocheTage.push(tagZaehler); tagZaehler++;
                 }
                 if (wocheTage.length === 0) break;
@@ -430,9 +461,8 @@
                                 html += `<td ${bg}>${ev ? ev.titel : "FEIERTAG"}</td><td ${bg}>8,0</td>`;
                                 wochenStunden += 8.0;
                             } else if (schicht.schicht_code === "URLAUB" || schicht.schicht_code === "KRANK") {
-                                let taeglich = (ma.soll_stunden || 40) / (ma.tage_pro_woche || 5);
-                                html += `<td ${bg}>${kuerzel[schicht.schicht_code]}</td><td ${bg}>${taeglich.toFixed(1).replace('.', ',')}</td>`;
-                                wochenStunden += taeglich;
+                                html += `<td ${bg}>${kuerzel[schicht.schicht_code]}</td><td ${bg}>8,0</td>`;
+                                wochenStunden += 8.0;
                             } else if (schicht.schicht_code === "GLEITZEIT") {
                                 html += `<td ${bg}>Gleitzeit</td><td ${bg}>0,0</td>`;
                             } else {
@@ -466,7 +496,7 @@
                 <span><strong style="background:#e2d9f3; padding:2px 5px; border:1px solid #ccc;">G</strong> Gleitzeit</span>
             </div>`;
 
-            container.innerHTML = html;
+            container.innerHTML = navHtml + html;
         }
 
         async function downloadExcel() {
@@ -496,6 +526,8 @@
                     if (tagZaehler > exportTage) break;
                     let date = new Date(exportJahr, exportMonat - 1, tagZaehler);
                     if (date.getDay() === 0) { tagZaehler++; date = new Date(exportJahr, exportMonat - 1, tagZaehler); if (tagZaehler > exportTage) break; }
+                    // Wochenstart ist Montag: neuer Montag bricht den Block (sofern nicht leer)
+                    if (date.getDay() === 1 && wocheTage.length > 0) break;
                     wocheTage.push(tagZaehler); tagZaehler++;
                 }
                 if (wocheTage.length === 0) break;
@@ -543,10 +575,9 @@
                                 const ev = exportEvents.find(e => e.datum === datumStr);
                                 zelleSchicht.value = ev ? ev.titel : "FEIERTAG"; zelleStunden.value = "8,0"; wochenStunden += 8.0;
                             } else if (schicht.schicht_code === "URLAUB" || schicht.schicht_code === "KRANK") {
-                                let taeglich = (ma.soll_stunden || 40) / (ma.tage_pro_woche || 5);
                                 zelleSchicht.value = zeiten[schicht.schicht_code];
-                                zelleStunden.value = taeglich.toFixed(1).replace('.', ',');
-                                wochenStunden += taeglich;
+                                zelleStunden.value = "8,0";
+                                wochenStunden += 8.0;
                             } else if (schicht.schicht_code === "GLEITZEIT") {
                                 // Gleitzeit: Schicht aus dem Überstundenkonto genommen, keine Wochenstunden
                                 zelleSchicht.value = "GLEITZEIT"; zelleStunden.value = "0,0";

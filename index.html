@@ -44,14 +44,14 @@
             </a>
         </div>
 
-        <div class="section-title">Für die Geschäftsführung (Geschützt)</div>
+        <div class="section-title">Für die Geschäftsführung (Login auf der Folgeseite)</div>
         <div class="grid">
-            <a onclick="checkPassword('chefin.html')" class="card">
+            <a href="chefin.html" class="card">
                 <span class="icon">👩‍💼</span>
                 <span class="title">Datenverwaltung</span>
                 <span class="desc">Team & Events pflegen</span>
             </a>
-            <a onclick="checkPassword('admin.html')" class="card">
+            <a href="admin.html" class="card">
                 <span class="icon">⚙️</span>
                 <span class="title">Planungs-Cockpit</span>
                 <span class="desc">Algorithmus & Excel-Export</span>
@@ -59,16 +59,5 @@
         </div>
     </div>
 
-    <script>
-        function checkPassword(zielSeite) {
-            const eingabe = prompt("🔒 Geschützter Bereich. Bitte gib das Passwort ein:");
-            if (eingabe === null) return; 
-            if (eingabe === "Chefin2026") {
-                window.location.href = zielSeite;
-            } else {
-                alert("❌ Falsches Passwort! Zugriff verweigert.");
-            }
-        }
-    </script>
 </body>
 </html>

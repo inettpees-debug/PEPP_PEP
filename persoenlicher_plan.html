@@ -322,7 +322,8 @@
 
             if (resMa.error || resPlan.error) return container.innerHTML = '<div class="error" style="padding:20px;">Fehler beim Laden.</div>';
 
-            const mitarbeiter = resMa.data; const plan = resPlan.data; const events = resEvents.data || [];
+            // UNSICHTBAR-Mitarbeiter für Team sichtbar? Nein -> ausblenden.
+            const mitarbeiter = resMa.data.filter(ma => ma.schicht_profil !== "UNSICHTBAR"); const plan = resPlan.data; const events = resEvents.data || [];
 
             if (plan.length === 0) {
                 container.innerHTML = `<div class="empty-state">Für ${monateNamen[anzeigeMonat - 1]} ist noch kein Dienstplan online.</div>`;
@@ -353,6 +354,8 @@
                             if (tagZaehler > tageImMonat) break;
                         }
                     }
+                    // Wochenstart ist Montag: neuer Montag bricht den Block (sofern nicht leer)
+                    if (date.getDay() === 1 && wocheTage.length > 0) break;
                     wocheTage.push(tagZaehler); tagZaehler++;
                 }
                 if (wocheTage.length === 0) break;
@@ -395,9 +398,8 @@
                                 html += `<td>${ev ? ev.titel : "FEIERTAG"}</td><td>8,0</td>`;
                                 wochenStunden += 8.0;
                             } else if (schicht.schicht_code === "URLAUB" || schicht.schicht_code === "KRANK") {
-                                let taeglich = (ma.soll_stunden || 40) / (ma.tage_pro_woche || 5);
-                                html += `<td>${kuerzel[schicht.schicht_code]}</td><td>${taeglich.toFixed(1).replace('.', ',')}</td>`;
-                                wochenStunden += taeglich;
+                                html += `<td>${kuerzel[schicht.schicht_code]}</td><td>8,0</td>`;
+                                wochenStunden += 8.0;
                             } else if (schicht.schicht_code === "GLEITZEIT") {
                                 // Gleitzeit: aus Überstundenkonto, keine Wochenstunden
                                 html += `<td>Gleitzeit</td><td>0,0</td>`;
