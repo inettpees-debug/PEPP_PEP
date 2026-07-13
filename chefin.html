@@ -116,24 +116,37 @@
             <div class="form-group"><label>Darf Überstunden?</label>
                 <select id="ma-darf-ueberstunden"><option value="true">Ja</option><option value="false">Nein</option></select>
             </div>
-            <div class="form-group"><label>Fester Freier Tag</label>
-                <select id="ma-frei">
-                    <option value="">– Keiner –</option>
-                    <option value="Montag">Montag</option>
-                    <option value="Dienstag">Dienstag</option>
-                    <option value="Mittwoch">Mittwoch</option>
-                    <option value="Donnerstag">Donnerstag</option>
-                    <option value="Freitag">Freitag</option>
-                    <option value="Samstag">Samstag</option>
-                    <option value="Sonntag">Sonntag</option>
+            <div class="form-group"><label>Anzeige-Prio in Excel</label>
+                <select id="ma-prio">
+                    <option value="1">1 – Vollzeit</option>
+                    <option value="2" selected>2 – Teilzeit</option>
+                    <option value="3">3 – Minijob</option>
+                    <option value="4">4 – Puffer / Chefin / Aushilfe</option>
                 </select>
+            </div>
+            <div class="form-group"><label>Login-PIN (optional, für Login ohne E-Mail)</label><input type="text" id="ma-pin" placeholder="z.B. 1234" maxlength="10"></div>
+            <div class="form-group" style="display:flex; align-items:center; gap:8px;">
+                <input type="checkbox" id="ma-minijobber" style="width:auto; transform:scale(1.3); margin:0;">
+                <label for="ma-minijobber" style="margin:0; font-weight:normal; cursor:pointer;">Ist Minijobber (Limit: 41,5 h / Monat)</label>
+            </div>
+            <div class="form-group" style="grid-column: 1 / -1;">
+                <label>Feste Arbeitstage / Wunsch-Tage <small style="color:#999; font-weight:normal;">(leer = flexibel, arbeitet jeden Tag)</small></label>
+                <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:8px;">
+                    <label style="display:flex; align-items:center; gap:5px; font-weight:normal; cursor:pointer;"><input type="checkbox" class="ma-arbeitstag" value="Montag" style="width:auto;"> Mo</label>
+                    <label style="display:flex; align-items:center; gap:5px; font-weight:normal; cursor:pointer;"><input type="checkbox" class="ma-arbeitstag" value="Dienstag" style="width:auto;"> Di</label>
+                    <label style="display:flex; align-items:center; gap:5px; font-weight:normal; cursor:pointer;"><input type="checkbox" class="ma-arbeitstag" value="Mittwoch" style="width:auto;"> Mi</label>
+                    <label style="display:flex; align-items:center; gap:5px; font-weight:normal; cursor:pointer;"><input type="checkbox" class="ma-arbeitstag" value="Donnerstag" style="width:auto;"> Do</label>
+                    <label style="display:flex; align-items:center; gap:5px; font-weight:normal; cursor:pointer;"><input type="checkbox" class="ma-arbeitstag" value="Freitag" style="width:auto;"> Fr</label>
+                    <label style="display:flex; align-items:center; gap:5px; font-weight:normal; cursor:pointer;"><input type="checkbox" class="ma-arbeitstag" value="Samstag" style="width:auto;"> Sa</label>
+                    <label style="display:flex; align-items:center; gap:5px; font-weight:normal; cursor:pointer;"><input type="checkbox" class="ma-arbeitstag" value="Sonntag" style="width:auto;"> So</label>
+                </div>
             </div>
         </div>
         <button onclick="mitarbeiterSpeichern()">➕ Mitarbeiter anlegen</button>
         <div id="ma-status" class="status-msg"></div>
 
         <table id="ma-tabelle">
-            <thead><tr><th>Name</th><th>E-Mail</th><th>h/Woche</th><th>Tage/Woche</th><th>Profil</th><th>Fester Freier Tag</th><th>Überstunden?</th><th>Aktion</th></tr></thead>
+            <thead><tr><th>Name</th><th>E-Mail / PIN</th><th>h/W</th><th>Prio</th><th>Profil</th><th>Arbeitstage</th><th>MJ?</th><th>Aktion</th></tr></thead>
             <tbody></tbody>
         </table>
 
@@ -489,17 +502,24 @@
         // BEREICH 1: MITARBEITER
         // ===========================================
         async function ladeMitarbeiter() {
-            const { data, error } = await dbClient.from('Mitarbeiter').select('*').order('name');
+            const { data, error } = await dbClient.from('Mitarbeiter').select('*').order('anzeige_prio', { ascending: true }).order('name');
             if (error) return console.error(error);
             const tbody = document.querySelector('#ma-tabelle tbody');
             tbody.innerHTML = '';
+            const prioLabel = { 1: "Vollzeit", 2: "Teilzeit", 3: "Minijob", 4: "Puffer" };
             data.forEach(ma => {
-                let freiTag = ma.fester_freier_tag ? ma.fester_freier_tag : "-";
-                let emailTxt = ma.email ? ma.email : "Fehlt";
-                let tageTxt = ma.tage_pro_woche ? ma.tage_pro_woche : 5;
-                let ueberTxt = ma.darf_ueberstunden ? "Ja" : "Nein";
-                tbody.innerHTML += `<tr><td><strong>${ma.name}</strong></td><td>${emailTxt}</td><td>${ma.soll_stunden}h</td><td>${tageTxt} Tage</td><td>${ma.schicht_profil}</td><td>${freiTag}</td><td>${ueberTxt}</td><td><button class="btn-delete" onclick="mitarbeiterLoeschen('${ma.id}')">Löschen</button></td></tr>`;
+                let emailTxt = ma.email ? ma.email : (ma.login_pin ? `PIN: ${ma.login_pin}` : "Fehlt");
+                let stundenTxt = ma.soll_stunden != null ? `${ma.soll_stunden}h` : "–";
+                let prioTxt = prioLabel[ma.anzeige_prio] || "Teilzeit";
+                let tageTxt = (ma.feste_arbeitstage && ma.feste_arbeitstage.length > 0) ? ma.feste_arbeitstage.join(", ") : "flexibel";
+                let miniTxt = ma.ist_minijobber ? "✓" : "–";
+                tbody.innerHTML += `<tr><td><strong>${ma.name}</strong></td><td>${emailTxt}</td><td>${stundenTxt}</td><td>${ma.anzeige_prio || 2} (${prioTxt})</td><td>${ma.schicht_profil}</td><td>${tageTxt}</td><td>${miniTxt}</td><td><button class="btn-delete" onclick="mitarbeiterLoeschen('${ma.id}')">Löschen</button></td></tr>`;
             });
+        }
+
+        // Liest die Checkbox-Gruppe "Feste Arbeitstage" aus
+        function leseArbeitstage() {
+            return Array.from(document.querySelectorAll('.ma-arbeitstag:checked')).map(cb => cb.value);
         }
 
         async function mitarbeiterSpeichern() {
@@ -508,10 +528,11 @@
             const stunden = document.getElementById('ma-stunden').value;
             const tage = document.getElementById('ma-tage').value;
             const profil = document.getElementById('ma-profil').value;
-            let frei = document.getElementById('ma-frei').value;
             const darfUeber = document.getElementById('ma-darf-ueberstunden').value === 'true';
-
-            if (frei === "") frei = null;
+            const istMini = document.getElementById('ma-minijobber').checked;
+            const prio = parseInt(document.getElementById('ma-prio').value) || 2;
+            const pin = document.getElementById('ma-pin').value.trim();
+            const arbeitstage = leseArbeitstage();
 
             if (!name || !stunden || !tage) return zeigeStatus('ma-status', 'Bitte Name, Stunden und Tage ausfüllen!', false);
 
@@ -521,8 +542,11 @@
                 soll_stunden: parseInt(stunden),
                 tage_pro_woche: parseInt(tage),
                 schicht_profil: profil,
-                fester_freier_tag: frei,
-                darf_ueberstunden: darfUeber
+                darf_ueberstunden: darfUeber,
+                ist_minijobber: istMini,
+                anzeige_prio: prio,
+                feste_arbeitstage: arbeitstage.length > 0 ? arbeitstage : null,
+                login_pin: pin || null
             }]);
 
             if (error) zeigeStatus('ma-status', 'Fehler: ' + error.message, false);
@@ -533,7 +557,9 @@
                 document.getElementById('ma-email').value = '';
                 document.getElementById('ma-stunden').value = '';
                 document.getElementById('ma-tage').value = '';
-                document.getElementById('ma-frei').value = '';
+                document.getElementById('ma-pin').value = '';
+                document.getElementById('ma-minijobber').checked = false;
+                document.querySelectorAll('.ma-arbeitstag').forEach(cb => cb.checked = false);
                 ladeMitarbeiter();
             }
         }

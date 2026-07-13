@@ -83,10 +83,26 @@
 
         <!-- LOGIN BEREICH -->
         <div id="login-view">
-            <p style="text-align: center; color: #666;">Bitte melde dich an.</p>
-            <div class="form-group"><input type="email" id="auth-email" placeholder="E-Mail Adresse"></div>
-            <div class="form-group"><input type="password" id="auth-password" placeholder="Passwort"></div>
-            <button onclick="login()">Einloggen</button>
+            <!-- Login-Tabs -->
+            <div class="tabs" style="margin-bottom: 20px;">
+                <div class="tab active" id="tab-login-email" onclick="switchLoginTab('email')">E-Mail</div>
+                <div class="tab" id="tab-login-pin" onclick="switchLoginTab('pin')">PIN</div>
+            </div>
+
+            <!-- E-Mail-Login (Supabase Auth) -->
+            <div id="login-email-view">
+                <div class="form-group"><input type="email" id="auth-email" placeholder="E-Mail Adresse"></div>
+                <div class="form-group"><input type="password" id="auth-password" placeholder="Passwort"></div>
+                <button onclick="login()">Einloggen</button>
+            </div>
+
+            <!-- PIN-Login (Fake-Session, für Minijobber ohne Auth) -->
+            <div id="login-pin-view" style="display:none;">
+                <div class="form-group"><input type="text" id="auth-name" placeholder="Dein Name" autocapitalize="words"></div>
+                <div class="form-group"><input type="password" id="auth-pin" placeholder="PIN" inputmode="numeric"></div>
+                <button onclick="loginPin()">Einloggen</button>
+            </div>
+
             <div id="auth-error" class="status-msg"></div>
         </div>
 
@@ -195,17 +211,48 @@
             else ladeTeamPlan();
         }
 
+        // --- Login-Tab-Umschaltung ---
+        function switchLoginTab(modus) {
+            const emailTab = document.getElementById('tab-login-email');
+            const pinTab = document.getElementById('tab-login-pin');
+            const emailView = document.getElementById('login-email-view');
+            const pinView = document.getElementById('login-pin-view');
+            const errEl = document.getElementById('auth-error');
+            errEl.innerText = ''; // Fehler beim Wechseln löschen
+
+            if (modus === 'pin') {
+                emailTab.className = 'tab'; pinTab.className = 'tab active';
+                emailView.style.display = 'none'; pinView.style.display = 'block';
+            } else {
+                emailTab.className = 'tab active'; pinTab.className = 'tab';
+                emailView.style.display = 'block'; pinView.style.display = 'none';
+            }
+        }
+
         // --- Auth & Init ---
         async function checkSession() {
-            const { data, error } = await dbClient.auth.getSession();
-            if (data.session) loadApp(data.session.user.email);
-            else showLogin();
+            // 1. Echte Supabase-Session prüfen (E-Mail-Login)
+            const { data } = await dbClient.auth.getSession();
+            if (data.session) {
+                loadApp({ email: data.session.user.email });
+                return;
+            }
+            // 2. Fake-Session für PIN-Login prüfen (localStorage)
+            const pinSession = localStorage.getItem('pepp_pin_session');
+            if (pinSession) {
+                try {
+                    const maData = JSON.parse(pinSession);
+                    loadApp({ maData });
+                    return;
+                } catch (e) { localStorage.removeItem('pepp_pin_session'); }
+            }
+            showLogin();
         }
 
         async function login() {
             const email = document.getElementById('auth-email').value.trim();
             const password = document.getElementById('auth-password').value.trim();
-            const btn = document.querySelector('#login-view button');
+            const btn = document.querySelector('#login-email-view button');
 
             btn.innerText = "Prüfe...";
             const { data, error } = await dbClient.auth.signInWithPassword({ email, password });
@@ -215,8 +262,41 @@
             else checkSession();
         }
 
+        // PIN-Login: Select auf Mitarbeiter-Tabelle, Fake-Session bei Treffer
+        async function loginPin() {
+            const name = document.getElementById('auth-name').value.trim();
+            const pin = document.getElementById('auth-pin').value.trim();
+            const btn = document.querySelector('#login-pin-view button');
+            const errEl = document.getElementById('auth-error');
+            errEl.innerText = '';
+
+            if (!name || !pin) { errEl.innerText = 'Bitte Name und PIN eingeben.'; return; }
+
+            btn.innerText = "Prüfe...";
+            const { data, error } = await dbClient.from('Mitarbeiter')
+                .select('*')
+                .eq('name', name)
+                .eq('login_pin', pin)
+                .maybeSingle();
+            btn.innerText = "Einloggen";
+
+            if (error || !data) {
+                errEl.innerText = "Name oder PIN falsch.";
+                return;
+            }
+            if (data.schicht_profil === 'UNSICHTBAR') {
+                errEl.innerText = "Dieses Konto kann sich nicht anmelden.";
+                return;
+            }
+
+            // Fake-Session: kompletter Mitarbeiter-Datensatz (ohne echten Auth-Token)
+            localStorage.setItem('pepp_pin_session', JSON.stringify(data));
+            checkSession();
+        }
+
         async function logout() {
-            await dbClient.auth.signOut();
+            await dbClient.auth.signOut();           // echte Session beenden (falls vorhanden)
+            localStorage.removeItem('pepp_pin_session'); // Fake-Session beenden
             location.reload();
         }
 
@@ -225,23 +305,29 @@
             document.getElementById('app-view').style.display = 'none';
         }
 
-        async function loadApp(email) {
+        async function loadApp({ email, maData }) {
             document.getElementById('login-view').style.display = 'none';
             document.getElementById('app-view').style.display = 'block';
 
-            const resMa = await dbClient.from('Mitarbeiter').select('*').eq('email', email).single();
-            if (resMa.error || !resMa.data) {
-                showAlert('Konto nicht mit einem Mitarbeiter verknüpft!');
-                return;
+            let maRecord = maData;
+            // Bei E-Mail-Login Datensatz aus DB holen; bei PIN-Login ist maData schon der Datensatz
+            if (!maRecord && email) {
+                const resMa = await dbClient.from('Mitarbeiter').select('*').eq('email', email).single();
+                if (resMa.error || !resMa.data) {
+                    showAlert('Konto nicht mit einem Mitarbeiter verknüpft!');
+                    return;
+                }
+                maRecord = resMa.data;
             }
+            if (!maRecord) { showAlert('Login-Fehler: Keine Daten gefunden.'); return; }
 
-            aktuellerMitarbeiterId = resMa.data.id;
+            aktuellerMitarbeiterId = maRecord.id;
             // Falls darf_ueberstunden in der DB noch nicht existiert, gehen wir von true aus
-            darfUeberstunden = resMa.data.darf_ueberstunden !== undefined ? resMa.data.darf_ueberstunden : true;
+            darfUeberstunden = maRecord.darf_ueberstunden !== undefined ? maRecord.darf_ueberstunden : true;
 
-            document.getElementById('willkommen-text').innerText = `Hallo, ${resMa.data.name}! 👋`;
+            document.getElementById('willkommen-text').innerText = `Hallo, ${maRecord.name}! 👋`;
 
-            ladeDashboardWerte(resMa.data);
+            ladeDashboardWerte(maRecord);
             switchTab('team');
         }
 
@@ -464,17 +550,8 @@
                         statusHtml = '<span class="status-badge" style="background:#cce5ff; color:#004085;">Kollege gefunden! (Warte auf Chefin)</span>';
                     }
                 } else if (schicht.schicht_code !== "FEIERTAG") {
-                    // Neues Button-Konzept: Krank oder Gleitzeit
-                    if (darfUeberstunden) {
-                        buttonHtml = `
-                            <div style="display:flex; gap:10px; margin-top:10px;">
-                                <button class="btn-action" onclick="schichtAbgeben('${schicht.datum}', '${schicht.schicht_code}')">Krank / Tauschen</button>
-                                <button class="btn-action" style="background-color: #ffc107; color: #333;" onclick="gleitzeitBeantragen('${schicht.datum}', '${schicht.schicht_code}')">🏖️ Gleitzeit</button>
-                            </div>
-                        `;
-                    } else {
-                        buttonHtml = `<button class="btn-action" onclick="schichtAbgeben('${schicht.datum}', '${schicht.schicht_code}')">Krank / Abgeben</button>`;
-                    }
+                    // Nur noch "Krank / Tauschen" – Gleitzeit vorerst ausgebaut (Scope-Cut Paket 3).
+                    buttonHtml = `<button class="btn-action" onclick="schichtAbgeben('${schicht.datum}', '${schicht.schicht_code}')">Krank / Tauschen</button>`;
                 }
 
                 container.innerHTML += `
@@ -544,32 +621,7 @@
             });
         }
 
-        function gleitzeitBeantragen(datum, schicht_code) {
-            // Guard: Konto muss die Schichtstunden abdecken
-            const benoetigt = stundenWerte[schicht_code] || 0;
-            if (meinUeberstundenKonto < benoetigt) {
-                showAlert(`Nicht genug Gleitzeit.\nDein Konto: ${meinUeberstundenKonto.toFixed(1)} h\nBenötigt für diese Schicht: ${benoetigt.toFixed(1)} h`);
-                return;
-            }
-
-            showConfirm(`Möchtest du für diese Schicht Gleitzeit beantragen?\nEs werden dir ${benoetigt.toFixed(1)} h vom Konto abgezogen (aktuell: ${meinUeberstundenKonto.toFixed(1)} h).\nDie Anfrage geht direkt an die Chefin zur Freigabe.`, async () => {
-                // Gleitzeit: kein Tauschpartner. typ=GLEITZEIT, status=ANGEFRAGT, fuer_mitarbeiter_id=selbst.
-                // Nie OFFEN -> taucht nicht auf der Börse auf.
-                const { error } = await dbClient.from('Schicht_Anfragen').insert([{
-                    datum: datum,
-                    schicht_code: schicht_code,
-                    von_mitarbeiter_id: aktuellerMitarbeiterId,
-                    fuer_mitarbeiter_id: aktuellerMitarbeiterId,
-                    status: 'ANGEFRAGT',
-                    typ: 'GLEITZEIT'
-                }]);
-                if (error) showAlert("Fehler: " + error.message);
-                else {
-                    showAlert("Deine Gleitzeit-Anfrage wurde an die Chefin gesendet.");
-                    ladeMeinPlan();
-                }
-            });
-        }
+        // (Gleitzeit vorerst ausgebaut – Scope-Cut Paket 3. Funktion entfernt.)
 
         function schichtUebernehmen(anfrage_id) {
             showConfirm("Möchtest du diese Schicht übernehmen?\n\nHinweis: Wenn du bereits viele Stunden hast, bittet dich die Chefin evtl., dafür eine andere Schicht abzugeben.", async () => {
