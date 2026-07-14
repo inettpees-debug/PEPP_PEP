@@ -107,7 +107,8 @@
             <div class="form-group"><label>Schicht-Profil</label>
                 <select id="ma-profil">
                     <option value="VOLL">VOLL</option><option value="NACHMITTAG">NACHMITTAG</option>
-                    <option value="SAMSTAG">SAMSTAG</option><option value="FLEXIBEL">FLEXIBEL</option>
+                    <option value="SAMSTAG">SAMSTAG</option><option value="SAMSTAG_KURZ">SAMSTAG_KURZ</option>
+                    <option value="FLEXIBEL">FLEXIBEL</option>
                     <option value="NOTFALL">NOTFALL (Joker)</option>
                     <option value="BLOCK">BLOCK (Sichtbar, keine Schichten)</option>
                     <option value="UNSICHTBAR">UNSICHTBAR (Versteckt)</option>
@@ -130,16 +131,19 @@
                 <label for="ma-minijobber" style="margin:0; font-weight:normal; cursor:pointer;">Ist Minijobber (Limit: 41,5 h / Monat)</label>
             </div>
             <div class="form-group" style="grid-column: 1 / -1;">
-                <label>Feste Arbeitstage / Wunsch-Tage <small style="color:#999; font-weight:normal;">(leer = flexibel, arbeitet jeden Tag)</small></label>
-                <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:8px;">
-                    <label style="display:flex; align-items:center; gap:5px; font-weight:normal; cursor:pointer;"><input type="checkbox" class="ma-arbeitstag" value="Montag" style="width:auto;"> Mo</label>
-                    <label style="display:flex; align-items:center; gap:5px; font-weight:normal; cursor:pointer;"><input type="checkbox" class="ma-arbeitstag" value="Dienstag" style="width:auto;"> Di</label>
-                    <label style="display:flex; align-items:center; gap:5px; font-weight:normal; cursor:pointer;"><input type="checkbox" class="ma-arbeitstag" value="Mittwoch" style="width:auto;"> Mi</label>
-                    <label style="display:flex; align-items:center; gap:5px; font-weight:normal; cursor:pointer;"><input type="checkbox" class="ma-arbeitstag" value="Donnerstag" style="width:auto;"> Do</label>
-                    <label style="display:flex; align-items:center; gap:5px; font-weight:normal; cursor:pointer;"><input type="checkbox" class="ma-arbeitstag" value="Freitag" style="width:auto;"> Fr</label>
-                    <label style="display:flex; align-items:center; gap:5px; font-weight:normal; cursor:pointer;"><input type="checkbox" class="ma-arbeitstag" value="Samstag" style="width:auto;"> Sa</label>
-                    <label style="display:flex; align-items:center; gap:5px; font-weight:normal; cursor:pointer;"><input type="checkbox" class="ma-arbeitstag" value="Sonntag" style="width:auto;"> So</label>
-                </div>
+                <label>Wochenmuster <small style="color:#999; font-weight:normal;">(pro Wochentag die Standard-Schicht wählen; "–" = frei)</small></label>
+                <div id="muster-grid" style="display:grid; grid-template-columns: repeat(4, 1fr); gap:8px; margin-top:8px;"></div>
+            </div>
+            <div class="form-group"><label>Soll-Stunden / Woche <small style="color:#999; font-weight:normal;">(Muster-Quelle)</small></label><input type="number" step="0.5" id="ma-soll" placeholder="z.B. 32"></div>
+            <div class="form-group"><label>Min. Samstage / Monat</label><input type="number" id="ma-sa-min" min="0" max="5" value="0"></div>
+            <div class="form-group"><label>Max. Samstage / Monat <small style="color:#999; font-weight:normal;">(0 = nie)</small></label><input type="number" id="ma-sa-max" min="0" max="5" value="5"></div>
+            <div class="form-group" style="display:flex; align-items:center; gap:8px;">
+                <input type="checkbox" id="ma-std-ignorieren" style="width:auto; transform:scale(1.3); margin:0;">
+                <label for="ma-std-ignorieren" style="margin:0; font-weight:normal; cursor:pointer;">Std. ignorieren (Büro/extern)</label>
+            </div>
+            <div class="form-group" style="display:flex; align-items:center; gap:8px;">
+                <input type="checkbox" id="ma-springer" style="width:auto; transform:scale(1.3); margin:0;">
+                <label for="ma-springer" style="margin:0; font-weight:normal; cursor:pointer;">Springer (füllt Lücken)</label>
             </div>
         </div>
         <button onclick="mitarbeiterSpeichern()">➕ Mitarbeiter anlegen</button>
@@ -181,7 +185,7 @@
         const dbClient = supabase.createClient(supabaseUrl, supabaseKey);
 
         // Lookup-Listen für die Anzeige
-        const schichtNamen = { "VOLL": "Voll (10-18:30)", "NACHMITTAG": "Nachmittag (13-18:30)", "SAMSTAG": "Samstag (10-18:30)", "FLEXIBEL": "Flexibel (10-15)", "NOTFALL": "Joker", "FEIERTAG": "Frei/Feiertag" };
+        const schichtNamen = { "VOLL": "Voll (10-18:30)", "NACHMITTAG": "Nachmittag (13-18:30)", "SAMSTAG": "Samstag (10-18:30)", "SAMSTAG_KURZ": "Samstag-Kurz (12-18)", "FLEXIBEL": "Flexibel (10-15)", "NOTFALL": "Joker", "FEIERTAG": "Frei/Feiertag" };
         const kategorieNamen = { "GESCHLOSSEN": "Geschlossen", "OFFEN_SO": "Offen (Sonntag)", "INFO": "Info", "EXTRA": "Extra Bedarf" };
 
         document.addEventListener("DOMContentLoaded", checkSession);
@@ -226,6 +230,7 @@
         function zeigeDashboard() {
             document.getElementById('login-view').style.display = 'none';
             document.getElementById('dashboard-view').style.display = 'block';
+            renderMusterGrid({});
             ladeMitarbeiter(); ladeEvents(); ladeAnfragen(); ladeWuensche();
         }
 
@@ -379,7 +384,7 @@
         // GLEITZEIT -> GENEHMIGT: Schicht im Dienstplan auf GLEITZEIT setzen + Konto belasten
         async function gleitzeitGenehmigen(id) {
             // Schichtstunden je nach Code (lokal, da chefin.html keine globale Map hat)
-            const stundenProCode = { "VOLL": 8.0, "SAMSTAG": 8.0, "NACHMITTAG": 5.5, "FLEXIBEL": 5.0, "NOTFALL": 5.0 };
+            const stundenProCode = { "VOLL": 8.0, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "NACHMITTAG": 5.5, "FLEXIBEL": 5.0, "NOTFALL": 5.0 };
 
             // 1. Anfrage + Konto laden
             const { data: anfrage, error: errLoad } = await dbClient.from('Schicht_Anfragen')
@@ -511,15 +516,57 @@
                 let emailTxt = ma.email ? ma.email : (ma.login_pin ? `PIN: ${ma.login_pin}` : "Fehlt");
                 let stundenTxt = ma.soll_stunden != null ? `${ma.soll_stunden}h` : "–";
                 let prioTxt = prioLabel[ma.anzeige_prio] || "Teilzeit";
-                let tageTxt = (ma.feste_arbeitstage && ma.feste_arbeitstage.length > 0) ? ma.feste_arbeitstage.join(", ") : "flexibel";
+                // Muster-Anzeige: aus arbeitsmuster.schichten (kompakt) oder alte feste_arbeitstage
+                let tageTxt = "flexibel";
+                let mu = ma.arbeitsmuster;
+                if (mu && typeof mu === "string") { try { mu = JSON.parse(mu); } catch(e) { mu = null; } }
+                if (mu && mu.schichten && Object.keys(mu.schichten).length > 0) {
+                    const kurz = { "Montag":"Mo","Dienstag":"Di","Mittwoch":"Mi","Donnerstag":"Do","Freitag":"Fr","Samstag":"Sa","Sonntag":"So" };
+                    tageTxt = Object.entries(mu.schichten).map(([t,c]) => `${kurz[t]||t.substring(0,2)}:${c === "VOLL" ? "V" : c === "NACHMITTAG" ? "N" : c === "FLEXIBEL" ? "F" : c === "SAMSTAG" ? "S" : c === "SAMSTAG_KURZ" ? "SK" : c === "NOTFALL" ? "J" : c}`).join(" ");
+                } else if (ma.feste_arbeitstage && ma.feste_arbeitstage.length > 0) {
+                    tageTxt = ma.feste_arbeitstage.join(", ");
+                }
                 let miniTxt = ma.ist_minijobber ? "✓" : "–";
-                tbody.innerHTML += `<tr><td><strong>${ma.name}</strong></td><td>${emailTxt}</td><td>${stundenTxt}</td><td>${ma.anzeige_prio || 2} (${prioTxt})</td><td>${ma.schicht_profil}</td><td>${tageTxt}</td><td>${miniTxt}</td><td><button class="btn-delete" onclick="mitarbeiterLoeschen('${ma.id}')">Löschen</button></td></tr>`;
+                tbody.innerHTML += `<tr><td><strong>${ma.name}</strong></td><td>${emailTxt}</td><td>${stundenTxt}</td><td>${ma.anzeige_prio || 2} (${prioTxt})</td><td>${ma.schicht_profil}</td><td style="font-size:12px;">${tageTxt}</td><td>${miniTxt}</td><td><button class="btn-delete" onclick="mitarbeiterLoeschen('${ma.id}')">Löschen</button></td></tr>`;
             });
         }
 
-        // Liest die Checkbox-Gruppe "Feste Arbeitstage" aus
-        function leseArbeitstage() {
-            return Array.from(document.querySelectorAll('.ma-arbeitstag:checked')).map(cb => cb.value);
+        // Baut das Wochentags-Dropdown-Raster für das Muster-Editor
+        const MUSTER_TAGE = ["Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag","Sonntag"];
+        const MUSTER_CODES = [
+            { v: "", label: "–" }, { v: "VOLL", label: "VOLL" },
+            { v: "NACHMITTAG", label: "NACHM." }, { v: "FLEXIBEL", label: "FLEXIBEL" },
+            { v: "SAMSTAG", label: "SAMSTAG" }, { v: "SAMSTAG_KURZ", label: "SA-KURZ" },
+            { v: "NOTFALL", label: "Joker" }
+        ];
+        function renderMusterGrid(vorbelegung) {
+            const grid = document.getElementById('muster-grid');
+            if (!grid) return;
+            const vb = vorbelegung || {};
+            grid.innerHTML = MUSTER_TAGE.map(t => {
+                const cur = vb[t] || "";
+                const opts = MUSTER_CODES.map(o => `<option value="${o.v}" ${o.v === cur ? 'selected' : ''}>${o.label}</option>`).join('');
+                const kurz = t.substring(0,2);
+                return `<div style="display:flex; flex-direction:column; gap:3px;">
+                    <label style="font-size:11px; color:#666; font-weight:normal; margin:0;">${kurz}</label>
+                    <select class="ma-muster-tag" data-tag="${t}" style="padding:6px; border:1px solid #ddd; border-radius:6px; font-size:13px;">${opts}</select>
+                </div>`;
+            }).join('');
+        }
+        // Liest das Muster-Dropdown-Raster aus → { schichten, soll_stunden, samstage_min, ... }
+        function leseMuster() {
+            const schichten = {};
+            document.querySelectorAll('.ma-muster-tag').forEach(sel => {
+                if (sel.value) schichten[sel.dataset.tag] = sel.value;
+            });
+            return {
+                schichten,
+                soll_stunden: parseFloat(document.getElementById('ma-soll').value) || 0,
+                samstage_min: parseInt(document.getElementById('ma-sa-min').value) || 0,
+                samstage_max: parseInt(document.getElementById('ma-sa-max').value) !== 5 ? parseInt(document.getElementById('ma-sa-max').value) : 5,
+                std_ignorieren: document.getElementById('ma-std-ignorieren').checked,
+                springer: document.getElementById('ma-springer').checked
+            };
         }
 
         async function mitarbeiterSpeichern() {
@@ -532,21 +579,22 @@
             const istMini = document.getElementById('ma-minijobber').checked;
             const prio = parseInt(document.getElementById('ma-prio').value) || 2;
             const pin = document.getElementById('ma-pin').value.trim();
-            const arbeitstage = leseArbeitstage();
+            const muster = leseMuster();
 
-            if (!name || !stunden || !tage) return zeigeStatus('ma-status', 'Bitte Name, Stunden und Tage ausfüllen!', false);
+            if (!name) return zeigeStatus('ma-status', 'Bitte Name ausfüllen!', false);
 
             const { error } = await dbClient.from('Mitarbeiter').insert([{
                 name,
                 email: email || null,
-                soll_stunden: parseInt(stunden),
-                tage_pro_woche: parseInt(tage),
+                soll_stunden: parseInt(stunden) || muster.soll_stunden || 0,
+                tage_pro_woche: parseInt(tage) || Object.keys(muster.schichten).length || 0,
                 schicht_profil: profil,
                 darf_ueberstunden: darfUeber,
                 ist_minijobber: istMini,
                 anzeige_prio: prio,
-                feste_arbeitstage: arbeitstage.length > 0 ? arbeitstage : null,
-                login_pin: pin || null
+                feste_arbeitstage: Object.keys(muster.schichten).length > 0 ? Object.keys(muster.schichten) : null,
+                login_pin: pin || null,
+                arbeitsmuster: muster
             }]);
 
             if (error) zeigeStatus('ma-status', 'Fehler: ' + error.message, false);
@@ -558,8 +606,13 @@
                 document.getElementById('ma-stunden').value = '';
                 document.getElementById('ma-tage').value = '';
                 document.getElementById('ma-pin').value = '';
+                document.getElementById('ma-soll').value = '';
+                document.getElementById('ma-sa-min').value = '0';
+                document.getElementById('ma-sa-max').value = '5';
                 document.getElementById('ma-minijobber').checked = false;
-                document.querySelectorAll('.ma-arbeitstag').forEach(cb => cb.checked = false);
+                document.getElementById('ma-std-ignorieren').checked = false;
+                document.getElementById('ma-springer').checked = false;
+                renderMusterGrid({});
                 ladeMitarbeiter();
             }
         }

@@ -221,8 +221,34 @@
                 5: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"],
                 6: ["VOLL", "VOLL", "SAMSTAG", "NACHMITTAG"]
             };
-            const schichtStunden = { "VOLL": 8.0, "NACHMITTAG": 5.5, "SAMSTAG": 8.0, "FLEXIBEL": 5.0, "NOTFALL": 5.0 };
+            const schichtStunden = { "VOLL": 8.0, "NACHMITTAG": 5.5, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "FLEXIBEL": 5.0, "NOTFALL": 5.0 };
             const wochentageNamen = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
+
+            // ---------- arbeitsmuster-Parser ----------
+            // Liefert ein normalisiertes Muster-Objekt aus MA.arbeitsmuster (JSONB) oder
+            // fällt auf alte Felder (feste_arbeitstage/soll_stunden) zurück.
+            const parseMuster = (ma) => {
+                let m = ma.arbeitsmuster;
+                if (m && typeof m === "string") { try { m = JSON.parse(m); } catch (e) { m = null; } }
+                if (!m || typeof m !== "object") m = {};
+                // Fallback: alte feste_arbeitstage → schichten (nur Wochentagsnamen, Profil als Code)
+                if (!m.schichten || Object.keys(m.schichten).length === 0) {
+                    const fb = {};
+                    if (Array.isArray(ma.feste_arbeitstage) && ma.feste_arbeitstage.length > 0) {
+                        ma.feste_arbeitstage.forEach(t => { fb[t] = ma.schicht_profil || "VOLL"; });
+                    }
+                    m.schichten = fb;
+                }
+                return {
+                    schichten: m.schichten || {},
+                    soll_stunden: (m.soll_stunden !== undefined ? m.soll_stunden : (ma.soll_stunden || 0)),
+                    samstage_min: m.samstage_min || 0,
+                    samstage_max: (m.samstage_max !== undefined ? m.samstage_max : 5),
+                    std_ignorieren: !!m.std_ignorieren,
+                    springer: !!m.springer
+                };
+            };
+            const musterVon = {}; mitarbeiter.forEach(ma => { musterVon[ma.id] = parseMuster(ma); });
 
             // ---------- Hilfsfunktionen ----------
             const getKW = (date) => {
@@ -245,19 +271,23 @@
                 });
             };
 
-            // (1) FLIESSENDE PLANUNG: Spanne vom Montag der ersten KW bis Sonntag der letzten KW
+            // (1) FLIESSENDE PLANUNG: immer FÜR DEN NÄCHSTEN MONAT.
+            // zielMonat = 1-basierter Monatsindex (1..12) des Folgemonats.
             const heute = new Date();
-            let zielMonat = heute.getMonth() + 1; let zielJahr = heute.getFullYear();
-            if (zielMonat > 11) { zielMonat = 0; zielJahr += 1; }
-            const monatsStart = new Date(zielJahr, zielMonat - 1, 1);
-            const monatsEnde = new Date(zielJahr, zielMonat, 0); // letzter Tag des Zielmonats
+            let zielMonat = heute.getMonth() + 2; // nächster Monat (1-basiert)
+            let zielJahr = heute.getFullYear();
+            if (zielMonat > 12) { zielMonat = 1; zielJahr += 1; }
+            // JS-Date-Index des Zielmonats (0-basiert) für new Date(y, mIdx, d)
+            const zielMonatIdx = zielMonat - 1;
+            const monatsStart = new Date(zielJahr, zielMonatIdx, 1);
+            const monatsEnde = new Date(zielJahr, zielMonatIdx + 1, 0); // letzter Tag des Zielmonats
             // Zurück zum Montag
             const startOffset = monatsStart.getDay() === 0 ? -6 : 1 - monatsStart.getDay();
-            const planStart = new Date(zielJahr, zielMonat - 1, 1 + startOffset);
+            const planStart = new Date(zielJahr, zielMonatIdx, 1 + startOffset);
             // Vor zum Sonntag
             const endOffset = monatsEnde.getDay() === 0 ? 0 : 7 - monatsEnde.getDay();
-            const planEnde = new Date(zielJahr, zielMonat - 1, monatsEnde.getDate() + endOffset);
-            console.log(`Plan-Spanne: ${datumIso(planStart)} bis ${datumIso(planEnde)} (Zielmonat ${zielMonat+1}/${zielJahr})`);
+            const planEnde = new Date(zielJahr, zielMonatIdx, monatsEnde.getDate() + endOffset);
+            console.log(`Plan-Spanne: ${datumIso(planStart)} bis ${datumIso(planEnde)} (Zielmonat ${zielMonat}/${zielJahr})`);
 
             // ---------- Tracker ----------
             let istStundenKW = {};     // pro KW pro MA
@@ -272,242 +302,333 @@
 
             let fertigerPlan = []; let unbesetzteSchichten = [];
 
-            // ---------- Tages-Schleife (fließend) ----------
+            // ====================================================================
+            // PHASE 0 — MUSTER BAZIS (pattern-driven, neu in Paket 4)
+            // Trage für jeden MA seine Wochenschichten aus arbeitsmuster.schichten ein.
+            // Urlaubs-/Krank-Wünsche überschreiben das Muster. Feiertage überschreiben
+            // ebenfalls (Lohnausfallprinzip), sofern der MA an diesem Wochentag regulär
+            // arbeiten würde.
+            // ====================================================================
+            {
+                const cursor0 = new Date(planStart);
+                while (cursor0 <= planEnde) {
+                    const datumStr = datumIso(cursor0);
+                    const wochentagZahl = cursor0.getDay();
+                    const kw = getKW(cursor0);
+                    const imZielmonat = (cursor0.getMonth() + 1) === zielMonat && cursor0.getFullYear() === zielJahr;
+                    if (!istStundenKW[kw]) {
+                        istStundenKW[kw] = {}; istTageKW[kw] = {};
+                        mitarbeiter.forEach(ma => { istStundenKW[kw][ma.id] = 0; istTageKW[kw][ma.id] = 0; });
+                    }
+                    const wtName = wochentageNamen[wochentagZahl];
+                    const eventHeute = events.find(e => e.datum === datumStr);
+
+                    // Feiertag (GESCHLOSSEN) → Lohnausfallprinzip für alle, die regulär arbeiten würden
+                    if (eventHeute && eventHeute.kategorie === "GESCHLOSSEN") {
+                        if (gutschriftBeiFeiertag) {
+                            mitarbeiter.forEach(ma => {
+                                const mu = musterVon[ma.id];
+                                const arbeitetRegulaer = mu.schichten[wtName] !== undefined;
+                                if (arbeitetRegulaer) {
+                                    fertigerPlan.push({ datum: datumStr, schicht_code: "FEIERTAG", mitarbeiter_id: ma.id });
+                                    istStundenKW[kw][ma.id] += 8.0; istTageKW[kw][ma.id] += 1;
+                                    if (imZielmonat) monatsStunden[ma.id] += 8.0;
+                                    diensteProTag[`${ma.id}-${datumStr}`] = true;
+                                }
+                            });
+                        }
+                        cursor0.setDate(cursor0.getDate() + 1); continue;
+                    }
+                    // Sonntage überspringen (außer OFFEN_SO)
+                    if (wochentagZahl === 0 && (!eventHeute || eventHeute.kategorie !== "OFFEN_SO")) {
+                        cursor0.setDate(cursor0.getDate() + 1); continue;
+                    }
+
+                    mitarbeiter.forEach(ma => {
+                        const mu = musterVon[ma.id];
+                        const code = mu.schichten[wtName];
+                        if (!code) return; // MA arbeitet an diesem Wochentag nicht
+                        // Bezahlte Abwesenheit überschreibt Muster
+                        const wunschHeute = hatWunsch(ma.id, datumStr);
+                        if (wunschHeute && wunschHeute.typ === "G" && wunschHeute.bezahlt) {
+                            const uc = (wunschHeute.grund && wunschHeute.grund.includes("[KRANK]")) ? "KRANK" : "URLAUB";
+                            fertigerPlan.push({ datum: datumStr, schicht_code: uc, mitarbeiter_id: ma.id });
+                            istStundenKW[kw][ma.id] += 8.0; istTageKW[kw][ma.id] += 1;
+                            diensteProTag[`${ma.id}-${datumStr}`] = true;
+                            if (imZielmonat) monatsStunden[ma.id] += 8.0;
+                            return;
+                        }
+                        // Wunsch blockt diese Schicht? → gar nicht eintragen
+                        if (wunschHeute) {
+                            if (wunschHeute.typ === "G") return;
+                            if (wunschHeute.typ === "V" && (code === "VOLL" || code === "FLEXIBEL" || code === "SAMSTAG" || code === "SAMSTAG_KURZ")) return;
+                            if (wunschHeute.typ === "N" && (code === "VOLL" || code === "NACHMITTAG" || code === "SAMSTAG" || code === "SAMSTAG_KURZ")) return;
+                        }
+                        // 6-Tage-Regel
+                        if (aufeinanderfolgend[ma.id] >= 6) return;
+                        fertigerPlan.push({ datum: datumStr, schicht_code: code, mitarbeiter_id: ma.id });
+                        const stdz = mu.std_ignorieren ? 0 : (schichtStunden[code] || 0);
+                        istStundenKW[kw][ma.id] += stdz; istTageKW[kw][ma.id] += 1;
+                        diensteProTag[`${ma.id}-${datumStr}`] = true;
+                        aufeinanderfolgend[ma.id] += 1;
+                        if (wochentagZahl === 6 && imZielmonat) samstageImMonat[ma.id] += 1;
+                        if (imZielmonat && !mu.std_ignorieren) monatsStunden[ma.id] += stdz;
+                    });
+
+                    // End-of-Day: aufeinanderfolgend reset für MAs ohne Dienst heute
+                    mitarbeiter.forEach(ma => {
+                        if (!diensteProTag[`${ma.id}-${datumStr}`]) aufeinanderfolgend[ma.id] = 0;
+                    });
+                    cursor0.setDate(cursor0.getDate() + 1);
+                }
+            }
+
+            // ====================================================================
+            // PHASE 1 — SOLL-STUNDEN-CAP & SAMSTAG-LIMITS pro KW
+            // Falls ein MA durch sein Muster mehr Stunden hat als soll_stunden,
+            // entferne die Schichten mit der höchsten Abdeckung zuerst. Samstage
+            // werden nach samstage_max begrenzt.
+            // ====================================================================
+            {
+                // Gruppiere fertigerPlan nach KW
+                const kws = Object.keys(istStundenKW);
+                for (const kw of kws) {
+                    for (const ma of mitarbeiter) {
+                        const mu = musterVon[ma.id];
+                        if (mu.std_ignorieren) continue;
+                        let eintraege = fertigerPlan
+                            .filter(e => e.mitarbeiter_id === ma.id && getKW(new Date(e.datum)) == kw)
+                            .map(e => ({ eintrag: e, idx: fertigerPlan.indexOf(e) }));
+                        // Samstage über samstage_max kappen (falls Muster mehr vorsieht)
+                        if (mu.samstage_max < 5) {
+                            let saEintraege = eintraege.filter(x => new Date(x.eintrag.datum).getDay() === 6 &&
+                                x.eintrag.schicht_code !== "URLAUB" && x.eintrag.schicht_code !== "KRANK");
+                            while (saEintraege.length > mu.samstage_max) {
+                                const drop = saEintraege.shift();
+                                fertigerPlan.splice(drop.idx, 1); drop.idx = -1;
+                                // Neuaufbau der Indizes nötig (wir brechen nach dieser KW neu auf)
+                                eintraege = fertigerPlan
+                                    .filter(e => e.mitarbeiter_id === ma.id && getKW(new Date(e.datum)) == kw)
+                                    .map(e => ({ eintrag: e, idx: fertigerPlan.indexOf(e) }));
+                                saEintraege = eintraege.filter(x => new Date(x.eintrag.datum).getDay() === 6 &&
+                                    x.eintrag.schicht_code !== "URLAUB" && x.eintrag.schicht_code !== "KRANK");
+                            }
+                        }
+                        // Soll-Stunden-Cap: überschüssige Schichten entfernen (Urlaub/Krank bleiben)
+                        let summe = istStundenKW[kw][ma.id];
+                        if (mu.soll_stunden > 0 && summe > mu.soll_stunden) {
+                            // Sortiere: höchste Stunden zuerst weg (aber nicht U/K/F, die sind fix)
+                            const entfernbar = eintraege.filter(x =>
+                                x.eintrag.schicht_code !== "URLAUB" && x.eintrag.schicht_code !== "KRANK" &&
+                                x.eintrag.schicht_code !== "FEIERTAG");
+                            entfernbar.sort((a, b) => (schichtStunden[b.eintrag.schicht_code] || 0) - (schichtStunden[a.eintrag.schicht_code] || 0));
+                            while (summe > mu.soll_stunden + 0.01 && entfernbar.length > 0) {
+                                const drop = entfernbar.shift();
+                                const code = drop.eintrag.schicht_code;
+                                fertigerPlan.splice(drop.idx, 1);
+                                const stdz = schichtStunden[code] || 0;
+                                istStundenKW[kw][ma.id] -= stdz; istTageKW[kw][ma.id] -= 1;
+                                const d = new Date(drop.eintrag.datum);
+                                if (d.getMonth() + 1 === zielMonat && d.getFullYear() === zielJahr) {
+                                    monatsStunden[ma.id] -= stdz;
+                                    if (d.getDay() === 6) samstageImMonat[ma.id] -= 1;
+                                }
+                                summe -= stdz;
+                                diensteProTag[`${ma.id}-${drop.eintrag.datum}`] = false;
+                                // Indizes aktualisieren
+                                eintraege = fertigerPlan
+                                    .filter(e => e.mitarbeiter_id === ma.id && getKW(new Date(e.datum)) == kw)
+                                    .map(e => ({ eintrag: e, idx: fertigerPlan.indexOf(e) }));
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ====================================================================
+            // PHASE 2 — NACHFRAGE-LÜCKEN FÜLLEN (demand-driven)
+            // Phase 0 hat die Muster eingetragen. Jetzt zählen wir pro Tag, wie viele
+            // Schichten JEES Typs gebraucht werden (bedarfMatrix + EXTRA-Events) und
+            // wie viele schon durch Muster besetzt sind. Die Differenz wird hier
+            // fair aufgefüllt: niedrigste KW-Auslastung zuerst, Springer als Reserve.
+            // ====================================================================
+            const bedarfAmTag = (wochentagZahl, eventHeute) => {
+                let liste = wochentagZahl === 0 ? ["VOLL", "VOLL", "NACHMITTAG"] : [...bedarfMatrix[wochentagZahl]];
+                if (eventHeute && eventHeute.kategorie === "EXTRA") {
+                    for(let i=0; i < (eventHeute.extra_voll || 0); i++) liste.push("VOLL");
+                    for(let i=0; i < (eventHeute.extra_nachmittag || 0); i++) liste.push("NACHMITTAG");
+                    for(let i=0; i < (eventHeute.extra_flexibel || 0); i++) liste.push("FLEXIBEL");
+                }
+                return liste;
+            };
+            // Helper: alle Checks für eine Lücken-Vergabe an MA
+            const darfEingeteiltWerden = (ma, datumStr, wochentagZahl, code, kw, imZielmonat) => {
+                const mu = musterVon[ma.id];
+                if (diensteProTag[`${ma.id}-${datumStr}`]) return false;
+                if (aufeinanderfolgend[ma.id] >= 6) return false;
+                // Muster-MA arbeitet nur an seinen Tagen? -> hier nicht relevant, Lückenfüllung darf überschreiten
+                // samstage_max respektieren (für MAs mit cap)
+                if (wochentagZahl === 6 && imZielmonat && samstageImMonat[ma.id] >= mu.samstage_max) return false;
+                // Minijob-Limit 41,5h/Monat
+                if (ma.ist_minijobber && imZielmonat && (monatsStunden[ma.id] + (schichtStunden[code] || 0)) > 41.5) return false;
+                // Wünsche respektieren
+                const wunschHeute = hatWunsch(ma.id, datumStr);
+                if (wunschHeute) {
+                    if (wunschHeute.typ === "G") return false;
+                    if (wunschHeute.typ === "V" && (code === "VOLL" || code === "FLEXIBEL" || code === "SAMSTAG" || code === "SAMSTAG_KURZ")) return false;
+                    if (wunschHeute.typ === "N" && (code === "VOLL" || code === "NACHMITTAG" || code === "SAMSTAG" || code === "SAMSTAG_KURZ")) return false;
+                }
+                // KW-Stunden-Cap (außer std_ignorieren)
+                if (!mu.std_ignorieren && mu.soll_stunden > 0 && (istStundenKW[kw][ma.id] + (schichtStunden[code] || 0)) > mu.soll_stunden) return false;
+                return true;
+            };
+            const vergebeLuecke = (ma, datumStr, wochentagZahl, code, kw, imZielmonat) => {
+                const mu = musterVon[ma.id];
+                const stdz = mu.std_ignorieren ? 0 : (schichtStunden[code] || 0);
+                fertigerPlan.push({ datum: datumStr, schicht_code: code, mitarbeiter_id: ma.id });
+                istStundenKW[kw][ma.id] += stdz; istTageKW[kw][ma.id] += 1;
+                diensteProTag[`${ma.id}-${datumStr}`] = true;
+                aufeinanderfolgend[ma.id] += 1;
+                if (wochentagZahl === 6 && imZielmonat) samstageImMonat[ma.id] += 1;
+                if (imZielmonat && !mu.std_ignorieren) monatsStunden[ma.id] += stdz;
+            };
+
             const cursor = new Date(planStart);
             while (cursor <= planEnde) {
                 const datumStr = datumIso(cursor);
-                const wochentagZahl = cursor.getDay(); // 0=So, 6=Sa
+                const wochentagZahl = cursor.getDay();
                 const kw = getKW(cursor);
-                const imZielmonat = (cursor.getMonth() + 1) === (zielMonat + 1) && cursor.getFullYear() === zielJahr;
-
-                // KW-Zähler initialisieren
+                const imZielmonat = (cursor.getMonth() + 1) === zielMonat && cursor.getFullYear() === zielJahr;
                 if (!istStundenKW[kw]) {
                     istStundenKW[kw] = {}; istTageKW[kw] = {};
                     mitarbeiter.forEach(ma => { istStundenKW[kw][ma.id] = 0; istTageKW[kw][ma.id] = 0; });
                 }
-
-                // Reset der aufeinanderfolgenden Arbeitstage an jedem Ruhetag (keine Schicht eingeplant am Vortag)
-                // -> passiert unten, wenn ein Tag ohne Zuweisung endet (siehe End-of-Day-Reset)
-
                 const eventHeute = events.find(e => e.datum === datumStr);
-
-                // (4) FEIERTAG / GESCHLOSSEN: Lohnausfallprinzip
-                if (eventHeute && eventHeute.kategorie === "GESCHLOSSEN") {
-                    if (gutschriftBeiFeiertag) {
-                        const feiertagWochentag = wochentageNamen[wochentagZahl];
-                        mitarbeiter.forEach(ma => {
-                            // Lohnausfallprinzip: nur wenn der Wochentag ein vertraglicher Arbeitstag ist
-                            const arbeitstage = Array.isArray(ma.feste_arbeitstage) ? ma.feste_arbeitstage : null;
-                            const arbeitetRegulaer = arbeitstage ? arbeitstage.includes(feiertagWochentag) : (ma.schicht_profil === "VOLL");
-                            if (arbeitetRegulaer) {
-                                fertigerPlan.push({ datum: datumStr, schicht_code: "FEIERTAG", mitarbeiter_id: ma.id });
-                                istStundenKW[kw][ma.id] += 8.0;
-                                istTageKW[kw][ma.id] += 1;
-                                if (imZielmonat) monatsStunden[ma.id] += 8.0;
-                            }
-                        });
-                    }
-                    // Feiertag: kein Reset des aufeinanderfolgend-Counters (keine Arbeit)
-                    cursor.setDate(cursor.getDate() + 1);
-                    continue;
+                // Geschlossen-Feiertage und Sonntage (ohne OFFEN_SO) überspringen
+                if (eventHeute && eventHeute.kategorie === "GESCHLOSSEN") { cursor.setDate(cursor.getDate() + 1); continue; }
+                if (wochentagZahl === 0 && (!eventHeute || eventHeute.kategorie !== "OFFEN_SO")) {
+                    cursor.setDate(cursor.getDate() + 1); continue;
                 }
 
-                // Sonntage: nur bei OFFEN_SO planen
-                if (wochentagZahl === 0) {
-                    if (!eventHeute || eventHeute.kategorie !== "OFFEN_SO") {
-                        // Sonntag ist Ruhetag -> aufeinanderfolgende Arbeitstage zurücksetzen
-                        mitarbeiter.forEach(ma => aufeinanderfolgend[ma.id] = 0);
-                        cursor.setDate(cursor.getDate() + 1);
-                        continue;
+                // Bedarf heute
+                const bedarf = bedarfAmTag(wochentagZahl, eventHeute);
+                // Zähle, wie viele Schichten je Code schon durch Phase 0/1 besetzt sind
+                const besetztCount = {};
+                fertigerPlan.filter(e => e.datum === datumStr).forEach(e => {
+                    if (e.schicht_code !== "URLAUB" && e.schicht_code !== "KRANK" && e.schicht_code !== "FEIERTAG") {
+                        besetztCount[e.schicht_code] = (besetztCount[e.schicht_code] || 0) + 1;
                     }
-                }
-
-                // --- BEZAHLTE ABWESENHEITEN (URLAUB/KRANK): flach 8h ---
-                mitarbeiter.forEach(ma => {
-                    const wunschHeute = hatWunsch(ma.id, datumStr);
-                    if (wunschHeute && wunschHeute.typ === "G" && wunschHeute.bezahlt) {
-                        let code = "URLAUB";
-                        if (wunschHeute.grund && wunschHeute.grund.includes("[KRANK]")) code = "KRANK";
-                        fertigerPlan.push({ datum: datumStr, schicht_code: code, mitarbeiter_id: ma.id });
-                        istStundenKW[kw][ma.id] += 8.0;
-                        istTageKW[kw][ma.id] += 1;
-                        diensteProTag[`${ma.id}-${datumStr}`] = true;
-                        if (imZielmonat) monatsStunden[ma.id] += 8.0;
-                        // Urlaub/Krank ist kein gearbeiteter Tag -> aufeinanderfolgend resetten
-                        aufeinanderfolgend[ma.id] = 0;
+                });
+                // Offene Lücken = Bedarf minus Besetzt (je Code)
+                const offeneLuecken = [];
+                bedarf.forEach(code => {
+                    if (!besetztCount[code] || besetztCount[code] === 0) {
+                        offeneLuecken.push(code);
+                    } else {
+                        besetztCount[code]--;
                     }
                 });
 
-                // Schichtbedarf
-                let benoetigteSchichtenHeute = wochentagZahl === 0 ? ["VOLL", "VOLL", "NACHMITTAG"] : [...bedarfMatrix[wochentagZahl]];
-                if (eventHeute && eventHeute.kategorie === "EXTRA") {
-                    for(let i=0; i < (eventHeute.extra_voll || 0); i++) benoetigteSchichtenHeute.push("VOLL");
-                    for(let i=0; i < (eventHeute.extra_nachmittag || 0); i++) benoetigteSchichtenHeute.push("NACHMITTAG");
-                    for(let i=0; i < (eventHeute.extra_flexibel || 0); i++) benoetigteSchichtenHeute.push("FLEXIBEL");
-                }
+                // Fairness-Sortierung: niedrigste KW-Auslastung (Ist/Soll) zuerst;
+                // Springer (und std_ignorieren) hinten dran als Reserve
+                const sortiert = [...mitarbeiter].sort((a, b) => {
+                    const muA = musterVon[a.id], muB = musterVon[b.id];
+                    const aReserve = muA.springer || muA.std_ignorieren ? 1 : 0;
+                    const bReserve = muB.springer || muB.std_ignorieren ? 1 : 0;
+                    if (aReserve !== bReserve) return aReserve - bReserve;
+                    const ausA = muA.soll_stunden > 0 ? (istStundenKW[kw][a.id] / muA.soll_stunden) : 1;
+                    const ausB = muB.soll_stunden > 0 ? (istStundenKW[kw][b.id] / muB.soll_stunden) : 1;
+                    return ausA - ausB;
+                });
 
-                // Vorab: Urlaubs-Samstags-Trick – welche MAs sind durch durchgehenden Wochen-Urlaub am Samstag blockiert?
-                const urlaubsSamstagBlock = new Set();
-                if (wochentagZahl === 6) {
-                    mitarbeiter.forEach(ma => {
-                        // Prüfe Mo-Fr dieser KW: alle Tage 'G' in Wuensche?
-                        const wochenTage = [1,2,3,4,5].map(wt => {
-                            // Datum des Wochentags in dieser KW finden
-                            const d = new Date(cursor);
-                            const diff = (wt - d.getDay() + 7) % 7;
-                            d.setDate(d.getDate() - ((d.getDay() - wt + 7) % 7));
-                            return datumIso(d);
-                        });
-                        const alleG = wochenTage.every(iso => {
-                            const w = hatWunsch(ma.id, iso);
-                            return w && w.typ === "G";
-                        });
-                        if (alleG) urlaubsSamstagBlock.add(ma.id);
-                    });
-                }
-
-                // ---------- Schicht-Vergabe ----------
-                for (let gesuchteSchicht of benoetigteSchichtenHeute) {
-                    let schichtVergeben = false;
-                    // Fairness-Sortierung nach KW-Auslastung
-                    mitarbeiter.sort((a, b) => {
-                        let ausA = (a.soll_stunden||40) > 0 ? (istStundenKW[kw][a.id] / (a.soll_stunden||40)) : 1;
-                        let ausB = (b.soll_stunden||40) > 0 ? (istStundenKW[kw][b.id] / (b.soll_stunden||40)) : 1;
-                        return ausA - ausB;
-                    });
-
-                    for (let runde = 1; runde <= 4; runde++) {
-                        if (schichtVergeben) break;
-                        for (let ma of mitarbeiter) {
-                            const checkKey = `${ma.id}-${datumStr}`;
-                            if (diensteProTag[checkKey]) continue;
-
-                            // Profil-Runden (unverändert)
-                            if (runde === 1 && ma.schicht_profil !== gesuchteSchicht) continue;
-                            if (runde === 2 && ma.schicht_profil !== "FLEXIBEL") continue;
-                            if (runde === 3 && ma.schicht_profil !== gesuchteSchicht && ma.schicht_profil !== "FLEXIBEL") continue;
-                            if (runde === 4 && ma.schicht_profil !== "NOTFALL") continue;
-
-                            // NEU: Feste Arbeitstage – wenn definiert, nur an diesen Tagen arbeiten
-                            if (Array.isArray(ma.feste_arbeitstage) && ma.feste_arbeitstage.length > 0) {
-                                if (!ma.feste_arbeitstage.includes(wochentageNamen[wochentagZahl])) continue;
-                            }
-
-                            // (2) 6-TAGE-REGEL: nach 6 gearbeiteten Tagen zwingend Ruhetag
-                            if (aufeinanderfolgend[ma.id] >= 6) continue;
-
-                            // (5) URLAUBS-SAMSTAGS-TRICK
-                            if (wochentagZahl === 6 && urlaubsSamstagBlock.has(ma.id)) continue;
-
-                            // (3) SAMSTAGS-FAIRNESS im Zielmonat
-                            if (wochentagZahl === 6 && imZielmonat) {
-                                if (ma.schicht_profil === "VOLL") {
-                                    // VOLL: min. 1 freier Samstag -> max (anzahlSamstageImMonat - 1)
-                                    const anzahlSamstageImMonat = countSamstageImMonat(zielJahr, zielMonat + 1);
-                                    const erlaubt = anzahlSamstageImMonat - 1;
-                                    if (samstageImMonat[ma.id] >= erlaubt) continue;
-                                } else {
-                                    // Teilzeit/Minijob: max 2 Samstage
-                                    if (samstageImMonat[ma.id] >= 2) continue;
-                                }
-                            }
-
-                            // KW-Limits (Stunden/Tage)
-                            let limitTage = ma.tage_pro_woche || 5;
-                            let limitStunden = ma.soll_stunden || 40;
-                            if (runde === 1 || runde === 2) {
-                                if (istStundenKW[kw][ma.id] + schichtStunden[gesuchteSchicht] > limitStunden) continue;
-                                if (istTageKW[kw][ma.id] >= limitTage) continue;
-                            } else if (runde === 3) {
-                                if (istStundenKW[kw][ma.id] + schichtStunden[gesuchteSchicht] > limitStunden + 8.0) continue;
-                                if (istTageKW[kw][ma.id] >= limitTage + 1) continue;
-                            }
-
-                            // (6) MINIJOB-LIMIT 41,5 h/Monat (hart)
-                            if (ma.ist_minijobber && imZielmonat) {
-                                if (monatsStunden[ma.id] + schichtStunden[gesuchteSchicht] > 41.5) continue;
-                            }
-
-                            // Urlaubswünsche (G/V/N)
-                            const wunschHeute = hatWunsch(ma.id, datumStr);
-                            if (wunschHeute) {
-                                if (wunschHeute.typ === "G") continue;
-                                if (wunschHeute.typ === "V" && (gesuchteSchicht === "VOLL" || gesuchteSchicht === "FLEXIBEL" || gesuchteSchicht === "SAMSTAG")) continue;
-                                if (wunschHeute.typ === "N" && (gesuchteSchicht === "VOLL" || gesuchteSchicht === "NACHMITTAG" || gesuchteSchicht === "SAMSTAG")) continue;
-                            }
-
-                            // --- VERGABE ---
-                            fertigerPlan.push({ datum: datumStr, schicht_code: gesuchteSchicht, mitarbeiter_id: ma.id });
-                            istStundenKW[kw][ma.id] += schichtStunden[gesuchteSchicht];
-                            istTageKW[kw][ma.id] += 1;
-                            diensteProTag[checkKey] = true;
-                            aufeinanderfolgend[ma.id] += 1;
-                            if (wochentagZahl === 6 && imZielmonat) samstageImMonat[ma.id] += 1;
-                            if (imZielmonat) monatsStunden[ma.id] += schichtStunden[gesuchteSchicht];
-                            schichtVergeben = true;
+                for (const code of offeneLuecken) {
+                    // 1. Normale MAs (Profil-Passung bevorzugt)
+                    for (const ma of sortiert) {
+                        const mu = musterVon[ma.id];
+                        if (mu.springer || mu.std_ignorieren) continue; // Reserve erst in Runde 2
+                        if (darfEingeteiltWerden(ma, datumStr, wochentagZahl, code, kw, imZielmonat)) {
+                            vergebeLuecke(ma, datumStr, wochentagZahl, code, kw, imZielmonat);
                             break;
                         }
                     }
-                    if (!schichtVergeben) unbesetzteSchichten.push({ datum: datumStr, schicht_code: gesuchteSchicht, wochentagZahl: wochentagZahl, kw: kw });
                 }
-
-                // End-of-Day: MAs ohne Schicht an diesem Tag -> aufeinanderfolgend resetten
-                mitarbeiter.forEach(ma => {
-                    if (!diensteProTag[`${ma.id}-${datumStr}`]) {
-                        // Nur resetten, wenn der MA weder eine Schicht NOCH eine bezahlte Abwesenheit (die oben schon resettet) hatte
-                        // -> Abwesenheit wurde oben schon resettet, hier kommt nur jemand an, der wirklich frei hat.
-                        // Sicherheitsprüfung: nicht resettet wurde bereits durch Urlaub/Feiertag (continue oben)
-                        aufeinanderfolgend[ma.id] = 0;
+                // 2. Reserve: Springer + std_ignorieren (Heike) für noch offene Lücken
+                const besetztCount2 = {};
+                fertigerPlan.filter(e => e.datum === datumStr).forEach(e => {
+                    if (e.schicht_code !== "URLAUB" && e.schicht_code !== "KRANK" && e.schicht_code !== "FEIERTAG") {
+                        besetztCount2[e.schicht_code] = (besetztCount2[e.schicht_code] || 0) + 1;
                     }
                 });
+                const offeneLuecken2 = [];
+                bedarf.forEach(code => {
+                    if (!besetztCount2[code] || besetztCount2[code] === 0) offeneLuecken2.push(code);
+                    else besetztCount2[code]--;
+                });
+                for (const code of offeneLuecken2) {
+                    for (const ma of sortiert) {
+                        const mu = musterVon[ma.id];
+                        if (!(mu.springer || mu.std_ignorieren)) continue;
+                        if (darfEingeteiltWerden(ma, datumStr, wochentagZahl, code, kw, imZielmonat)) {
+                            vergebeLuecke(ma, datumStr, wochentagZahl, code, kw, imZielmonat);
+                            break;
+                        }
+                    }
+                }
 
+                // End-of-Day: aufeinanderfolgend reset für MAs ohne Dienst heute
+                mitarbeiter.forEach(ma => {
+                    if (!diensteProTag[`${ma.id}-${datumStr}`]) aufeinanderfolgend[ma.id] = 0;
+                });
                 cursor.setDate(cursor.getDate() + 1);
             }
 
-            // ---------- LÜCKENFÜLLER (mit allen neuen Checks) ----------
-            for (let luecke of unbesetzteSchichten) {
-                let kw = luecke.kw;
-                mitarbeiter.sort((a, b) => ((b.soll_stunden||40) - istStundenKW[kw][b.id]) - ((a.soll_stunden||40) - istStundenKW[kw][a.id]));
-                for (let ma of mitarbeiter) {
-                    const checkKey = `${ma.id}-${luecke.datum}`;
-                    if (diensteProTag[checkKey]) continue;
-                    if (Array.isArray(ma.feste_arbeitstage) && ma.feste_arbeitstage.length > 0
-                        && !ma.feste_arbeitstage.includes(wochentageNamen[luecke.wochentagZahl])) continue;
-                    if (aufeinanderfolgend[ma.id] >= 6) continue;
-
-                    // Lücke-Datum auf Zielmonat prüfen (für Samstag- und Minijob-Limits)
-                    const lueckeDate = new Date(luecke.datum);
-                    const imZielmonatL = (lueckeDate.getMonth() + 1) === (zielMonat + 1) && lueckeDate.getFullYear() === zielJahr;
-                    if (luecke.wochentagZahl === 6 && imZielmonatL) {
-                        if (ma.schicht_profil === "VOLL") {
-                            const erlaubt = countSamstageImMonat(zielJahr, zielMonat + 1) - 1;
-                            if (samstageImMonat[ma.id] >= erlaubt) continue;
-                        } else {
-                            if (samstageImMonat[ma.id] >= 2) continue;
-                        }
-                    }
-                    if (ma.ist_minijobber && imZielmonatL) {
-                        if (monatsStunden[ma.id] + schichtStunden[luecke.schicht_code] > 41.5) continue;
-                    }
-
-                    let limitTage = ma.tage_pro_woche || 5;
-                    let limitStunden = ma.soll_stunden || 40;
-                    const wunschHeute = hatWunsch(ma.id, luecke.datum);
-                    if (wunschHeute) {
-                        if (wunschHeute.typ === "G") continue;
-                        if (wunschHeute.typ === "V" && (luecke.schicht_code === "VOLL" || luecke.schicht_code === "FLEXIBEL" || luecke.schicht_code === "SAMSTAG")) continue;
-                        if (wunschHeute.typ === "N" && (luecke.schicht_code === "VOLL" || luecke.schicht_code === "NACHMITTAG" || luecke.schicht_code === "SAMSTAG")) continue;
-                    }
-                    if (istStundenKW[kw][ma.id] < limitStunden && istTageKW[kw][ma.id] < limitTage) {
-                        fertigerPlan.push({ datum: luecke.datum, schicht_code: luecke.schicht_code, mitarbeiter_id: ma.id });
-                        istStundenKW[kw][ma.id] += schichtStunden[luecke.schicht_code];
-                        istTageKW[kw][ma.id] += 1;
-                        diensteProTag[checkKey] = true;
-                        aufeinanderfolgend[ma.id] += 1;
-                        if (luecke.wochentagZahl === 6 && imZielmonatL) samstageImMonat[ma.id] += 1;
-                        if (imZielmonatL) monatsStunden[ma.id] += schichtStunden[luecke.schicht_code];
-                        break;
-                    }
+            // ====================================================================
+            // PHASE 3 — SAMSTAG-MIN AUFFÜLLEN
+            // MAs mit samstage_min > 0, die im Zielmonat zu wenige Samstage haben,
+            // bekommen zusätzliche Sa-Schichten (SAMSTAG_KURZ für Minijobber, sonst
+            // SAMSTAG). Überspringt MAs, die durchgehend in Urlaubs-Woche sind.
+            // ====================================================================
+            for (const ma of mitarbeiter) {
+                const mu = musterVon[ma.id];
+                if (mu.samstage_min <= 0) continue;
+                // Samstage im Zielmonat ermitteln
+                const anzSa = countSamstageImMonat(zielJahr, zielMonat);
+                const target = Math.min(mu.samstage_min, mu.samstage_max, anzSa);
+                // Zähle eingetragene Sa-Schichten im Zielmonat
+                let saTermine = fertigerPlan.filter(e => e.mitarbeiter_id === ma.id &&
+                    new Date(e.datum).getDay() === 6 &&
+                    (new Date(e.datum).getMonth() + 1) === zielMonat &&
+                    new Date(e.datum).getFullYear() === zielJahr &&
+                    e.schicht_code !== "URLAUB" && e.schicht_code !== "KRANK");
+                let fehlt = target - saTermine.length;
+                if (fehlt <= 0) continue;
+                // Mögliche Sa-Daten im Zielmonat
+                const saDaten = [];
+                for (let t = 1; t <= new Date(zielJahr, zielMonatIdx + 1, 0).getDate(); t++) {
+                    const d = new Date(zielJahr, zielMonatIdx, t);
+                    if (d.getDay() === 6) saDaten.push(datumIso(d));
+                }
+                const saCode = ma.ist_minijobber ? "SAMSTAG_KURZ" : "SAMSTAG";
+                for (const saDatum of saDaten) {
+                    if (fehlt <= 0) break;
+                    const kw = getKW(new Date(saDatum));
+                    if (!istStundenKW[kw]) istStundenKW[kw] = {};
+                    if (istStundenKW[kw][ma.id] === undefined) istStundenKW[kw][ma.id] = 0;
+                    // Ist dieser Sa schon belegt (durch Muster oder Abwesenheit)?
+                    if (diensteProTag[`${ma.id}-${saDatum}`]) continue;
+                    // 6-Tage-Regel (vereinfacht: wir akzeptieren hier, Chefin justiert)
+                    // Minijob-Limit
+                    if (ma.ist_minijobber && (monatsStunden[ma.id] + (schichtStunden[saCode] || 0)) > 41.5) continue;
+                    // Wochen-Urlaub blockt Sa (Trick): Sa nur, wenn nicht Mo-Fr durchgehend G
+                    const wochenTage = [1,2,3,4,5].map(wt => {
+                        const dd = new Date(saDatum);
+                        dd.setDate(dd.getDate() - ((dd.getDay() - wt + 7) % 7));
+                        return datumIso(dd);
+                    });
+                    const alleG = wochenTage.every(iso => { const w = hatWunsch(ma.id, iso); return w && w.typ === "G"; });
+                    if (alleG) continue;
+                    vergebeLuecke(ma, saDatum, 6, saCode, kw, true);
+                    fehlt--;
                 }
             }
 
@@ -521,8 +642,8 @@
 
             // Export-Variablen für den Excel-Export vorbelegen
             exportMitarbeiter = mitarbeiter; exportPlan = fertigerPlan;
-            exportTage = new Date(zielJahr, zielMonat + 1, 0).getDate();
-            exportMonat = zielMonat + 1; exportJahr = zielJahr;
+            exportTage = new Date(zielJahr, zielMonatIdx + 1, 0).getDate();
+            exportMonat = zielMonat; exportJahr = zielJahr;
 
             // Draft in Editor laden: jede Schicht ins draftPlan-Objekt
             buildDraftFromPlanList(fertigerPlan);
@@ -606,10 +727,10 @@
             }
 
             const wochenTageKurz = ["SO", "MO", "DI", "MI", "DO", "FR", "SA"];
-            const farben = { "VOLL": "#e6f7ff", "SAMSTAG": "#fffbe6", "NACHMITTAG": "#f6ffed", "FLEXIBEL": "#f9f0ff", "FEIERTAG": "#ffccc7", "NOTFALL": "#fff0f6", "URLAUB": "#d4edda", "KRANK": "#f8d7da", "GLEITZEIT": "#e2d9f3" };
+            const farben = { "VOLL": "#e6f7ff", "SAMSTAG": "#fffbe6", "SAMSTAG_KURZ": "#ffe8cc", "NACHMITTAG": "#f6ffed", "FLEXIBEL": "#f9f0ff", "FEIERTAG": "#ffccc7", "NOTFALL": "#fff0f6", "URLAUB": "#d4edda", "KRANK": "#f8d7da", "GLEITZEIT": "#e2d9f3" };
             const schichtOptionen = [
                 { v: "", label: "–" }, { v: "VOLL", label: "VOLL" }, { v: "NACHMITTAG", label: "NACHMITTAG" },
-                { v: "SAMSTAG", label: "SAMSTAG" }, { v: "FLEXIBEL", label: "FLEXIBEL" }, { v: "NOTFALL", label: "NOTFALL" },
+                { v: "SAMSTAG", label: "SAMSTAG" }, { v: "SAMSTAG_KURZ", label: "SAMSTAG_KURZ" }, { v: "FLEXIBEL", label: "FLEXIBEL" }, { v: "NOTFALL", label: "NOTFALL" },
                 { v: "FEIERTAG", label: "FEIERTAG" }, { v: "URLAUB", label: "URLAUB" }, { v: "KRANK", label: "KRANK" }
             ];
 
@@ -747,10 +868,10 @@
             // Abwesenheits-Codes (Text, der in die Zelle kommt)
             const abwesenheitsCode = { "URLAUB": "U", "KRANK": "K", "FEIERTAG": "F" };
             // Schicht-Stunden-Werte
-            const stundenMap = { "VOLL": 8.0, "SAMSTAG": 8.0, "NACHMITTAG": 5.5, "FLEXIBEL": 5.0, "NOTFALL": 5.0, "URLAUB": 8.0, "KRANK": 8.0, "FEIERTAG": 8.0 };
-            const zeitLabel = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)" };
+            const stundenMap = { "VOLL": 8.0, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "NACHMITTAG": 5.5, "FLEXIBEL": 5.0, "NOTFALL": 5.0, "URLAUB": 8.0, "KRANK": 8.0, "FEIERTAG": 8.0 };
+            const zeitLabel = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "SAMSTAG_KURZ": "12-18", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)" };
             // ARGB-Farben
-            const excelFarben = { "VOLL": "FFE6F7FF", "SAMSTAG": "FFFFFBE6", "NACHMITTAG": "FFF6FFED", "FLEXIBEL": "FFF9F0FF", "NOTFALL": "FFFFF0F6", "FEIERTAG": "FFFFCCC7", "URLAUB": "FFD4EDDA", "KRANK": "FFF8D7DA", "GLEITZEIT": "FFE2D9F3" };
+            const excelFarben = { "VOLL": "FFE6F7FF", "SAMSTAG": "FFFFFBE6", "SAMSTAG_KURZ": "FFFFE8CC", "NACHMITTAG": "FFF6FFED", "FLEXIBEL": "FFF9F0FF", "NOTFALL": "FFFFF0F6", "FEIERTAG": "FFFFCCC7", "URLAUB": "FFD4EDDA", "KRANK": "FFF8D7DA", "GLEITZEIT": "FFE2D9F3" };
             const wochenTage = ["SO", "MO", "DI", "MI", "DO", "FR", "SA"];
             const monate = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
 
