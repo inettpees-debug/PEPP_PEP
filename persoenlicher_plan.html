@@ -385,22 +385,58 @@
             ladeTeamPlan();
         }
 
+        // Echte KW (Mo-Sa), Grenztage inkl., OFFEN_SO-So als eigener Mini-Block.
+        function berechneWochen(jahr, monat, events) {
+            const evSet = new Set((events || []).filter(e => e.kategorie === 'OFFEN_SO').map(e => e.datum));
+            const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+            const erster = new Date(jahr, monat - 1, 1);
+            const dow1 = erster.getDay() === 0 ? 7 : erster.getDay();
+            const firstMo = new Date(jahr, monat - 1, 1 - (dow1 - 1));
+            const tageImMonat = new Date(jahr, monat, 0).getDate();
+            const letzter = new Date(jahr, monat - 1, tageImMonat);
+            const dowL = letzter.getDay() === 0 ? 7 : letzter.getDay();
+            const lastSa = new Date(jahr, monat - 1, tageImMonat + (6 - dowL));
+            const wochen = [];
+            const cur = new Date(firstMo);
+            while (cur <= lastSa) {
+                const woche = [];
+                for (let i = 0; i < 6; i++) {
+                    woche.push({ tag: cur.getDate(), monat: cur.getMonth() + 1, jahr: cur.getFullYear(), iso: iso(cur), isSonntag: false });
+                    cur.setDate(cur.getDate() + 1);
+                }
+                wochen.push(woche);
+                const soIso = iso(cur);
+                if (evSet.has(soIso)) {
+                    wochen.push([{ tag: cur.getDate(), monat: cur.getMonth() + 1, jahr: cur.getFullYear(), iso: soIso, isSonntag: true }]);
+                }
+                cur.setDate(cur.getDate() + 1);
+            }
+            return wochen;
+        }
+
         async function ladeTeamPlan() {
             const container = document.getElementById('team-plan-container');
             const titelText = document.getElementById('team-plan-monat');
             const monateNamen = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+            const monateKurz = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
             const wochenTageKurz = ["SO", "MO", "DI", "MI", "DO", "FR", "SA"];
 
             titelText.innerText = `${monateNamen[anzeigeMonat - 1]} ${anzeigeJahr}`;
             container.innerHTML = '<div class="lade-text" style="padding:20px;">Lade Excel-Ansicht... ⏳</div>';
 
-            let startDatum = `${anzeigeJahr}-${String(anzeigeMonat).padStart(2,'0')}-01`;
-            let tageImMonat = new Date(anzeigeJahr, anzeigeMonat, 0).getDate();
-            let endDatum = `${anzeigeJahr}-${String(anzeigeMonat).padStart(2,'0')}-${tageImMonat}`;
+            // Erweiterten Datenbereich berechnen (erster Mo davor bis letzter Sa danach)
+            const tageImMonat = new Date(anzeigeJahr, anzeigeMonat, 0).getDate();
+            const dow1 = new Date(anzeigeJahr, anzeigeMonat - 1, 1).getDay();
+            const dow1b = dow1 === 0 ? 7 : dow1;
+            const pufferStart = new Date(anzeigeJahr, anzeigeMonat - 1, 1 - (dow1b - 1));
+            const dowL = new Date(anzeigeJahr, anzeigeMonat - 1, tageImMonat).getDay();
+            const dowLb = dowL === 0 ? 7 : dowL;
+            const pufferEnde = new Date(anzeigeJahr, anzeigeMonat - 1, tageImMonat + (6 - dowLb) + 1);
+            const isoStr = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+            const startDatum = isoStr(pufferStart);
+            const endDatum = isoStr(pufferEnde);
 
             const [resMa, resPlan, resEvents] = await Promise.all([
-                // Hier auch die Mitarbeiter alphabetisch sortieren wie in Admin, falls gewünscht.
-                // Für Stunden-Sortierung: .order('soll_stunden', { ascending: false })
                 dbClient.from('Mitarbeiter').select('*').order('soll_stunden', { ascending: false }),
                 dbClient.from('Dienstplan').select('*').gte('datum', startDatum).lte('datum', endDatum),
                 dbClient.from('Besondere_Tage').select('*').gte('datum', startDatum).lte('datum', endDatum)
@@ -408,7 +444,6 @@
 
             if (resMa.error || resPlan.error) return container.innerHTML = '<div class="error" style="padding:20px;">Fehler beim Laden.</div>';
 
-            // UNSICHTBAR-Mitarbeiter für Team sichtbar? Nein -> ausblenden.
             const mitarbeiter = resMa.data.filter(ma => ma.schicht_profil !== "UNSICHTBAR"); const plan = resPlan.data; const events = resEvents.data || [];
 
             if (plan.length === 0) {
@@ -416,6 +451,7 @@
                 return;
             }
 
+            const wochen = berechneWochen(anzeigeJahr, anzeigeMonat, events);
             const kuerzel = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "SAMSTAG_KURZ": "12-18", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)", "URLAUB": "Urlaub", "KRANK": "Krank", "GLEITZEIT": "Gleitzeit" };
             const stunden = { "VOLL": "8,0", "SAMSTAG": "8,0", "SAMSTAG_KURZ": "6,0", "NACHMITTAG": "5,5", "FLEXIBEL": "5,0", "NOTFALL": "5,0", "URLAUB": null, "KRANK": null, "GLEITZEIT": null };
 
@@ -423,49 +459,29 @@
             html += `<tr class="excel-title-row"><td colspan="15">Personalplan</td></tr>`;
             html += `<tr class="excel-subtitle-row"><td colspan="15">${monateNamen[anzeigeMonat - 1]} ${anzeigeJahr}</td></tr>`;
 
-            let tagZaehler = 1;
-
-            while (tagZaehler <= tageImMonat) {
-                let wocheTage = [];
-                for (let i = 0; i < 6; i++) {
-                    if (tagZaehler > tageImMonat) break;
-                    let date = new Date(anzeigeJahr, anzeigeMonat - 1, tagZaehler);
-                    if (date.getDay() === 0) {
-                        // Sonntag überspringen, außer es ist "OFFEN_SO"
-                        const datumStr = `${anzeigeJahr}-${String(anzeigeMonat).padStart(2, '0')}-${String(tagZaehler).padStart(2, '0')}`;
-                        const ev = events.find(e => e.datum === datumStr && e.kategorie === "OFFEN_SO");
-                        if(!ev) {
-                            tagZaehler++;
-                            date = new Date(anzeigeJahr, anzeigeMonat - 1, tagZaehler);
-                            if (tagZaehler > tageImMonat) break;
-                        }
-                    }
-                    // Wochenstart ist Montag: neuer Montag bricht den Block (sofern nicht leer)
-                    if (date.getDay() === 1 && wocheTage.length > 0) break;
-                    wocheTage.push(tagZaehler); tagZaehler++;
-                }
-                if (wocheTage.length === 0) break;
+            wochen.forEach(woche => {
+                const tage = woche.length;
 
                 // 1. Header Row (Wochentage / Event-Namen)
                 html += `<tr class="excel-header-row"><td class="excel-name-col"></td>`;
-                wocheTage.forEach(tag => {
-                    let date = new Date(anzeigeJahr, anzeigeMonat - 1, tag);
-                    const datumStr = `${anzeigeJahr}-${String(anzeigeMonat).padStart(2, '0')}-${String(tag).padStart(2, '0')}`;
-                    const ev = events.find(e => e.datum === datumStr);
+                woche.forEach(d => {
+                    const date = new Date(d.jahr, d.monat - 1, d.tag);
+                    const ev = events.find(e => e.datum === d.iso);
                     let text = (ev && ev.titel) ? ev.titel : wochenTageKurz[date.getDay()];
                     html += `<td colspan="2">${text}</td>`;
                 });
-                for(let i = wocheTage.length; i < 6; i++) html += `<td colspan="2"></td>`;
+                for (let i = tage; i < 6; i++) html += `<td colspan="2"></td>`;
                 html += `<td rowspan="2" class="excel-sum-col" style="font-size: 10px;">Std.</td>`;
                 html += `<td rowspan="2" class="excel-name-end"></td></tr>`;
 
-                // 2. Header Row (Datum)
+                // 2. Header Row (Datum, Grenztag grau)
                 html += `<tr class="excel-header-row"><td class="excel-name-col" style="border-bottom: 2px solid #000;">Name</td>`;
-                wocheTage.forEach(tag => {
-                    let text = `${String(tag).padStart(2, '0')}. ${monateNamen[anzeigeMonat - 1].substring(0,3)}`;
-                    html += `<td colspan="2" style="border-bottom: 2px solid #000;">${text}</td>`;
+                woche.forEach(d => {
+                    const isGrenztag = d.monat !== anzeigeMonat;
+                    const style = isGrenztag ? 'border-bottom: 2px solid #000; color:#999;' : 'border-bottom: 2px solid #000;';
+                    html += `<td colspan="2" style="${style}">${String(d.tag).padStart(2,'0')}. ${monateKurz[d.monat-1]}</td>`;
                 });
-                for(let i = wocheTage.length; i < 6; i++) html += `<td colspan="2" style="border-bottom: 2px solid #000;"></td>`;
+                for (let i = tage; i < 6; i++) html += `<td colspan="2" style="border-bottom: 2px solid #000;"></td>`;
                 html += `</tr>`;
 
                 // Mitarbeiter Data Rows
@@ -474,38 +490,34 @@
                     html += `<tr class="${rowClass}"><td class="excel-name-col">${ma.name}</td>`;
                     let wochenStunden = 0;
 
-                    wocheTage.forEach(tag => {
-                        const datumStr = `${anzeigeJahr}-${String(anzeigeMonat).padStart(2, '0')}-${String(tag).padStart(2, '0')}`;
-                        const schicht = plan.find(s => s.mitarbeiter_id === ma.id && s.datum === datumStr);
-
+                    woche.forEach(d => {
+                        const schicht = plan.find(s => s.mitarbeiter_id === ma.id && s.datum === d.iso);
                         if (schicht) {
                             if (schicht.schicht_code === "FEIERTAG") {
-                                const ev = events.find(e => e.datum === datumStr);
+                                const ev = events.find(e => e.datum === d.iso);
                                 html += `<td>${ev ? ev.titel : "FEIERTAG"}</td><td>8,0</td>`;
                                 wochenStunden += 8.0;
                             } else if (schicht.schicht_code === "URLAUB" || schicht.schicht_code === "KRANK") {
                                 html += `<td>${kuerzel[schicht.schicht_code]}</td><td>8,0</td>`;
                                 wochenStunden += 8.0;
                             } else if (schicht.schicht_code === "GLEITZEIT") {
-                                // Gleitzeit: aus Überstundenkonto, keine Wochenstunden
                                 html += `<td>Gleitzeit</td><td>0,0</td>`;
                             } else {
                                 html += `<td>${kuerzel[schicht.schicht_code] || schicht.schicht_code}</td><td>${stunden[schicht.schicht_code] || "0,0"}</td>`;
-                                if(stunden[schicht.schicht_code]) wochenStunden += parseFloat(stunden[schicht.schicht_code].replace(',', '.'));
+                                if (stunden[schicht.schicht_code]) wochenStunden += parseFloat(stunden[schicht.schicht_code].replace(',', '.'));
                             }
                         } else {
                             html += `<td></td><td></td>`;
                         }
                     });
-                    for(let i = wocheTage.length; i < 6; i++) html += `<td></td><td></td>`;
+                    for (let i = tage; i < 6; i++) html += `<td></td><td></td>`;
 
                     let sumText = wochenStunden > 0 ? wochenStunden.toFixed(1).replace('.', ',') : "";
                     html += `<td class="excel-sum-col">${sumText}</td><td class="excel-name-end">${ma.name}</td></tr>`;
                 });
 
-                // Abstand zwischen den Wochen
                 html += `<tr><td colspan="15" style="border: none; height: 20px;"></td></tr>`;
-            }
+            });
 
             html += '</table></div>';
             container.innerHTML = html;

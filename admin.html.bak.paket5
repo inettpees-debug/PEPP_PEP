@@ -1,0 +1,1009 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PEPP - Admin Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js"></script>
+    <style>
+        body { font-family: -apple-system, sans-serif; background-color: #f4f4f9; padding: 20px; color: #333;}
+        .dashboard { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); max-width: 900px; margin: 0 auto; }
+        .login-box { max-width: 400px; text-align: center; }
+
+        h1 { color: #333; border-bottom: 2px solid #007AFF; padding-bottom: 10px; margin-top: 0;}
+        button { background-color: #007AFF; color: white; border: none; padding: 15px 25px; font-size: 15px; font-weight: bold; border-radius: 8px; cursor: pointer; margin: 10px 0; width: 100%; transition: 0.2s;}
+        button:hover { background-color: #0056b3; }
+
+        input { padding: 10px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; width: 100%; box-sizing: border-box; margin-bottom: 15px;}
+        .btn-logout { background-color: #dc3545; width: auto; float: right; margin-top: 5px; padding: 8px 15px; font-size: 14px;}
+        .btn-small { background-color: #f0f0f5; color: #333; width: auto; padding: 8px 15px; border-radius: 6px; border: 1px solid #ddd; font-size: 14px;}
+        .btn-publish { background-color: #28a745; }
+        .btn-publish:hover { background-color: #218838; }
+        .btn-cleanup { background-color: #ffc107; color: #333; }
+        .btn-cleanup:hover { background-color: #e0a800; }
+
+        /* Custom Modal */
+        #custom-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); z-index: 9999; align-items: center; justify-content: center; backdrop-filter: blur(3px); }
+        .modal-content { background: #fff; padding: 25px; border-radius: 12px; max-width: 420px; width: 90%; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
+        #custom-modal-text { font-size: 15px; margin-bottom: 20px; line-height: 1.5; white-space: pre-wrap; }
+        #custom-modal-buttons { display: flex; gap: 10px; justify-content: center; }
+
+        /* Editor-Zellen (Dropdowns) */
+        .editor-select { padding: 4px 2px; font-size: 11px; border: 1px solid #d4d4d4; border-radius: 3px; background: #fff; cursor: pointer; width: 100%; box-sizing: border-box; }
+        .editor-select.changed { background-color: #fff3cd !important; border-color: #ffc107; }
+        .editor-select:disabled { background: #f9f9f9; color: #000; cursor: default; }
+
+        #btn-download { background-color: #28a745; }
+        #btn-download:hover { background-color: #218838; }
+
+        .info-text { color: #666; font-size: 14px; margin-bottom: 20px; }
+        .status-msg { margin-top: 10px; font-weight: bold; font-size: 14px; text-align: center; }
+        .error { color: #dc3545; }
+        .success { color: #28a745; }
+
+        /* Styles für die Dienstplan-Tabelle */
+        .pep-tabelle { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 700px; }
+        .pep-tabelle th, .pep-tabelle td { border: 1px solid #e1e1e8; padding: 6px 2px; text-align: center; }
+        .pep-tabelle th { background-color: #f8f9fa; font-weight: bold; font-size: 11px;}
+        .pep-tabelle td:first-child, .pep-tabelle th:first-child { position: sticky; left: 0; background-color: #fff; z-index: 2; text-align: left; padding-left: 10px; box-shadow: 2px 0 4px rgba(0,0,0,0.05);}
+        .pep-tabelle th:first-child { z-index: 3; background-color: #f8f9fa; }
+        .wochenende { background-color: #fcfcfc; }
+        .empty-state { text-align: center; color: #999; font-style: italic; padding: 20px; }
+
+        /* --- EXCEL STYLE (wie in persoenlicher_plan.html) --- */
+        .excel-container { overflow-x: auto; background: white; margin-top: 15px; }
+        .excel-table { border-collapse: collapse; width: max-content; font-family: 'Calibri', 'Segoe UI', Arial, sans-serif; font-size: 12.5px; }
+        .excel-table td { border: 1px solid #d4d4d4; padding: 4px 6px; text-align: center; color: #000; }
+        .excel-title-row td { border: none; font-size: 18px; font-weight: bold; text-align: left; color: #107c41; padding: 5px 0; }
+        .excel-subtitle-row td { border: none; font-size: 14px; text-align: left; padding-bottom: 15px; color: #555; }
+        .excel-header-row td { background-color: #f3f2f1; font-weight: bold; border-top: 2px solid #000; border-bottom: 2px solid #000; }
+        .excel-name-col { text-align: left !important; font-weight: bold; background-color: #f9f9f9; position: sticky; left: 0; z-index: 2; border-right: 2px solid #000 !important; box-shadow: 2px 0 5px rgba(0,0,0,0.05); }
+        .excel-sum-col { font-weight: bold; background-color: #f9f9f9; border-left: 2px solid #000 !important; }
+        .excel-name-end { text-align: left !important; background-color: #f9f9f9; border-left: 2px solid #000 !important; }
+    </style>
+</head>
+<body>
+
+    <!-- Custom Popups statt alert()/confirm() -->
+    <div id="custom-modal">
+        <div class="modal-content">
+            <p id="custom-modal-text"></p>
+            <div id="custom-modal-buttons"></div>
+        </div>
+    </div>
+
+    <!-- 🔒 LOGIN BEREICH -->
+    <div id="login-view" class="dashboard login-box">
+        <h2>🔒 PEPP Login</h2>
+        <p class="info-text">Bitte melde dich an, um den Dienstplan zu generieren.</p>
+        <input type="email" id="auth-email" placeholder="E-Mail Adresse">
+        <input type="password" id="auth-password" placeholder="Passwort">
+        <button onclick="login()">Einloggen</button>
+        <div id="auth-error" class="status-msg error"></div>
+    </div>
+
+    <!-- 📊 DASHBOARD BEREICH -->
+    <div id="dashboard-view" class="dashboard" style="display: none;">
+        <button class="btn-logout" onclick="logout()">Abmelden</button>
+        <h1>⚙️ PEPP - Chefin Cockpit</h1>
+        <p class="info-text">Der Algorithmus berechnet den Monat unter Beachtung von Urlauben, Überstunden und flexiblen Event-Tagen.</p>
+
+        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <button onclick="generierePlan()">✨ Plan für nächsten Monat generieren</button>
+            <button id="btn-download" onclick="downloadExcel()">📊 Excel Herunterladen</button>
+            <button class="btn-publish" id="btn-publish" onclick="veroeffentlichePlan()" style="display:none;">💾 Plan veröffentlichen</button>
+            <button class="btn-cleanup" onclick="raeumeAltePlaeneAuf()">🧹 Alte Pläne aufräumen</button>
+        </div>
+        <div id="status-container" class="status-msg"></div>
+
+        <!-- Der Container für die gerenderte PEP-Tabelle -->
+        <div id="pep-table-container" style="margin-top: 30px; overflow-x: auto; border: 1px solid #eee; border-radius: 8px; padding: 15px; background: #fff;">
+            <!-- Monat-Navigation + Tabelle werden hier geladen -->
+        </div>
+    </div>
+
+    <script>
+        const supabaseUrl = 'https://gfgiwajhdmdbygkoihwy.supabase.co';
+        const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdmZ2l3YWpoZG1kYnlna29paHd5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMwODQ3NjcsImV4cCI6MjA5ODY2MDc2N30.jOs1S4gHjiFvUjVsfoSzzCToFAclHcZvwNw0qu43BB8';
+        const dbClient = supabase.createClient(supabaseUrl, supabaseKey);
+
+        const gutschriftBeiFeiertag = true;
+
+        // Aktuell angezeigter Monat (für Prev/Next-Navigation)
+        let anzeigeMonat = new Date().getMonth() + 1;
+        let anzeigeJahr = new Date().getFullYear();
+
+        // --- EDITOR-MODUS (Machtwort) ---
+        // draftPlan: der aktuell im Editor geladene Zustand (Key: "maId-datum" -> schicht_code).
+        // originalPlan: der letzte aus der DB geladene Zustand (für Change-Detection).
+        let draftPlan = {};
+        let originalPlan = {};
+        let isDraftFresh = false; // true: gerade generiert, originalPlan leer
+
+        // --- Custom Modal System (kein natives alert/confirm) ---
+        function showAlert(msg) {
+            document.getElementById('custom-modal').style.display = 'flex';
+            document.getElementById('custom-modal-text').innerText = msg;
+            document.getElementById('custom-modal-buttons').innerHTML = '<button style="width:auto; padding:10px 20px;" onclick="closeModal()">OK</button>';
+        }
+        function showConfirm(msg, onConfirm) {
+            document.getElementById('custom-modal').style.display = 'flex';
+            document.getElementById('custom-modal-text').innerText = msg;
+            document.getElementById('custom-modal-buttons').innerHTML = `
+                <button style="background:#6c757d; width:auto; padding:10px 20px;" onclick="closeModal()">Abbrechen</button>
+                <button style="width:auto; padding:10px 20px;" id="confirm-btn">Ja, weiter</button>
+            `;
+            document.getElementById('confirm-btn').onclick = () => { closeModal(); onConfirm(); };
+        }
+        function closeModal() {
+            document.getElementById('custom-modal').style.display = 'none';
+        }
+
+        // --- AUTHENTIFIZIERUNG ---
+        document.addEventListener("DOMContentLoaded", checkSession);
+
+        async function checkSession() {
+            const { data, error } = await dbClient.auth.getSession();
+            if (data.session) {
+                zeigeDashboard();
+            } else {
+                document.getElementById('login-view').style.display = 'block';
+                document.getElementById('dashboard-view').style.display = 'none';
+            }
+        }
+
+        async function login() {
+            const email = document.getElementById('auth-email').value.trim();
+            const password = document.getElementById('auth-password').value;
+            const btn = document.querySelector('#login-view button');
+
+            btn.innerText = "Prüfe...";
+            const { data, error } = await dbClient.auth.signInWithPassword({ email, password });
+            btn.innerText = "Einloggen";
+
+            if (error) document.getElementById('auth-error').innerText = "❌ Login fehlgeschlagen: " + error.message;
+            else checkSession();
+        }
+
+        async function logout() {
+            await dbClient.auth.signOut();
+            location.reload();
+        }
+
+        function zeigeDashboard() {
+            document.getElementById('login-view').style.display = 'none';
+            document.getElementById('dashboard-view').style.display = 'block';
+
+            // Direkt beim Einloggen den Plan des aktuellen Monats anzeigen
+            zeigeTabelle(anzeigeJahr, anzeigeMonat);
+        }
+
+        // Monat-Navigation (Prev/Next)
+        function monatWechseln(offset) {
+            anzeigeMonat += offset;
+            if (anzeigeMonat > 12) { anzeigeMonat = 1; anzeigeJahr++; }
+            if (anzeigeMonat < 1) { anzeigeMonat = 12; anzeigeJahr--; }
+            zeigeTabelle(anzeigeJahr, anzeigeMonat);
+        }
+
+        function zeigeStatus(msg, isSuccess) {
+            const el = document.getElementById('status-container');
+            el.innerText = msg;
+            el.className = isSuccess ? 'status-msg success' : 'status-msg error';
+        }
+
+        // --- ALGORITHMUS & EXCEL LOGIK ---
+        let exportMitarbeiter = []; let exportPlan = []; let exportEvents = [];
+        let exportTage = 0; let exportMonat = 0; let exportJahr = 0;
+
+        async function generierePlan() {
+            document.getElementById('btn-download').style.display = "none";
+            zeigeStatus("Berechne Dienstplan... ⏳", true);
+            console.log("--- START ALGORITHMUS v2 (Paket 2) ---");
+
+            const resMa = await dbClient.from('Mitarbeiter').select('*');
+            const resWuensche = await dbClient.from('Wuensche').select('*');
+            const resEvents = await dbClient.from('Besondere_Tage').select('*');
+
+            if (resMa.error || resWuensche.error || resEvents.error) return zeigeStatus("❌ FEHLER beim Laden der Tabellen!", false);
+
+            const wuensche = resWuensche.data; const events = resEvents.data;
+            // BLOCK und UNSICHTBAR werden nie eingeplant und erhalten keine Feiertagsvergütung.
+            const mitarbeiter = resMa.data.filter(ma => ma.schicht_profil !== "BLOCK" && ma.schicht_profil !== "UNSICHTBAR");
+            exportEvents = events;
+
+            const bedarfMatrix = {
+                1: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"],
+                2: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"],
+                3: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"],
+                4: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"],
+                5: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"],
+                6: ["VOLL", "VOLL", "SAMSTAG", "NACHMITTAG"]
+            };
+            const schichtStunden = { "VOLL": 8.0, "NACHMITTAG": 5.5, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "FLEXIBEL": 5.0, "NOTFALL": 5.0 };
+            const wochentageNamen = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
+
+            // ---------- arbeitsmuster-Parser ----------
+            // Liefert ein normalisiertes Muster-Objekt aus MA.arbeitsmuster (JSONB) oder
+            // fällt auf alte Felder (feste_arbeitstage/soll_stunden) zurück.
+            const parseMuster = (ma) => {
+                let m = ma.arbeitsmuster;
+                if (m && typeof m === "string") { try { m = JSON.parse(m); } catch (e) { m = null; } }
+                if (!m || typeof m !== "object") m = {};
+                // Fallback: alte feste_arbeitstage → schichten (nur Wochentagsnamen, Profil als Code)
+                if (!m.schichten || Object.keys(m.schichten).length === 0) {
+                    const fb = {};
+                    if (Array.isArray(ma.feste_arbeitstage) && ma.feste_arbeitstage.length > 0) {
+                        ma.feste_arbeitstage.forEach(t => { fb[t] = ma.schicht_profil || "VOLL"; });
+                    }
+                    m.schichten = fb;
+                }
+                return {
+                    schichten: m.schichten || {},
+                    soll_stunden: (m.soll_stunden !== undefined ? m.soll_stunden : (ma.soll_stunden || 0)),
+                    samstage_min: m.samstage_min || 0,
+                    samstage_max: (m.samstage_max !== undefined ? m.samstage_max : 5),
+                    std_ignorieren: !!m.std_ignorieren,
+                    springer: !!m.springer
+                };
+            };
+            const musterVon = {}; mitarbeiter.forEach(ma => { musterVon[ma.id] = parseMuster(ma); });
+
+            // ---------- Hilfsfunktionen ----------
+            const getKW = (date) => {
+                const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+                const dayNum = d.getUTCDay() || 7;
+                d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+                const yearStart = new Date(Date.UTC(d.getUTCFullYear(),0,1));
+                return Math.ceil((((d - yearStart) / 86400000) + 1)/7);
+            };
+            const datumIso = (date) => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+            const hatWunsch = (maId, datumStr) => wuensche.find(w => w.mitarbeiter_id === maId && w.datum === datumStr);
+            // Prüft, ob ein MA die ganze Woche (Mo-Fr) durchgehend 'G' (urlaub) hat
+            const hatUrlaubsWoche = (maId, kw) => {
+                const tage = [1,2,3,4,5]; // Mo-Fr als getDay()-Werte
+                // Finde Daten dieser KW, die Mo-Fr sind
+                return tage.every(wt => {
+                    const w = wuensche.find(x => x.mitarbeiter_id === maId && x.typ === 'G' && getKW(new Date(x.datum)) === kw);
+                    // Vorsicht: Wir brauchen das Datum der KW zum Vergleich. Einfacher: wir schauen, ob für *irgendeinen* Mo-Fr-Tag dieser KW ein G-Wunsch existiert.
+                    return w !== undefined;
+                });
+            };
+
+            // (1) FLIESSENDE PLANUNG: immer FÜR DEN NÄCHSTEN MONAT.
+            // zielMonat = 1-basierter Monatsindex (1..12) des Folgemonats.
+            const heute = new Date();
+            let zielMonat = heute.getMonth() + 2; // nächster Monat (1-basiert)
+            let zielJahr = heute.getFullYear();
+            if (zielMonat > 12) { zielMonat = 1; zielJahr += 1; }
+            // JS-Date-Index des Zielmonats (0-basiert) für new Date(y, mIdx, d)
+            const zielMonatIdx = zielMonat - 1;
+            const monatsStart = new Date(zielJahr, zielMonatIdx, 1);
+            const monatsEnde = new Date(zielJahr, zielMonatIdx + 1, 0); // letzter Tag des Zielmonats
+            // Zurück zum Montag
+            const startOffset = monatsStart.getDay() === 0 ? -6 : 1 - monatsStart.getDay();
+            const planStart = new Date(zielJahr, zielMonatIdx, 1 + startOffset);
+            // Vor zum Sonntag
+            const endOffset = monatsEnde.getDay() === 0 ? 0 : 7 - monatsEnde.getDay();
+            const planEnde = new Date(zielJahr, zielMonatIdx, monatsEnde.getDate() + endOffset);
+            console.log(`Plan-Spanne: ${datumIso(planStart)} bis ${datumIso(planEnde)} (Zielmonat ${zielMonat}/${zielJahr})`);
+
+            // ---------- Tracker ----------
+            let istStundenKW = {};     // pro KW pro MA
+            let istTageKW = {};        // pro KW pro MA
+            let monatsStunden = {};    // Stunden im Zielmonat (für Minijob)
+            let samstageImMonat = {};  // gezählte Samstage im Zielmonat
+            let aufeinanderfolgend = {}; // aufeinanderfolgende Arbeitstage (6-Tage-Regel)
+            let diensteProTag = {};    // verhindert Doppelbelegung pro Tag
+            mitarbeiter.forEach(ma => {
+                monatsStunden[ma.id] = 0; samstageImMonat[ma.id] = 0; aufeinanderfolgend[ma.id] = 0;
+            });
+
+            let fertigerPlan = []; let unbesetzteSchichten = [];
+
+            // ====================================================================
+            // PHASE 0 — MUSTER BAZIS (pattern-driven, neu in Paket 4)
+            // Trage für jeden MA seine Wochenschichten aus arbeitsmuster.schichten ein.
+            // Urlaubs-/Krank-Wünsche überschreiben das Muster. Feiertage überschreiben
+            // ebenfalls (Lohnausfallprinzip), sofern der MA an diesem Wochentag regulär
+            // arbeiten würde.
+            // ====================================================================
+            {
+                const cursor0 = new Date(planStart);
+                while (cursor0 <= planEnde) {
+                    const datumStr = datumIso(cursor0);
+                    const wochentagZahl = cursor0.getDay();
+                    const kw = getKW(cursor0);
+                    const imZielmonat = (cursor0.getMonth() + 1) === zielMonat && cursor0.getFullYear() === zielJahr;
+                    if (!istStundenKW[kw]) {
+                        istStundenKW[kw] = {}; istTageKW[kw] = {};
+                        mitarbeiter.forEach(ma => { istStundenKW[kw][ma.id] = 0; istTageKW[kw][ma.id] = 0; });
+                    }
+                    const wtName = wochentageNamen[wochentagZahl];
+                    const eventHeute = events.find(e => e.datum === datumStr);
+
+                    // Feiertag (GESCHLOSSEN) → Lohnausfallprinzip für alle, die regulär arbeiten würden
+                    if (eventHeute && eventHeute.kategorie === "GESCHLOSSEN") {
+                        if (gutschriftBeiFeiertag) {
+                            mitarbeiter.forEach(ma => {
+                                const mu = musterVon[ma.id];
+                                const arbeitetRegulaer = mu.schichten[wtName] !== undefined;
+                                if (arbeitetRegulaer) {
+                                    fertigerPlan.push({ datum: datumStr, schicht_code: "FEIERTAG", mitarbeiter_id: ma.id });
+                                    istStundenKW[kw][ma.id] += 8.0; istTageKW[kw][ma.id] += 1;
+                                    if (imZielmonat) monatsStunden[ma.id] += 8.0;
+                                    diensteProTag[`${ma.id}-${datumStr}`] = true;
+                                }
+                            });
+                        }
+                        cursor0.setDate(cursor0.getDate() + 1); continue;
+                    }
+                    // Sonntage überspringen (außer OFFEN_SO)
+                    if (wochentagZahl === 0 && (!eventHeute || eventHeute.kategorie !== "OFFEN_SO")) {
+                        cursor0.setDate(cursor0.getDate() + 1); continue;
+                    }
+
+                    mitarbeiter.forEach(ma => {
+                        const mu = musterVon[ma.id];
+                        const code = mu.schichten[wtName];
+                        if (!code) return; // MA arbeitet an diesem Wochentag nicht
+                        // Bezahlte Abwesenheit überschreibt Muster
+                        const wunschHeute = hatWunsch(ma.id, datumStr);
+                        if (wunschHeute && wunschHeute.typ === "G" && wunschHeute.bezahlt) {
+                            const uc = (wunschHeute.grund && wunschHeute.grund.includes("[KRANK]")) ? "KRANK" : "URLAUB";
+                            fertigerPlan.push({ datum: datumStr, schicht_code: uc, mitarbeiter_id: ma.id });
+                            istStundenKW[kw][ma.id] += 8.0; istTageKW[kw][ma.id] += 1;
+                            diensteProTag[`${ma.id}-${datumStr}`] = true;
+                            if (imZielmonat) monatsStunden[ma.id] += 8.0;
+                            return;
+                        }
+                        // Wunsch blockt diese Schicht? → gar nicht eintragen
+                        if (wunschHeute) {
+                            if (wunschHeute.typ === "G") return;
+                            if (wunschHeute.typ === "V" && (code === "VOLL" || code === "FLEXIBEL" || code === "SAMSTAG" || code === "SAMSTAG_KURZ")) return;
+                            if (wunschHeute.typ === "N" && (code === "VOLL" || code === "NACHMITTAG" || code === "SAMSTAG" || code === "SAMSTAG_KURZ")) return;
+                        }
+                        // 6-Tage-Regel
+                        if (aufeinanderfolgend[ma.id] >= 6) return;
+                        fertigerPlan.push({ datum: datumStr, schicht_code: code, mitarbeiter_id: ma.id });
+                        const stdz = mu.std_ignorieren ? 0 : (schichtStunden[code] || 0);
+                        istStundenKW[kw][ma.id] += stdz; istTageKW[kw][ma.id] += 1;
+                        diensteProTag[`${ma.id}-${datumStr}`] = true;
+                        aufeinanderfolgend[ma.id] += 1;
+                        if (wochentagZahl === 6 && imZielmonat) samstageImMonat[ma.id] += 1;
+                        if (imZielmonat && !mu.std_ignorieren) monatsStunden[ma.id] += stdz;
+                    });
+
+                    // End-of-Day: aufeinanderfolgend reset für MAs ohne Dienst heute
+                    mitarbeiter.forEach(ma => {
+                        if (!diensteProTag[`${ma.id}-${datumStr}`]) aufeinanderfolgend[ma.id] = 0;
+                    });
+                    cursor0.setDate(cursor0.getDate() + 1);
+                }
+            }
+
+            // ====================================================================
+            // PHASE 1 — SOLL-STUNDEN-CAP & SAMSTAG-LIMITS pro KW
+            // Falls ein MA durch sein Muster mehr Stunden hat als soll_stunden,
+            // entferne die Schichten mit der höchsten Abdeckung zuerst. Samstage
+            // werden nach samstage_max begrenzt.
+            // ====================================================================
+            {
+                // Gruppiere fertigerPlan nach KW
+                const kws = Object.keys(istStundenKW);
+                for (const kw of kws) {
+                    for (const ma of mitarbeiter) {
+                        const mu = musterVon[ma.id];
+                        if (mu.std_ignorieren) continue;
+                        let eintraege = fertigerPlan
+                            .filter(e => e.mitarbeiter_id === ma.id && getKW(new Date(e.datum)) == kw)
+                            .map(e => ({ eintrag: e, idx: fertigerPlan.indexOf(e) }));
+                        // Samstage über samstage_max kappen (falls Muster mehr vorsieht)
+                        if (mu.samstage_max < 5) {
+                            let saEintraege = eintraege.filter(x => new Date(x.eintrag.datum).getDay() === 6 &&
+                                x.eintrag.schicht_code !== "URLAUB" && x.eintrag.schicht_code !== "KRANK");
+                            while (saEintraege.length > mu.samstage_max) {
+                                const drop = saEintraege.shift();
+                                fertigerPlan.splice(drop.idx, 1); drop.idx = -1;
+                                // Neuaufbau der Indizes nötig (wir brechen nach dieser KW neu auf)
+                                eintraege = fertigerPlan
+                                    .filter(e => e.mitarbeiter_id === ma.id && getKW(new Date(e.datum)) == kw)
+                                    .map(e => ({ eintrag: e, idx: fertigerPlan.indexOf(e) }));
+                                saEintraege = eintraege.filter(x => new Date(x.eintrag.datum).getDay() === 6 &&
+                                    x.eintrag.schicht_code !== "URLAUB" && x.eintrag.schicht_code !== "KRANK");
+                            }
+                        }
+                        // Soll-Stunden-Cap: überschüssige Schichten entfernen (Urlaub/Krank bleiben)
+                        let summe = istStundenKW[kw][ma.id];
+                        if (mu.soll_stunden > 0 && summe > mu.soll_stunden) {
+                            // Sortiere: höchste Stunden zuerst weg (aber nicht U/K/F, die sind fix)
+                            const entfernbar = eintraege.filter(x =>
+                                x.eintrag.schicht_code !== "URLAUB" && x.eintrag.schicht_code !== "KRANK" &&
+                                x.eintrag.schicht_code !== "FEIERTAG");
+                            entfernbar.sort((a, b) => (schichtStunden[b.eintrag.schicht_code] || 0) - (schichtStunden[a.eintrag.schicht_code] || 0));
+                            while (summe > mu.soll_stunden + 0.01 && entfernbar.length > 0) {
+                                const drop = entfernbar.shift();
+                                const code = drop.eintrag.schicht_code;
+                                fertigerPlan.splice(drop.idx, 1);
+                                const stdz = schichtStunden[code] || 0;
+                                istStundenKW[kw][ma.id] -= stdz; istTageKW[kw][ma.id] -= 1;
+                                const d = new Date(drop.eintrag.datum);
+                                if (d.getMonth() + 1 === zielMonat && d.getFullYear() === zielJahr) {
+                                    monatsStunden[ma.id] -= stdz;
+                                    if (d.getDay() === 6) samstageImMonat[ma.id] -= 1;
+                                }
+                                summe -= stdz;
+                                diensteProTag[`${ma.id}-${drop.eintrag.datum}`] = false;
+                                // Indizes aktualisieren
+                                eintraege = fertigerPlan
+                                    .filter(e => e.mitarbeiter_id === ma.id && getKW(new Date(e.datum)) == kw)
+                                    .map(e => ({ eintrag: e, idx: fertigerPlan.indexOf(e) }));
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ====================================================================
+            // PHASE 2 — NACHFRAGE-LÜCKEN FÜLLEN (demand-driven)
+            // Phase 0 hat die Muster eingetragen. Jetzt zählen wir pro Tag, wie viele
+            // Schichten JEES Typs gebraucht werden (bedarfMatrix + EXTRA-Events) und
+            // wie viele schon durch Muster besetzt sind. Die Differenz wird hier
+            // fair aufgefüllt: niedrigste KW-Auslastung zuerst, Springer als Reserve.
+            // ====================================================================
+            const bedarfAmTag = (wochentagZahl, eventHeute) => {
+                let liste = wochentagZahl === 0 ? ["VOLL", "VOLL", "NACHMITTAG"] : [...bedarfMatrix[wochentagZahl]];
+                if (eventHeute && eventHeute.kategorie === "EXTRA") {
+                    for(let i=0; i < (eventHeute.extra_voll || 0); i++) liste.push("VOLL");
+                    for(let i=0; i < (eventHeute.extra_nachmittag || 0); i++) liste.push("NACHMITTAG");
+                    for(let i=0; i < (eventHeute.extra_flexibel || 0); i++) liste.push("FLEXIBEL");
+                }
+                return liste;
+            };
+            // Helper: alle Checks für eine Lücken-Vergabe an MA
+            const darfEingeteiltWerden = (ma, datumStr, wochentagZahl, code, kw, imZielmonat) => {
+                const mu = musterVon[ma.id];
+                if (diensteProTag[`${ma.id}-${datumStr}`]) return false;
+                if (aufeinanderfolgend[ma.id] >= 6) return false;
+                // Muster-MA arbeitet nur an seinen Tagen? -> hier nicht relevant, Lückenfüllung darf überschreiten
+                // samstage_max respektieren (für MAs mit cap)
+                if (wochentagZahl === 6 && imZielmonat && samstageImMonat[ma.id] >= mu.samstage_max) return false;
+                // Minijob-Limit 41,5h/Monat
+                if (ma.ist_minijobber && imZielmonat && (monatsStunden[ma.id] + (schichtStunden[code] || 0)) > 41.5) return false;
+                // Wünsche respektieren
+                const wunschHeute = hatWunsch(ma.id, datumStr);
+                if (wunschHeute) {
+                    if (wunschHeute.typ === "G") return false;
+                    if (wunschHeute.typ === "V" && (code === "VOLL" || code === "FLEXIBEL" || code === "SAMSTAG" || code === "SAMSTAG_KURZ")) return false;
+                    if (wunschHeute.typ === "N" && (code === "VOLL" || code === "NACHMITTAG" || code === "SAMSTAG" || code === "SAMSTAG_KURZ")) return false;
+                }
+                // KW-Stunden-Cap (außer std_ignorieren)
+                if (!mu.std_ignorieren && mu.soll_stunden > 0 && (istStundenKW[kw][ma.id] + (schichtStunden[code] || 0)) > mu.soll_stunden) return false;
+                return true;
+            };
+            const vergebeLuecke = (ma, datumStr, wochentagZahl, code, kw, imZielmonat) => {
+                const mu = musterVon[ma.id];
+                const stdz = mu.std_ignorieren ? 0 : (schichtStunden[code] || 0);
+                fertigerPlan.push({ datum: datumStr, schicht_code: code, mitarbeiter_id: ma.id });
+                istStundenKW[kw][ma.id] += stdz; istTageKW[kw][ma.id] += 1;
+                diensteProTag[`${ma.id}-${datumStr}`] = true;
+                aufeinanderfolgend[ma.id] += 1;
+                if (wochentagZahl === 6 && imZielmonat) samstageImMonat[ma.id] += 1;
+                if (imZielmonat && !mu.std_ignorieren) monatsStunden[ma.id] += stdz;
+            };
+
+            const cursor = new Date(planStart);
+            while (cursor <= planEnde) {
+                const datumStr = datumIso(cursor);
+                const wochentagZahl = cursor.getDay();
+                const kw = getKW(cursor);
+                const imZielmonat = (cursor.getMonth() + 1) === zielMonat && cursor.getFullYear() === zielJahr;
+                if (!istStundenKW[kw]) {
+                    istStundenKW[kw] = {}; istTageKW[kw] = {};
+                    mitarbeiter.forEach(ma => { istStundenKW[kw][ma.id] = 0; istTageKW[kw][ma.id] = 0; });
+                }
+                const eventHeute = events.find(e => e.datum === datumStr);
+                // Geschlossen-Feiertage und Sonntage (ohne OFFEN_SO) überspringen
+                if (eventHeute && eventHeute.kategorie === "GESCHLOSSEN") { cursor.setDate(cursor.getDate() + 1); continue; }
+                if (wochentagZahl === 0 && (!eventHeute || eventHeute.kategorie !== "OFFEN_SO")) {
+                    cursor.setDate(cursor.getDate() + 1); continue;
+                }
+
+                // Bedarf heute
+                const bedarf = bedarfAmTag(wochentagZahl, eventHeute);
+                // Zähle, wie viele Schichten je Code schon durch Phase 0/1 besetzt sind
+                const besetztCount = {};
+                fertigerPlan.filter(e => e.datum === datumStr).forEach(e => {
+                    if (e.schicht_code !== "URLAUB" && e.schicht_code !== "KRANK" && e.schicht_code !== "FEIERTAG") {
+                        besetztCount[e.schicht_code] = (besetztCount[e.schicht_code] || 0) + 1;
+                    }
+                });
+                // Offene Lücken = Bedarf minus Besetzt (je Code)
+                const offeneLuecken = [];
+                bedarf.forEach(code => {
+                    if (!besetztCount[code] || besetztCount[code] === 0) {
+                        offeneLuecken.push(code);
+                    } else {
+                        besetztCount[code]--;
+                    }
+                });
+
+                // Fairness-Sortierung: niedrigste KW-Auslastung (Ist/Soll) zuerst;
+                // Springer (und std_ignorieren) hinten dran als Reserve
+                const sortiert = [...mitarbeiter].sort((a, b) => {
+                    const muA = musterVon[a.id], muB = musterVon[b.id];
+                    const aReserve = muA.springer || muA.std_ignorieren ? 1 : 0;
+                    const bReserve = muB.springer || muB.std_ignorieren ? 1 : 0;
+                    if (aReserve !== bReserve) return aReserve - bReserve;
+                    const ausA = muA.soll_stunden > 0 ? (istStundenKW[kw][a.id] / muA.soll_stunden) : 1;
+                    const ausB = muB.soll_stunden > 0 ? (istStundenKW[kw][b.id] / muB.soll_stunden) : 1;
+                    return ausA - ausB;
+                });
+
+                for (const code of offeneLuecken) {
+                    // 1. Normale MAs (Profil-Passung bevorzugt)
+                    for (const ma of sortiert) {
+                        const mu = musterVon[ma.id];
+                        if (mu.springer || mu.std_ignorieren) continue; // Reserve erst in Runde 2
+                        if (darfEingeteiltWerden(ma, datumStr, wochentagZahl, code, kw, imZielmonat)) {
+                            vergebeLuecke(ma, datumStr, wochentagZahl, code, kw, imZielmonat);
+                            break;
+                        }
+                    }
+                }
+                // 2. Reserve: Springer + std_ignorieren (Heike) für noch offene Lücken
+                const besetztCount2 = {};
+                fertigerPlan.filter(e => e.datum === datumStr).forEach(e => {
+                    if (e.schicht_code !== "URLAUB" && e.schicht_code !== "KRANK" && e.schicht_code !== "FEIERTAG") {
+                        besetztCount2[e.schicht_code] = (besetztCount2[e.schicht_code] || 0) + 1;
+                    }
+                });
+                const offeneLuecken2 = [];
+                bedarf.forEach(code => {
+                    if (!besetztCount2[code] || besetztCount2[code] === 0) offeneLuecken2.push(code);
+                    else besetztCount2[code]--;
+                });
+                for (const code of offeneLuecken2) {
+                    for (const ma of sortiert) {
+                        const mu = musterVon[ma.id];
+                        if (!(mu.springer || mu.std_ignorieren)) continue;
+                        if (darfEingeteiltWerden(ma, datumStr, wochentagZahl, code, kw, imZielmonat)) {
+                            vergebeLuecke(ma, datumStr, wochentagZahl, code, kw, imZielmonat);
+                            break;
+                        }
+                    }
+                }
+
+                // End-of-Day: aufeinanderfolgend reset für MAs ohne Dienst heute
+                mitarbeiter.forEach(ma => {
+                    if (!diensteProTag[`${ma.id}-${datumStr}`]) aufeinanderfolgend[ma.id] = 0;
+                });
+                cursor.setDate(cursor.getDate() + 1);
+            }
+
+            // ====================================================================
+            // PHASE 3 — SAMSTAG-MIN AUFFÜLLEN
+            // MAs mit samstage_min > 0, die im Zielmonat zu wenige Samstage haben,
+            // bekommen zusätzliche Sa-Schichten (SAMSTAG_KURZ für Minijobber, sonst
+            // SAMSTAG). Überspringt MAs, die durchgehend in Urlaubs-Woche sind.
+            // ====================================================================
+            for (const ma of mitarbeiter) {
+                const mu = musterVon[ma.id];
+                if (mu.samstage_min <= 0) continue;
+                // Samstage im Zielmonat ermitteln
+                const anzSa = countSamstageImMonat(zielJahr, zielMonat);
+                const target = Math.min(mu.samstage_min, mu.samstage_max, anzSa);
+                // Zähle eingetragene Sa-Schichten im Zielmonat
+                let saTermine = fertigerPlan.filter(e => e.mitarbeiter_id === ma.id &&
+                    new Date(e.datum).getDay() === 6 &&
+                    (new Date(e.datum).getMonth() + 1) === zielMonat &&
+                    new Date(e.datum).getFullYear() === zielJahr &&
+                    e.schicht_code !== "URLAUB" && e.schicht_code !== "KRANK");
+                let fehlt = target - saTermine.length;
+                if (fehlt <= 0) continue;
+                // Mögliche Sa-Daten im Zielmonat
+                const saDaten = [];
+                for (let t = 1; t <= new Date(zielJahr, zielMonatIdx + 1, 0).getDate(); t++) {
+                    const d = new Date(zielJahr, zielMonatIdx, t);
+                    if (d.getDay() === 6) saDaten.push(datumIso(d));
+                }
+                const saCode = ma.ist_minijobber ? "SAMSTAG_KURZ" : "SAMSTAG";
+                for (const saDatum of saDaten) {
+                    if (fehlt <= 0) break;
+                    const kw = getKW(new Date(saDatum));
+                    if (!istStundenKW[kw]) istStundenKW[kw] = {};
+                    if (istStundenKW[kw][ma.id] === undefined) istStundenKW[kw][ma.id] = 0;
+                    // Ist dieser Sa schon belegt (durch Muster oder Abwesenheit)?
+                    if (diensteProTag[`${ma.id}-${saDatum}`]) continue;
+                    // 6-Tage-Regel (vereinfacht: wir akzeptieren hier, Chefin justiert)
+                    // Minijob-Limit
+                    if (ma.ist_minijobber && (monatsStunden[ma.id] + (schichtStunden[saCode] || 0)) > 41.5) continue;
+                    // Wochen-Urlaub blockt Sa (Trick): Sa nur, wenn nicht Mo-Fr durchgehend G
+                    const wochenTage = [1,2,3,4,5].map(wt => {
+                        const dd = new Date(saDatum);
+                        dd.setDate(dd.getDate() - ((dd.getDay() - wt + 7) % 7));
+                        return datumIso(dd);
+                    });
+                    const alleG = wochenTage.every(iso => { const w = hatWunsch(ma.id, iso); return w && w.typ === "G"; });
+                    if (alleG) continue;
+                    vergebeLuecke(ma, saDatum, 6, saCode, kw, true);
+                    fehlt--;
+                }
+            }
+
+            console.log("Algorithmus fertig. Plan wird als Draft geladen (nicht gespeichert).");
+
+            // NICHT mehr automatisch in die DB speichern – der Plan geht als editierbarer Draft.
+            zeigeStatus("✅ Plan entworfen. Bitte überprüfen und '💾 Plan veröffentlichen' klicken.", true);
+
+            // Sortierung: anzeige_prio (Vollzeit zuerst), dann soll_stunden absteigend
+            mitarbeiter.sort((a, b) => (a.anzeige_prio||2) - (b.anzeige_prio||2) || b.soll_stunden - a.soll_stunden);
+
+            // Export-Variablen für den Excel-Export vorbelegen
+            exportMitarbeiter = mitarbeiter; exportPlan = fertigerPlan;
+            exportTage = new Date(zielJahr, zielMonatIdx + 1, 0).getDate();
+            exportMonat = zielMonat; exportJahr = zielJahr;
+
+            // Draft in Editor laden: jede Schicht ins draftPlan-Objekt
+            buildDraftFromPlanList(fertigerPlan);
+            originalPlan = {}; // Frisch generiert -> keine Originalzustände aus der DB
+            isDraftFresh = true; // Flag: wurde gerade generiert, originalPlan ist leer
+
+            // Anzeige aktualisieren
+            document.getElementById('btn-download').style.display = "block";
+            document.getElementById('btn-publish').style.display = "block";
+            anzeigeMonat = exportMonat; anzeigeJahr = exportJahr;
+            zeigeTabelle(exportJahr, exportMonat);
+        }
+
+        // Hilfsfunktion: Baut das draftPlan-Objekt aus einer Plan-Liste [{datum, schicht_code, mitarbeiter_id}]
+        function buildDraftFromPlanList(planList) {
+            draftPlan = {};
+            (planList || []).forEach(e => {
+                draftPlan[`${e.mitarbeiter_id}-${e.datum}`] = e.schicht_code;
+            });
+        }
+
+        // Hilfsfunktion: zählt Samstage in einem Monat
+        function countSamstageImMonat(jahr, monat) {
+            let count = 0;
+            const tage = new Date(jahr, monat, 0).getDate();
+            for (let t = 1; t <= tage; t++) {
+                if (new Date(jahr, monat - 1, t).getDay() === 6) count++;
+            }
+            return count;
+        }
+
+
+        // --- HTML TABELLE (EDITIERBAR - "Machtwort-Modus") ---
+        // Jede Zelle ist ein <select>. Sonntag-Spalten werden IMMER angezeigt.
+        async function zeigeTabelle(jahr, monat) {
+            const container = document.getElementById('pep-table-container');
+            const monateNamen = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+            anzeigeMonat = monat; anzeigeJahr = jahr;
+            container.innerHTML = '<p class="info-text">Lade aktuellen Dienstplan... ⏳</p>';
+
+            let startDatum = `${jahr}-${String(monat).padStart(2,'0')}-01`;
+            let tageImMonat = new Date(jahr, monat, 0).getDate();
+            let endDatum = `${jahr}-${String(monat).padStart(2,'0')}-${tageImMonat}`;
+
+            const [resMa, resPlan, resEvents] = await Promise.all([
+                dbClient.from('Mitarbeiter').select('*'),
+                dbClient.from('Dienstplan').select('*').gte('datum', startDatum).lte('datum', endDatum),
+                dbClient.from('Besondere_Tage').select('*').gte('datum', startDatum).lte('datum', endDatum)
+            ]);
+
+            if (resMa.error || resPlan.error) return container.innerHTML = '<p class="error">Fehler beim Laden.</p>';
+
+            const mitarbeiter = resMa.data.filter(ma => ma.schicht_profil !== "UNSICHTBAR");
+            const plan = resPlan.data; const events = resEvents.data || [];
+
+            // Wenn nicht frisch generiert: Draft aus DB aufbauen + Original speichern
+            if (!isDraftFresh) {
+                buildDraftFromPlanList(plan);
+                originalPlan = { ...draftPlan };
+            }
+
+            // Export-Variablen füllen
+            exportMitarbeiter = mitarbeiter;
+            exportPlan = Object.entries(draftPlan).map(([key, code]) => {
+                const datumStr = key.substring(key.indexOf('-') + 1);
+                const mid = key.substring(0, key.indexOf('-'));
+                return { mitarbeiter_id: mid, datum: datumStr, schicht_code: code };
+            });
+            exportEvents = events;
+            exportTage = tageImMonat; exportMonat = monat; exportJahr = jahr;
+
+            const navHtml = `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <button class="btn-small" onclick="monatWechseln(-1)">◀ Letzter</button>
+                <h3 id="plan-monat-titel" style="margin:0; font-size:16px; color:#007AFF;">${monateNamen[monat-1]} ${jahr}</h3>
+                <button class="btn-small" onclick="monatWechseln(1)">Nächster ▶</button>
+            </div>`;
+
+            if (plan.length === 0 && !isDraftFresh) {
+                container.innerHTML = navHtml + `<div class="empty-state">Für ${monateNamen[monat-1]} ${jahr} existiert noch kein Dienstplan.</div>`;
+                return;
+            }
+
+            const wochenTageKurz = ["SO", "MO", "DI", "MI", "DO", "FR", "SA"];
+            const farben = { "VOLL": "#e6f7ff", "SAMSTAG": "#fffbe6", "SAMSTAG_KURZ": "#ffe8cc", "NACHMITTAG": "#f6ffed", "FLEXIBEL": "#f9f0ff", "FEIERTAG": "#ffccc7", "NOTFALL": "#fff0f6", "URLAUB": "#d4edda", "KRANK": "#f8d7da", "GLEITZEIT": "#e2d9f3" };
+            const schichtOptionen = [
+                { v: "", label: "–" }, { v: "VOLL", label: "VOLL" }, { v: "NACHMITTAG", label: "NACHMITTAG" },
+                { v: "SAMSTAG", label: "SAMSTAG" }, { v: "SAMSTAG_KURZ", label: "SAMSTAG_KURZ" }, { v: "FLEXIBEL", label: "FLEXIBEL" }, { v: "NOTFALL", label: "NOTFALL" },
+                { v: "FEIERTAG", label: "FEIERTAG" }, { v: "URLAUB", label: "URLAUB" }, { v: "KRANK", label: "KRANK" }
+            ];
+
+            let html = '<div class="excel-container"><table class="excel-table">';
+            html += `<tr class="excel-title-row"><td colspan="40">Personalplan ${monateNamen[monat-1]} ${jahr}</td></tr>`;
+            html += `<tr class="excel-subtitle-row"><td colspan="40">Bearbeitungsmodus – Änderungen werden gelb markiert. Speichern mit '💾 Plan veröffentlichen'.</td></tr>`;
+
+            let tagZaehler = 1;
+            while (tagZaehler <= tageImMonat) {
+                let wocheTage = [];
+                for (let i = 0; i < 7; i++) {
+                    if (tagZaehler > tageImMonat) break;
+                    wocheTage.push(tagZaehler); tagZaehler++;
+                }
+                if (wocheTage.length === 0) break;
+
+                // Header Row 1 (Wochentag / Event)
+                html += `<tr class="excel-header-row"><td class="excel-name-col"></td>`;
+                wocheTage.forEach(tag => {
+                    let date = new Date(jahr, monat - 1, tag);
+                    const datumStr = `${jahr}-${String(monat).padStart(2,'0')}-${String(tag).padStart(2,'0')}`;
+                    const ev = events.find(e => e.datum === datumStr);
+                    let text = (ev && ev.titel) ? ev.titel : wochenTageKurz[date.getDay()];
+                    html += `<td>${text}</td>`;
+                });
+                html += `<td class="excel-sum-col" style="font-size: 10px;">Std.</td></tr>`;
+
+                // Header Row 2 (Datum)
+                html += `<tr class="excel-header-row"><td class="excel-name-col" style="border-bottom: 2px solid #000;">Name</td>`;
+                wocheTage.forEach(tag => { html += `<td style="border-bottom: 2px solid #000;">${String(tag).padStart(2,'0')}.</td>`; });
+                html += `<td style="border-bottom: 2px solid #000;"></td></tr>`;
+
+                // Mitarbeiter-Zeilen mit <select>
+                mitarbeiter.forEach(ma => {
+                    html += `<tr><td class="excel-name-col">${ma.name}</td>`;
+                    wocheTage.forEach(tag => {
+                        const datumStr = `${jahr}-${String(monat).padStart(2,'0')}-${String(tag).padStart(2,'0')}`;
+                        const key = `${ma.id}-${datumStr}`;
+                        const currentCode = draftPlan[key] || "";
+                        const originalCode = originalPlan[key] || "";
+                        const isChanged = currentCode !== originalCode;
+                        const bgStyle = currentCode && farben[currentCode] ? `background-color:${farben[currentCode]};` : '';
+                        const opts = schichtOptionen.map(o => `<option value="${o.v}" ${o.v === currentCode ? 'selected' : ''}>${o.label}</option>`).join('');
+                        html += `<td style="padding:2px; ${isChanged ? 'background-color:#fff3cd;' : ''}">
+                            <select class="editor-select ${isChanged ? 'changed' : ''}" style="${bgStyle}" onchange="onCellChange('${ma.id}', '${datumStr}', this)">${opts}</select>
+                        </td>`;
+                    });
+                    html += `<td class="excel-sum-col"></td></tr>`;
+                });
+
+                html += `<tr><td colspan="${wocheTage.length + 2}" style="border: none; height: 15px;"></td></tr>`;
+            }
+
+            html += '</table></div>';
+            html += `<div style="margin-top: 12px; font-size: 12px; color: #666;">ℹ️ Gelb hinterlegte Zellen wurden manuell geändert und sind noch nicht gespeichert.</div>`;
+            container.innerHTML = navHtml + html;
+            isDraftFresh = false;
+        }
+
+        // Wird beim Ändern einer Zelle aufgerufen
+        function onCellChange(maId, datumStr, selectEl) {
+            const key = `${maId}-${datumStr}`;
+            if (selectEl.value === "") delete draftPlan[key];
+            else draftPlan[key] = selectEl.value;
+
+            const original = originalPlan[key] || "";
+            const isChanged = (draftPlan[key] || "") !== original;
+            const farben = { "VOLL": "#e6f7ff", "SAMSTAG": "#fffbe6", "NACHMITTAG": "#f6ffed", "FLEXIBEL": "#f9f0ff", "FEIERTAG": "#ffccc7", "NOTFALL": "#fff0f6", "URLAUB": "#d4edda", "KRANK": "#f8d7da", "GLEITZEIT": "#e2d9f3" };
+            if (isChanged) {
+                selectEl.classList.add('changed');
+                selectEl.parentElement.style.backgroundColor = '#fff3cd';
+            } else {
+                selectEl.classList.remove('changed');
+                selectEl.parentElement.style.backgroundColor = draftPlan[key] && farben[draftPlan[key]] ? farben[draftPlan[key]] : '';
+            }
+            document.getElementById('btn-publish').style.display = 'block';
+        }
+
+        // Veröffentlicht den aktuellen Draft-Zustand in die Datenbank
+        async function veroeffentlichePlan() {
+            const btn = document.getElementById('btn-publish');
+            const anzahl = Object.keys(draftPlan).length;
+            if (anzahl === 0) return showAlert("Der Plan ist leer. Nichts zu speichern.");
+
+            showConfirm(`Plan veröffentlichen?\n${anzahl} Einträge werden in die Datenbank geschrieben. Bestehender Plan für diesen Zeitraum wird überschrieben.`, async () => {
+                btn.innerText = "Speichere..."; btn.disabled = true;
+
+                // Zeitraum des Drafts ermitteln (für Delete)
+                const daten = Object.keys(draftPlan).map(k => k.substring(k.indexOf('-') + 1)).sort();
+                const vonDatum = daten[0];
+                const bisDatum = daten[daten.length - 1];
+
+                const insertList = Object.entries(draftPlan).map(([key, code]) => {
+                    const datumStr = key.substring(key.indexOf('-') + 1);
+                    const mid = key.substring(0, key.indexOf('-'));
+                    return { mitarbeiter_id: mid, datum: datumStr, schicht_code: code };
+                });
+
+                // Delete + Insert
+                const { error: errDel } = await dbClient.from('Dienstplan').delete().gte('datum', vonDatum).lte('datum', bisDatum);
+                if (errDel) { btn.innerText = "💾 Plan veröffentlichen"; btn.disabled = false; return showAlert("Fehler beim Löschen des alten Plans: " + errDel.message); }
+
+                const { error: errIns } = await dbClient.from('Dienstplan').insert(insertList);
+                btn.innerText = "💾 Plan veröffentlichen"; btn.disabled = false;
+                if (errIns) return showAlert("Fehler beim Speichern: " + errIns.message);
+
+                // Original auf aktuellen Stand bringen -> keine Änderungen mehr gelb
+                originalPlan = { ...draftPlan };
+                showAlert(`✅ Plan veröffentlicht! ${insertList.length} Einträge gespeichert.`);
+                zeigeStatus("✅ Plan erfolgreich veröffentlicht.", true);
+                document.getElementById('btn-publish').style.display = 'none';
+                zeigeTabelle(anzeigeJahr, anzeigeMonat);
+            });
+        }
+
+        // 🧹 Alte Pläne aufräumen (>60 Tage)
+        function raeumeAltePlaeneAuf() {
+            showConfirm("Alle Dienstplan-Einträge älter als 60 Tage unwiderruflich löschen?\n\nDiese Aktion kann nicht rückgängig gemacht werden.", async () => {
+                const cutoff = new Date();
+                cutoff.setDate(cutoff.getDate() - 60);
+                const cutoffStr = cutoff.toISOString().split('T')[0];
+
+                const { data, error } = await dbClient.from('Dienstplan').delete().lt('datum', cutoffStr).select('id');
+                if (error) return showAlert("Fehler beim Aufräumen: " + error.message);
+                showAlert(`✅ Aufgeräumt! ${data ? data.length : 0} Einträge gelöscht (vor dem ${cutoffStr}).`);
+                zeigeTabelle(anzeigeJahr, anzeigeMonat);
+            });
+        }
+
+        // --- EXCEL EXPORT (V3: Nummerierung, Sonntag sichtbar, U/K/F, Highlighting) ---
+        async function downloadExcel() {
+            const workbook = new ExcelJS.Workbook();
+            const sheet = workbook.addWorksheet('Personalplan', { views: [{ showGridLines: false }] });
+
+            // Abwesenheits-Codes (Text, der in die Zelle kommt)
+            const abwesenheitsCode = { "URLAUB": "U", "KRANK": "K", "FEIERTAG": "F" };
+            // Schicht-Stunden-Werte
+            const stundenMap = { "VOLL": 8.0, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "NACHMITTAG": 5.5, "FLEXIBEL": 5.0, "NOTFALL": 5.0, "URLAUB": 8.0, "KRANK": 8.0, "FEIERTAG": 8.0 };
+            const zeitLabel = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "SAMSTAG_KURZ": "12-18", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)" };
+            // ARGB-Farben
+            const excelFarben = { "VOLL": "FFE6F7FF", "SAMSTAG": "FFFFFBE6", "SAMSTAG_KURZ": "FFFFE8CC", "NACHMITTAG": "FFF6FFED", "FLEXIBEL": "FFF9F0FF", "NOTFALL": "FFFFF0F6", "FEIERTAG": "FFFFCCC7", "URLAUB": "FFD4EDDA", "KRANK": "FFF8D7DA", "GLEITZEIT": "FFE2D9F3" };
+            const wochenTage = ["SO", "MO", "DI", "MI", "DO", "FR", "SA"];
+            const monate = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
+
+            sheet.getCell('A1').value = "Personalplan"; sheet.getCell('A1').font = { size: 14, bold: true };
+            sheet.getCell('A2').value = monate[exportMonat - 1] + " " + exportJahr; sheet.getCell('A2').font = { size: 12 };
+
+            // Spalte A: Nr, Spalte B: Name, ab C: Tage, letzte Spalte: Wochenstunden, letzte+1: Name
+            sheet.getColumn(1).width = 5;   // Nr.
+            sheet.getColumn(2).width = 16;  // Name
+            // Tagesspalten dynamisch
+
+            let currentRow = 4; let tagZaehler = 1; let nummerierung = 0;
+
+            while (tagZaehler <= exportTage) {
+                let wocheTage = [];
+                // 7 Tage pro Woche (Sonntag bleibt sichtbar!)
+                for (let i = 0; i < 7; i++) {
+                    if (tagZaehler > exportTage) break;
+                    wocheTage.push(tagZaehler); tagZaehler++;
+                }
+                if (wocheTage.length === 0) break;
+
+                // Tagesspalten-Breite setzen
+                wocheTage.forEach((tag, idx) => {
+                    sheet.getColumn(3 + idx).width = 13;
+                });
+
+                // Wochentags-Header
+                let rowWT = sheet.getRow(currentRow);
+                rowWT.getCell(1).value = ""; rowWT.getCell(2).value = "";
+                rowWT.getCell(1).font = { bold: true };
+                wocheTage.forEach((tag, idx) => {
+                    let date = new Date(exportJahr, exportMonat - 1, tag);
+                    const datumStr = `${exportJahr}-${String(exportMonat).padStart(2,'0')}-${String(tag).padStart(2,'0')}`;
+                    const ev = exportEvents.find(e => e.datum === datumStr);
+                    let label = (ev && ev.titel) ? ev.titel : wochenTage[date.getDay()];
+                    let cell = rowWT.getCell(3 + idx);
+                    cell.value = label;
+                    cell.font = { bold: true, size: (ev && ev.titel) ? 8 : 11 };
+                    cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                    cell.border = { top:{style:'thin'}, bottom:{style:'thin'}, left:{style:'thin'}, right:{style:'thin'} };
+                    // Sonntage grau hinterlegen
+                    if (date.getDay() === 0) cell.fill = { type:'pattern', pattern:'solid', fgColor:{argb:'FFEEEEEE'} };
+                });
+                let sumCellH = rowWT.getCell(3 + wocheTage.length);
+                sumCellH.value = "Std."; sumCellH.font = { bold: true, size: 10 };
+                sumCellH.alignment = { horizontal: 'center' };
+
+                // Datum-Header
+                let rowDatum = sheet.getRow(currentRow + 1);
+                rowDatum.getCell(2).value = "Name"; rowDatum.getCell(2).font = { bold: true };
+                rowDatum.getCell(2).border = { top:{style:'thin'}, bottom:{style:'thin'}, left:{style:'thin'}, right:{style:'thin'} };
+                wocheTage.forEach((tag, idx) => {
+                    let cell = rowDatum.getCell(3 + idx);
+                    cell.value = `${String(tag).padStart(2,'0')}.`;
+                    cell.alignment = { horizontal: 'center' };
+                    cell.border = { top:{style:'thin'}, bottom:{style:'thin'}, left:{style:'thin'}, right:{style:'thin'} };
+                    let date = new Date(exportJahr, exportMonat - 1, tag);
+                    if (date.getDay() === 0) cell.fill = { type:'pattern', pattern:'solid', fgColor:{argb:'FFEEEEEE'} };
+                });
+                rowDatum.getCell(3 + wocheTage.length).border = { top:{style:'thin'}, bottom:{style:'thin'} };
+
+                currentRow += 2;
+
+                // Mitarbeiter-Zeilen
+                exportMitarbeiter.forEach(ma => {
+                    nummerierung++;
+                    let row = sheet.getRow(currentRow);
+                    row.getCell(1).value = nummerierung; row.getCell(1).alignment = { horizontal: 'center' };
+                    row.getCell(1).font = { bold: true };
+                    row.getCell(2).value = ma.name; row.getCell(2).font = { bold: true };
+                    row.getCell(2).border = { top:{style:'thin'}, bottom:{style:'thin'}, left:{style:'thin'}, right:{style:'thin'} };
+                    let wochenStunden = 0;
+
+                    wocheTage.forEach((tag, idx) => {
+                        const col = 3 + idx;
+                        const datumStr = `${exportJahr}-${String(exportMonat).padStart(2,'0')}-${String(tag).padStart(2,'0')}`;
+                        const schicht = exportPlan.find(s => s.mitarbeiter_id === ma.id && s.datum === datumStr);
+                        let cell = row.getCell(col);
+                        cell.border = { top:{style:'thin'}, bottom:{style:'thin'}, left:{style:'thin'}, right:{style:'thin'} };
+                        cell.alignment = { horizontal: 'center' };
+
+                        // Sonntag grau hinterlegen (auch leer)
+                        let date = new Date(exportJahr, exportMonat - 1, tag);
+                        if (date.getDay() === 0 && (!schicht || schicht.schicht_code === "")) {
+                            cell.fill = { type:'pattern', pattern:'solid', fgColor:{argb:'FFEEEEEE'} };
+                        }
+
+                        if (schicht && schicht.schicht_code) {
+                            const code = schicht.schicht_code;
+                            // Abwesenheiten: nur Buchstabe (U/K/F)
+                            if (abwesenheitsCode[code]) {
+                                cell.value = abwesenheitsCode[code];
+                                cell.font = { bold: true };
+                                wochenStunden += (stundenMap[code] || 8.0);
+                            } else if (code === "GLEITZEIT") {
+                                cell.value = "GL"; cell.font = { color:{argb:'FF888888'} };
+                            } else {
+                                // Reguläre Schicht: Zeit-Label
+                                cell.value = zeitLabel[code] || code;
+                                if (stundenMap[code]) wochenStunden += stundenMap[code];
+                            }
+                            // Farbe setzen (außer Sonntag-Sonderlocke bleibt Sonntag grau)
+                            if (excelFarben[code] && date.getDay() !== 0) {
+                                cell.fill = { type:'pattern', pattern:'solid', fgColor:{argb: excelFarben[code]} };
+                            }
+                            // HIGHLIGHTING: updated_at > created_at => gelb
+                            if (schicht.updated_at && schicht.created_at && new Date(schicht.updated_at) > new Date(schicht.created_at)) {
+                                cell.fill = { type:'pattern', pattern:'solid', fgColor:{argb:'FFFFEB9C'} };
+                            }
+                        }
+                    });
+
+                    // Wochenstunden
+                    let sumCell = row.getCell(3 + wocheTage.length);
+                    sumCell.value = wochenStunden > 0 ? parseFloat(wochenStunden.toFixed(1)) : "";
+                    sumCell.font = { bold: true }; sumCell.alignment = { horizontal: 'center' };
+                    sumCell.border = { top:{style:'thin'}, bottom:{style:'thin'}, left:{style:'thin'}, right:{style:'thin'} };
+
+                    currentRow++;
+                });
+                // Nummerierung pro Woche zurücksetzen (falls gewünscht fortlaufend -> löschen)
+                // nummerierung = 0;  // auskommentiert = fortlaufend über alle Wochen
+                currentRow += 2;
+            }
+
+            const buffer = await workbook.xlsx.writeBuffer();
+            const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a'); a.href = url; a.download = `PEP_System_${monate[exportMonat - 1]}_${exportJahr}.xlsx`; a.click();
+            window.URL.revokeObjectURL(url);
+        }
+    </script>
+</body>
+</html>

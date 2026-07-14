@@ -676,22 +676,68 @@
         }
 
 
+        // Berechnet die anzuzeigenden Wochen für einen Monat: echte KW (Mo-Sa),
+        // mit Grenztagen über Monatswechsel hinweg. OFFEN_SO-Sonntage werden als
+        // eigener Mini-Block hinter der jeweiligen Woche eingefügt.
+        // Liefert Array von Wochen; jede Woche = Array von {tag, monat, jahr, iso, isSonntag}.
+        function berechneWochen(jahr, monat, events) {
+            const evSet = new Set((events || []).filter(e => e.kategorie === 'OFFEN_SO').map(e => e.datum));
+            const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+            // 1. erster Montag am oder vor dem 1.
+            const erster = new Date(jahr, monat - 1, 1);
+            const dow1 = erster.getDay() === 0 ? 7 : erster.getDay();
+            const firstMo = new Date(jahr, monat - 1, 1 - (dow1 - 1));
+            // 2. letzter Samstag im oder nach dem letzten Tag des Monats
+            const tageImMonat = new Date(jahr, monat, 0).getDate();
+            const letzter = new Date(jahr, monat - 1, tageImMonat);
+            const dowL = letzter.getDay() === 0 ? 7 : letzter.getDay();
+            const lastSa = new Date(jahr, monat - 1, tageImMonat + (6 - dowL));
+            // 3. Woche für Woche (Mo-Sa) durchlaufen
+            const wochen = [];
+            const cur = new Date(firstMo);
+            while (cur <= lastSa) {
+                const woche = [];
+                for (let i = 0; i < 6; i++) { // Mo-Sa
+                    woche.push({ tag: cur.getDate(), monat: cur.getMonth() + 1, jahr: cur.getFullYear(), iso: iso(cur), isSonntag: false });
+                    cur.setDate(cur.getDate() + 1);
+                }
+                wochen.push(woche);
+                // Sonntag danach: OFFEN_SO → eigener Mini-Block
+                const soIso = iso(cur);
+                if (evSet.has(soIso)) {
+                    wochen.push([{ tag: cur.getDate(), monat: cur.getMonth() + 1, jahr: cur.getFullYear(), iso: soIso, isSonntag: true }]);
+                }
+                cur.setDate(cur.getDate() + 1); // Sonntag überspringen
+            }
+            return wochen;
+        }
+
+
         // --- HTML TABELLE (EDITIERBAR - "Machtwort-Modus") ---
-        // Jede Zelle ist ein <select>. Sonntag-Spalten werden IMMER angezeigt.
+        // Wochen = Mo-Sa (echte KW), Grenztage inklusive. OFFEN_SO-So = eigener Block.
         async function zeigeTabelle(jahr, monat) {
             const container = document.getElementById('pep-table-container');
             const monateNamen = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+            const monateKurz = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
+            const wochenTageKurz = ["SO", "MO", "DI", "MI", "DO", "FR", "SA"];
             anzeigeMonat = monat; anzeigeJahr = jahr;
             container.innerHTML = '<p class="info-text">Lade aktuellen Dienstplan... ⏳</p>';
 
-            let startDatum = `${jahr}-${String(monat).padStart(2,'0')}-01`;
-            let tageImMonat = new Date(jahr, monat, 0).getDate();
-            let endDatum = `${jahr}-${String(monat).padStart(2,'0')}-${tageImMonat}`;
+            // 1. Events für diesen Monat laden (für berechneWochen brauchen wir OFFEN_SO-So)
+            //    Wir laden einen Puffer rund um den Monat, damit Grenz-Events auch erfasst werden.
+            const tageImMonat = new Date(jahr, monat, 0).getDate();
+            const firstMoOffset = (() => { const d = new Date(jahr, monat-1, 1); const w = d.getDay()===0?7:d.getDay(); return -(w-1); })();
+            const pufferStart = new Date(jahr, monat-1, 1 + firstMoOffset);
+            const dowL = new Date(jahr, monat-1, tageImMonat).getDay(); const dowL7 = dowL===0?7:dowL;
+            const pufferEnde = new Date(jahr, monat-1, tageImMonat + (6 - dowL7) + 1); // +Sonntag
+            const isoStr = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+            const rangeStart = isoStr(pufferStart);
+            const rangeEnd = isoStr(pufferEnde);
 
             const [resMa, resPlan, resEvents] = await Promise.all([
                 dbClient.from('Mitarbeiter').select('*'),
-                dbClient.from('Dienstplan').select('*').gte('datum', startDatum).lte('datum', endDatum),
-                dbClient.from('Besondere_Tage').select('*').gte('datum', startDatum).lte('datum', endDatum)
+                dbClient.from('Dienstplan').select('*').gte('datum', rangeStart).lte('datum', rangeEnd),
+                dbClient.from('Besondere_Tage').select('*').gte('datum', rangeStart).lte('datum', rangeEnd)
             ]);
 
             if (resMa.error || resPlan.error) return container.innerHTML = '<p class="error">Fehler beim Laden.</p>';
@@ -704,6 +750,9 @@
                 buildDraftFromPlanList(plan);
                 originalPlan = { ...draftPlan };
             }
+
+            // Wochen berechnen (echte KW, Mo-Sa, Grenztage inklusive)
+            const wochen = berechneWochen(jahr, monat, events);
 
             // Export-Variablen füllen
             exportMitarbeiter = mitarbeiter;
@@ -721,12 +770,11 @@
                 <button class="btn-small" onclick="monatWechseln(1)">Nächster ▶</button>
             </div>`;
 
-            if (plan.length === 0 && !isDraftFresh) {
+            if (plan.length === 0 && !isDraftFresh && Object.keys(draftPlan).length === 0) {
                 container.innerHTML = navHtml + `<div class="empty-state">Für ${monateNamen[monat-1]} ${jahr} existiert noch kein Dienstplan.</div>`;
                 return;
             }
 
-            const wochenTageKurz = ["SO", "MO", "DI", "MI", "DO", "FR", "SA"];
             const farben = { "VOLL": "#e6f7ff", "SAMSTAG": "#fffbe6", "SAMSTAG_KURZ": "#ffe8cc", "NACHMITTAG": "#f6ffed", "FLEXIBEL": "#f9f0ff", "FEIERTAG": "#ffccc7", "NOTFALL": "#fff0f6", "URLAUB": "#d4edda", "KRANK": "#f8d7da", "GLEITZEIT": "#e2d9f3" };
             const schichtOptionen = [
                 { v: "", label: "–" }, { v: "VOLL", label: "VOLL" }, { v: "NACHMITTAG", label: "NACHMITTAG" },
@@ -734,58 +782,62 @@
                 { v: "FEIERTAG", label: "FEIERTAG" }, { v: "URLAUB", label: "URLAUB" }, { v: "KRANK", label: "KRANK" }
             ];
 
+            // Für Spaltenzahl (Standardwoche = 6 Tage, Sonntag-Mini = 1 Tag)
+            const maxTage = 6; // feste Spaltenzahl für konsistentes Layout (wie PEP)
             let html = '<div class="excel-container"><table class="excel-table">';
             html += `<tr class="excel-title-row"><td colspan="40">Personalplan ${monateNamen[monat-1]} ${jahr}</td></tr>`;
             html += `<tr class="excel-subtitle-row"><td colspan="40">Bearbeitungsmodus – Änderungen werden gelb markiert. Speichern mit '💾 Plan veröffentlichen'.</td></tr>`;
 
-            let tagZaehler = 1;
-            while (tagZaehler <= tageImMonat) {
-                let wocheTage = [];
-                for (let i = 0; i < 7; i++) {
-                    if (tagZaehler > tageImMonat) break;
-                    wocheTage.push(tagZaehler); tagZaehler++;
-                }
-                if (wocheTage.length === 0) break;
+            // Pro Woche rendern
+            wochen.forEach(woche => {
+                const tage = woche.length; // 1 (Sonntag) bis 6 (Mo-Sa)
 
                 // Header Row 1 (Wochentag / Event)
                 html += `<tr class="excel-header-row"><td class="excel-name-col"></td>`;
-                wocheTage.forEach(tag => {
-                    let date = new Date(jahr, monat - 1, tag);
-                    const datumStr = `${jahr}-${String(monat).padStart(2,'0')}-${String(tag).padStart(2,'0')}`;
-                    const ev = events.find(e => e.datum === datumStr);
+                woche.forEach(d => {
+                    const ev = events.find(e => e.datum === d.iso);
+                    const date = new Date(d.jahr, d.monat - 1, d.tag);
                     let text = (ev && ev.titel) ? ev.titel : wochenTageKurz[date.getDay()];
                     html += `<td>${text}</td>`;
                 });
+                for (let i = tage; i < maxTage; i++) html += `<td></td>`;
                 html += `<td class="excel-sum-col" style="font-size: 10px;">Std.</td></tr>`;
 
-                // Header Row 2 (Datum)
+                // Header Row 2 (Datum, mit Grenztag-Markierung)
                 html += `<tr class="excel-header-row"><td class="excel-name-col" style="border-bottom: 2px solid #000;">Name</td>`;
-                wocheTage.forEach(tag => { html += `<td style="border-bottom: 2px solid #000;">${String(tag).padStart(2,'0')}.</td>`; });
+                woche.forEach(d => {
+                    const isGrenztag = d.monat !== monat;
+                    const style = isGrenztag ? 'border-bottom: 2px solid #000; background-color:#fafafa; color:#999;' : 'border-bottom: 2px solid #000;';
+                    html += `<td style="${style}">${String(d.tag).padStart(2,'0')}. ${monateKurz[d.monat-1]}</td>`;
+                });
+                for (let i = tage; i < maxTage; i++) html += `<td style="border-bottom: 2px solid #000;"></td>`;
                 html += `<td style="border-bottom: 2px solid #000;"></td></tr>`;
 
                 // Mitarbeiter-Zeilen mit <select>
                 mitarbeiter.forEach(ma => {
                     html += `<tr><td class="excel-name-col">${ma.name}</td>`;
-                    wocheTage.forEach(tag => {
-                        const datumStr = `${jahr}-${String(monat).padStart(2,'0')}-${String(tag).padStart(2,'0')}`;
-                        const key = `${ma.id}-${datumStr}`;
+                    woche.forEach(d => {
+                        const key = `${ma.id}-${d.iso}`;
                         const currentCode = draftPlan[key] || "";
                         const originalCode = originalPlan[key] || "";
                         const isChanged = currentCode !== originalCode;
+                        const isGrenztag = d.monat !== monat;
                         const bgStyle = currentCode && farben[currentCode] ? `background-color:${farben[currentCode]};` : '';
                         const opts = schichtOptionen.map(o => `<option value="${o.v}" ${o.v === currentCode ? 'selected' : ''}>${o.label}</option>`).join('');
-                        html += `<td style="padding:2px; ${isChanged ? 'background-color:#fff3cd;' : ''}">
-                            <select class="editor-select ${isChanged ? 'changed' : ''}" style="${bgStyle}" onchange="onCellChange('${ma.id}', '${datumStr}', this)">${opts}</select>
+                        const cellStyle = isChanged ? 'background-color:#fff3cd;' : (isGrenztag ? 'background-color:#fafafa;' : '');
+                        html += `<td style="padding:2px; ${cellStyle}">
+                            <select class="editor-select ${isChanged ? 'changed' : ''}" style="${bgStyle}" onchange="onCellChange('${ma.id}', '${d.iso}', this)">${opts}</select>
                         </td>`;
                     });
+                    for (let i = tage; i < maxTage; i++) html += `<td></td>`;
                     html += `<td class="excel-sum-col"></td></tr>`;
                 });
 
-                html += `<tr><td colspan="${wocheTage.length + 2}" style="border: none; height: 15px;"></td></tr>`;
-            }
+                html += `<tr><td colspan="${maxTage + 2}" style="border: none; height: 15px;"></td></tr>`;
+            });
 
             html += '</table></div>';
-            html += `<div style="margin-top: 12px; font-size: 12px; color: #666;">ℹ️ Gelb hinterlegte Zellen wurden manuell geändert und sind noch nicht gespeichert.</div>`;
+            html += `<div style="margin-top: 12px; font-size: 12px; color: #666;">ℹ️ Gelb hinterlegte Zellen wurden manuell geändert und sind noch nicht gespeichert. Graue Tage gehören zum Vormonat/Folgemonat (volle Woche).</div>`;
             container.innerHTML = navHtml + html;
             isDraftFresh = false;
         }
@@ -860,143 +912,134 @@
             });
         }
 
-        // --- EXCEL EXPORT (V3: Nummerierung, Sonntag sichtbar, U/K/F, Highlighting) ---
+        // --- EXCEL EXPORT (V4: PEP-Design, 2 Spalten/Tag, Mo-Sa Wochen, Grenztage) ---
         async function downloadExcel() {
             const workbook = new ExcelJS.Workbook();
             const sheet = workbook.addWorksheet('Personalplan', { views: [{ showGridLines: false }] });
 
-            // Abwesenheits-Codes (Text, der in die Zelle kommt)
             const abwesenheitsCode = { "URLAUB": "U", "KRANK": "K", "FEIERTAG": "F" };
-            // Schicht-Stunden-Werte
             const stundenMap = { "VOLL": 8.0, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "NACHMITTAG": 5.5, "FLEXIBEL": 5.0, "NOTFALL": 5.0, "URLAUB": 8.0, "KRANK": 8.0, "FEIERTAG": 8.0 };
             const zeitLabel = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "SAMSTAG_KURZ": "12-18", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)" };
-            // ARGB-Farben
             const excelFarben = { "VOLL": "FFE6F7FF", "SAMSTAG": "FFFFFBE6", "SAMSTAG_KURZ": "FFFFE8CC", "NACHMITTAG": "FFF6FFED", "FLEXIBEL": "FFF9F0FF", "NOTFALL": "FFFFF0F6", "FEIERTAG": "FFFFCCC7", "URLAUB": "FFD4EDDA", "KRANK": "FFF8D7DA", "GLEITZEIT": "FFE2D9F3" };
             const wochenTage = ["SO", "MO", "DI", "MI", "DO", "FR", "SA"];
             const monate = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
+            const duenn = { top:{style:'thin'}, bottom:{style:'thin'}, left:{style:'thin'}, right:{style:'thin'} };
+
+            // Wochen berechnen (echte KW, Mo-Sa, Grenztage inkl.)
+            const wochen = berechneWochen(exportJahr, exportMonat, exportEvents);
+            // Spaltenlayout: [A: Nr] [B: Name] [C..: pro Tag 2 Spalten (Zeit,Std)] [Std-Summe] [Name]
+            // Standardwoche = 6 Tage. Wir fixieren die Spaltenbreiten für 6 Tage (max).
+            sheet.getColumn(1).width = 5;   // Nr.
+            sheet.getColumn(2).width = 16;  // Name
+            for (let i = 0; i < 6; i++) { sheet.getColumn(3 + i*2).width = 11; sheet.getColumn(4 + i*2).width = 6; } // Zeit, Std
+            const sumCol = 3 + 6*2;         // 15
+            const nameEndCol = sumCol + 1;  // 16
+            sheet.getColumn(sumCol).width = 8;
+            sheet.getColumn(nameEndCol).width = 16;
 
             sheet.getCell('A1').value = "Personalplan"; sheet.getCell('A1').font = { size: 14, bold: true };
             sheet.getCell('A2').value = monate[exportMonat - 1] + " " + exportJahr; sheet.getCell('A2').font = { size: 12 };
 
-            // Spalte A: Nr, Spalte B: Name, ab C: Tage, letzte Spalte: Wochenstunden, letzte+1: Name
-            sheet.getColumn(1).width = 5;   // Nr.
-            sheet.getColumn(2).width = 16;  // Name
-            // Tagesspalten dynamisch
+            let currentRow = 4; let nummerierung = 0;
 
-            let currentRow = 4; let tagZaehler = 1; let nummerierung = 0;
+            wochen.forEach(woche => {
+                const tage = woche.length; // 1 (SO) bis 6 (Mo-Sa)
 
-            while (tagZaehler <= exportTage) {
-                let wocheTage = [];
-                // 7 Tage pro Woche (Sonntag bleibt sichtbar!)
-                for (let i = 0; i < 7; i++) {
-                    if (tagZaehler > exportTage) break;
-                    wocheTage.push(tagZaehler); tagZaehler++;
-                }
-                if (wocheTage.length === 0) break;
-
-                // Tagesspalten-Breite setzen
-                wocheTage.forEach((tag, idx) => {
-                    sheet.getColumn(3 + idx).width = 13;
-                });
-
-                // Wochentags-Header
-                let rowWT = sheet.getRow(currentRow);
+                // --- Header Reihe 1: Wochentag / Event (gemerged über 2 Spalten je Tag) ---
+                const rowWT = sheet.getRow(currentRow);
                 rowWT.getCell(1).value = ""; rowWT.getCell(2).value = "";
-                rowWT.getCell(1).font = { bold: true };
-                wocheTage.forEach((tag, idx) => {
-                    let date = new Date(exportJahr, exportMonat - 1, tag);
-                    const datumStr = `${exportJahr}-${String(exportMonat).padStart(2,'0')}-${String(tag).padStart(2,'0')}`;
-                    const ev = exportEvents.find(e => e.datum === datumStr);
-                    let label = (ev && ev.titel) ? ev.titel : wochenTage[date.getDay()];
-                    let cell = rowWT.getCell(3 + idx);
-                    cell.value = label;
-                    cell.font = { bold: true, size: (ev && ev.titel) ? 8 : 11 };
-                    cell.alignment = { horizontal: 'center', vertical: 'middle' };
-                    cell.border = { top:{style:'thin'}, bottom:{style:'thin'}, left:{style:'thin'}, right:{style:'thin'} };
-                    // Sonntage grau hinterlegen
-                    if (date.getDay() === 0) cell.fill = { type:'pattern', pattern:'solid', fgColor:{argb:'FFEEEEEE'} };
+                woche.forEach((d, idx) => {
+                    const col = 3 + idx * 2;
+                    const date = new Date(d.jahr, d.monat - 1, d.tag);
+                    const ev = exportEvents.find(e => e.datum === d.iso);
+                    const label = (ev && ev.titel) ? ev.titel : wochenTage[date.getDay()];
+                    sheet.mergeCells(currentRow, col, currentRow, col + 1);
+                    const c = rowWT.getCell(col);
+                    c.value = label;
+                    c.font = { bold: true, size: (ev && ev.titel) ? 8 : 11 };
+                    c.alignment = { horizontal: 'center', vertical: 'middle' };
+                    c.border = duenn;
+                    rowWT.getCell(col + 1).border = duenn;
                 });
-                let sumCellH = rowWT.getCell(3 + wocheTage.length);
-                sumCellH.value = "Std."; sumCellH.font = { bold: true, size: 10 };
-                sumCellH.alignment = { horizontal: 'center' };
+                // Leere Header-Zellen für fehlende Tage auffüllen (nur bei SO-Mini-Woche)
+                for (let i = tage; i < 6; i++) {
+                    const col = 3 + i * 2;
+                    rowWT.getCell(col).border = duenn; rowWT.getCell(col + 1).border = duenn;
+                }
+                const sumH = rowWT.getCell(sumCol); sumH.value = "Std."; sumH.font = { bold: true, size: 10 }; sumH.alignment = { horizontal: 'center' };
 
-                // Datum-Header
-                let rowDatum = sheet.getRow(currentRow + 1);
-                rowDatum.getCell(2).value = "Name"; rowDatum.getCell(2).font = { bold: true };
-                rowDatum.getCell(2).border = { top:{style:'thin'}, bottom:{style:'thin'}, left:{style:'thin'}, right:{style:'thin'} };
-                wocheTage.forEach((tag, idx) => {
-                    let cell = rowDatum.getCell(3 + idx);
-                    cell.value = `${String(tag).padStart(2,'0')}.`;
-                    cell.alignment = { horizontal: 'center' };
-                    cell.border = { top:{style:'thin'}, bottom:{style:'thin'}, left:{style:'thin'}, right:{style:'thin'} };
-                    let date = new Date(exportJahr, exportMonat - 1, tag);
-                    if (date.getDay() === 0) cell.fill = { type:'pattern', pattern:'solid', fgColor:{argb:'FFEEEEEE'} };
+                // --- Header Reihe 2: Datum (gemerged über 2 Spalten je Tag) ---
+                const rowDatum = sheet.getRow(currentRow + 1);
+                const nameH = rowDatum.getCell(2); nameH.value = "Name"; nameH.font = { bold: true }; nameH.border = duenn;
+                woche.forEach((d, idx) => {
+                    const col = 3 + idx * 2;
+                    const isGrenztag = d.monat !== exportMonat;
+                    sheet.mergeCells(currentRow + 1, col, currentRow + 1, col + 1);
+                    const c = rowDatum.getCell(col);
+                    c.value = `${String(d.tag).padStart(2,'0')}. ${monate[d.monat - 1]}`;
+                    c.alignment = { horizontal: 'center' };
+                    c.border = duenn; rowDatum.getCell(col + 1).border = duenn;
+                    if (isGrenztag) { c.font = { color: { argb: 'FF999999' } }; c.fill = { type:'pattern', pattern:'solid', fgColor:{argb:'FFFAFAFA'} }; }
                 });
-                rowDatum.getCell(3 + wocheTage.length).border = { top:{style:'thin'}, bottom:{style:'thin'} };
+                for (let i = tage; i < 6; i++) {
+                    const col = 3 + i * 2;
+                    rowDatum.getCell(col).border = duenn; rowDatum.getCell(col + 1).border = duenn;
+                }
+                rowDatum.getCell(sumCol).border = duenn;
 
                 currentRow += 2;
 
-                // Mitarbeiter-Zeilen
+                // --- MA-Zeilen ---
                 exportMitarbeiter.forEach(ma => {
                     nummerierung++;
-                    let row = sheet.getRow(currentRow);
-                    row.getCell(1).value = nummerierung; row.getCell(1).alignment = { horizontal: 'center' };
-                    row.getCell(1).font = { bold: true };
-                    row.getCell(2).value = ma.name; row.getCell(2).font = { bold: true };
-                    row.getCell(2).border = { top:{style:'thin'}, bottom:{style:'thin'}, left:{style:'thin'}, right:{style:'thin'} };
+                    const row = sheet.getRow(currentRow);
+                    const nrCell = row.getCell(1); nrCell.value = nummerierung; nrCell.alignment = { horizontal:'center' }; nrCell.font = { bold:true }; nrCell.border = duenn;
+                    const nameCell = row.getCell(2); nameCell.value = ma.name; nameCell.font = { bold:true }; nameCell.border = duenn;
                     let wochenStunden = 0;
 
-                    wocheTage.forEach((tag, idx) => {
-                        const col = 3 + idx;
-                        const datumStr = `${exportJahr}-${String(exportMonat).padStart(2,'0')}-${String(tag).padStart(2,'0')}`;
-                        const schicht = exportPlan.find(s => s.mitarbeiter_id === ma.id && s.datum === datumStr);
-                        let cell = row.getCell(col);
-                        cell.border = { top:{style:'thin'}, bottom:{style:'thin'}, left:{style:'thin'}, right:{style:'thin'} };
-                        cell.alignment = { horizontal: 'center' };
-
-                        // Sonntag grau hinterlegen (auch leer)
-                        let date = new Date(exportJahr, exportMonat - 1, tag);
-                        if (date.getDay() === 0 && (!schicht || schicht.schicht_code === "")) {
-                            cell.fill = { type:'pattern', pattern:'solid', fgColor:{argb:'FFEEEEEE'} };
-                        }
+                    woche.forEach((d, idx) => {
+                        const col = 3 + idx * 2;
+                        const schicht = exportPlan.find(s => s.mitarbeiter_id === ma.id && s.datum === d.iso);
+                        const zZeit = row.getCell(col); const zStd = row.getCell(col + 1);
+                        zZeit.border = duenn; zStd.border = duenn;
+                        zZeit.alignment = { horizontal:'center' }; zStd.alignment = { horizontal:'center' };
 
                         if (schicht && schicht.schicht_code) {
                             const code = schicht.schicht_code;
-                            // Abwesenheiten: nur Buchstabe (U/K/F)
                             if (abwesenheitsCode[code]) {
-                                cell.value = abwesenheitsCode[code];
-                                cell.font = { bold: true };
+                                zZeit.value = abwesenheitsCode[code]; zZeit.font = { bold:true };
+                                zStd.value = stundenMap[code] || 8.0;
                                 wochenStunden += (stundenMap[code] || 8.0);
                             } else if (code === "GLEITZEIT") {
-                                cell.value = "GL"; cell.font = { color:{argb:'FF888888'} };
+                                zZeit.value = "GL"; zZeit.font = { color:{argb:'FF888888'} };
+                                zStd.value = 0;
                             } else {
-                                // Reguläre Schicht: Zeit-Label
-                                cell.value = zeitLabel[code] || code;
-                                if (stundenMap[code]) wochenStunden += stundenMap[code];
+                                zZeit.value = zeitLabel[code] || code;
+                                if (stundenMap[code]) { zStd.value = stundenMap[code]; wochenStunden += stundenMap[code]; }
                             }
-                            // Farbe setzen (außer Sonntag-Sonderlocke bleibt Sonntag grau)
-                            if (excelFarben[code] && date.getDay() !== 0) {
-                                cell.fill = { type:'pattern', pattern:'solid', fgColor:{argb: excelFarben[code]} };
-                            }
-                            // HIGHLIGHTING: updated_at > created_at => gelb
+                            // Farbe nur auf Zeit-Zelle (wie PEP)
+                            if (excelFarben[code]) zZeit.fill = { type:'pattern', pattern:'solid', fgColor:{argb: excelFarben[code]} };
+                            // Highlighting
                             if (schicht.updated_at && schicht.created_at && new Date(schicht.updated_at) > new Date(schicht.created_at)) {
-                                cell.fill = { type:'pattern', pattern:'solid', fgColor:{argb:'FFFFEB9C'} };
+                                zZeit.fill = { type:'pattern', pattern:'solid', fgColor:{argb:'FFFFEB9C'} };
                             }
                         }
                     });
-
-                    // Wochenstunden
-                    let sumCell = row.getCell(3 + wocheTage.length);
+                    // Leere Tageszellen (bei SO-Mini-Woche)
+                    for (let i = tage; i < 6; i++) {
+                        const col = 3 + i * 2;
+                        row.getCell(col).border = duenn; row.getCell(col + 1).border = duenn;
+                    }
+                    // Wochenstunden + Name
+                    const sumCell = row.getCell(sumCol);
                     sumCell.value = wochenStunden > 0 ? parseFloat(wochenStunden.toFixed(1)) : "";
-                    sumCell.font = { bold: true }; sumCell.alignment = { horizontal: 'center' };
-                    sumCell.border = { top:{style:'thin'}, bottom:{style:'thin'}, left:{style:'thin'}, right:{style:'thin'} };
+                    sumCell.font = { bold:true }; sumCell.alignment = { horizontal:'center' }; sumCell.border = duenn;
+                    const nameEnd = row.getCell(nameEndCol); nameEnd.value = ma.name; nameEnd.font = { bold:true }; nameEnd.border = duenn;
 
                     currentRow++;
                 });
-                // Nummerierung pro Woche zurücksetzen (falls gewünscht fortlaufend -> löschen)
-                // nummerierung = 0;  // auskommentiert = fortlaufend über alle Wochen
-                currentRow += 2;
-            }
+                currentRow += 2; // Abstand zwischen Wochen
+            });
 
             const buffer = await workbook.xlsx.writeBuffer();
             const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
