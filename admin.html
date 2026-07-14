@@ -213,6 +213,22 @@
             const mitarbeiter = resMa.data.filter(ma => ma.schicht_profil !== "BLOCK" && ma.schicht_profil !== "UNSICHTBAR");
             exportEvents = events;
 
+            // Vorhandene Dienstplan-Einträge laden (Merge: bestehende Tage bleiben, Lücken werden gefüllt).
+            // Bereich: 6 Tage vor dem 1. bis 6 Tage nach dem Letzten des Folgemonats (sicherer Puffer).
+            let bestehendeEintraege = [];
+            {
+                const _h = new Date();
+                let _zm = _h.getMonth() + 2; let _zj = _h.getFullYear();
+                if (_zm > 12) { _zm = 1; _zj += 1; }
+                const _zmi = _zm - 1;
+                const _von = new Date(_zj, _zmi, 1 - 6);
+                const _bis = new Date(_zj, _zmi + 1, 0 + 6);
+                const _iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+                const resBestehend = await dbClient.from('Dienstplan').select('*').gte('datum', _iso(_von)).lte('datum', _iso(_bis));
+                bestehendeEintraege = (resBestehend.data || []);
+                console.log(`Merge: ${bestehendeEintraege.length} bestehende Dienstplan-Einträge geladen (geschützte Seeds).`);
+            }
+
             const bedarfMatrix = {
                 1: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"],
                 2: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"],
@@ -301,6 +317,29 @@
             });
 
             let fertigerPlan = []; let unbesetzteSchichten = [];
+            // Bestehende DB-Einträge als geschützte Seeds eintragen (MERGE / Lücken füllen).
+            // Diese Slots gelten als belegt: Phase 0 überspringt sie, Phase 2 sieht sie als abgedeckt.
+            // Seed-Stunden zählen toward KW-/Monats-Tracker, damit das Soll-Stunden-Limit stimmt.
+            const gesperrteTage = new Set(); // "mid-iso" für Tage, die der MA schon eingetragen hat
+            const seedStunden = { "VOLL": 8.0, "NACHMITTAG": 5.5, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "FLEXIBEL": 5.0, "NOTFALL": 5.0, "URLAUB": 8.0, "KRANK": 8.0, "FEIERTAG": 8.0, "GLEITZEIT": 0 };
+            bestehendeEintraege.forEach(e => {
+                fertigerPlan.push({ datum: e.datum, schicht_code: e.schicht_code, mitarbeiter_id: e.mitarbeiter_id });
+                gesperrteTage.add(`${e.mitarbeiter_id}-${e.datum}`);
+                diensteProTag[`${e.mitarbeiter_id}-${e.datum}`] = true;
+                // Stunden tracking (nur wenn MA im Filter ist — BLOCK/UNSICHTBAR wurden ausgeblendet)
+                const ma = mitarbeiter.find(m => m.id === e.mitarbeiter_id);
+                if (ma) {
+                    const d = new Date(e.datum);
+                    const kw = getKW(d);
+                    const imZielmonat = (d.getMonth() + 1) === zielMonat && d.getFullYear() === zielJahr;
+                    if (!istStundenKW[kw]) { istStundenKW[kw] = {}; istTageKW[kw] = {}; mitarbeiter.forEach(mm => { istStundenKW[kw][mm.id] = 0; istTageKW[kw][mm.id] = 0; }); }
+                    const mu = musterVon[ma.id];
+                    const stdz = mu.std_ignorieren ? 0 : (seedStunden[e.schicht_code] || 0);
+                    istStundenKW[kw][ma.id] += stdz; istTageKW[kw][ma.id] += 1;
+                    if (d.getDay() === 6 && imZielmonat) samstageImMonat[ma.id] += 1;
+                    if (imZielmonat) monatsStunden[ma.id] += stdz;
+                }
+            });
 
             // ====================================================================
             // PHASE 0 — MUSTER BAZIS (pattern-driven, neu in Paket 4)
@@ -348,6 +387,8 @@
                         const mu = musterVon[ma.id];
                         const code = mu.schichten[wtName];
                         if (!code) return; // MA arbeitet an diesem Wochentag nicht
+                        // MERGE: existierender DB-Eintrag (Seed) hat Vorrang → Muster überspringen
+                        if (gesperrteTage.has(`${ma.id}-${datumStr}`)) return;
                         // Bezahlte Abwesenheit überschreibt Muster
                         const wunschHeute = hatWunsch(ma.id, datumStr);
                         if (wunschHeute && wunschHeute.typ === "G" && wunschHeute.bezahlt) {
@@ -417,10 +458,12 @@
                         // Soll-Stunden-Cap: überschüssige Schichten entfernen (Urlaub/Krank bleiben)
                         let summe = istStundenKW[kw][ma.id];
                         if (mu.soll_stunden > 0 && summe > mu.soll_stunden) {
-                            // Sortiere: höchste Stunden zuerst weg (aber nicht U/K/F, die sind fix)
+                            // Sortiere: höchste Stunden zuerst weg (aber nicht U/K/F, die sind fix;
+                            // und keine Seeds aus der DB, die bleiben unverändert)
                             const entfernbar = eintraege.filter(x =>
                                 x.eintrag.schicht_code !== "URLAUB" && x.eintrag.schicht_code !== "KRANK" &&
-                                x.eintrag.schicht_code !== "FEIERTAG");
+                                x.eintrag.schicht_code !== "FEIERTAG" &&
+                                !gesperrteTage.has(`${x.eintrag.mitarbeiter_id}-${x.eintrag.datum}`));
                             entfernbar.sort((a, b) => (schichtStunden[b.eintrag.schicht_code] || 0) - (schichtStunden[a.eintrag.schicht_code] || 0));
                             while (summe > mu.soll_stunden + 0.01 && entfernbar.length > 0) {
                                 const drop = entfernbar.shift();
@@ -757,8 +800,10 @@
             // Export-Variablen füllen
             exportMitarbeiter = mitarbeiter;
             exportPlan = Object.entries(draftPlan).map(([key, code]) => {
-                const datumStr = key.substring(key.indexOf('-') + 1);
-                const mid = key.substring(0, key.indexOf('-'));
+                // Key-Format: "${mitarbeiter_id}-${datum}" (datum = ISO YYYY-MM-DD, immer 10 Zeichen).
+                // MA-ID (UUID) enthält selbst Bindestriche → nicht über indexOf splitten!
+                const datumStr = key.slice(-10);
+                const mid = key.slice(0, key.length - 11); // -11 = datum + trennender '-'
                 return { mitarbeiter_id: mid, datum: datumStr, schicht_code: code };
             });
             exportEvents = events;
@@ -876,8 +921,10 @@
                 const bisDatum = daten[daten.length - 1];
 
                 const insertList = Object.entries(draftPlan).map(([key, code]) => {
-                    const datumStr = key.substring(key.indexOf('-') + 1);
-                    const mid = key.substring(0, key.indexOf('-'));
+                    // Key-Format: "${mitarbeiter_id}-${datum}" (datum = ISO, 10 Zeichen).
+                    // MA-ID (UUID) enthält Bindestriche → nicht über indexOf splitten!
+                    const datumStr = key.slice(-10);
+                    const mid = key.slice(0, key.length - 11);
                     return { mitarbeiter_id: mid, datum: datumStr, schicht_code: code };
                 });
 
