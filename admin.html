@@ -6,6 +6,7 @@
     <title>PEPP - Admin Dashboard</title>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
     <style>
         body { font-family: -apple-system, sans-serif; background-color: #f4f4f9; padding: 20px; color: #333;}
         .dashboard { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); max-width: 900px; margin: 0 auto; }
@@ -91,7 +92,7 @@
 
         <div style="display: flex; gap: 10px; flex-wrap: wrap;">
             <button onclick="generierePlan()">✨ Plan für nächsten Monat generieren</button>
-            <button id="btn-download" onclick="downloadExcel()">📊 Excel Herunterladen</button>
+            <button id="btn-download" onclick="downloadPDF()">📄 Als PDF speichern</button>
             <button class="btn-publish" id="btn-publish" onclick="veroeffentlichePlan()" style="display:none;">💾 Plan veröffentlichen</button>
             <button class="btn-cleanup" onclick="raeumeAltePlaeneAuf()">🧹 Alte Pläne aufräumen</button>
         </div>
@@ -1038,197 +1039,46 @@
             });
         }
 
-        // --- EXCEL EXPORT (V4: PEP-Design, 2 Spalten/Tag, Mo-Sa Wochen, Grenztage) ---
-        async function downloadExcel() {
-            const workbook = new ExcelJS.Workbook();
-            const sheet = workbook.addWorksheet('Personalplan', { views: [{ showGridLines: false }] });
-
-            const abwesenheitsCode = { "URLAUB": "U", "KRANK": "K", "FEIERTAG": "F" };
-            const stundenMap = { "VOLL": 8.0, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "NACHMITTAG": 5.5, "FLEXIBEL": 5.0, "NOTFALL": 5.0, "URLAUB": 8.0, "KRANK": 8.0, "FEIERTAG": 8.0, "GLEITZEIT": 0 };
-            const zeitLabel = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "SAMSTAG_KURZ": "12-18", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)" };
-            // Ausfälle (URLAUB/KRANK/FEIERTAG) = helles Blau wie im HTML
-            const excelFarben = { "VOLL": "FFE6F7FF", "SAMSTAG": "FFFFFBE6", "SAMSTAG_KURZ": "FFFFE8CC", "NACHMITTAG": "FFF6FFED", "FLEXIBEL": "FFF9F0FF", "NOTFALL": "FFFFF0F6", "FEIERTAG": "FFE6F7FF", "URLAUB": "FFE6F7FF", "KRANK": "FFE6F7FF", "GLEITZEIT": "FFE2D9F3" };
-            const wochenTage = ["SO", "MO", "DI", "MI", "DO", "FR", "SA"];
-            const monate = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
-            const duenn = { top:{style:'thin'}, bottom:{style:'thin'}, left:{style:'thin'}, right:{style:'thin'} };
-
-            // Wochen berechnen (echte KW, Mo-Sa, Grenztage inkl.)
-            const wochen = berechneWochen(exportJahr, exportMonat, exportEvents);
-
-            // DATENBASIS: aus draftPlan (gleiche Quelle wie HTML-Tabelle).
-            // Statt exportPlan (veraltet nach manuellen Edits) → live aus draftPlan rebuild.
-            // Key = "${mitarbeiter_id}-${datum}", datum = letzte 10 Zeichen (UUID enthält Bindestriche!).
-            const planListe = Object.entries(draftPlan).map(([key, code]) => {
-                const datumStr = key.slice(-10);
-                const mid = key.slice(0, key.length - 11);
-                return { mitarbeiter_id: mid, datum: datumStr, schicht_code: code };
-            });
-
-            // URLAUBE/KRANK aus Wuensche-Tabelle mergen (die stehen nicht in Dienstplan!).
-            // Wuensche mit typ 'G' + bezahlt=true werden zu URLAUB (bzw. KRANK wenn Grund "[KRANK]").
-            // Bereich: erste Woche bis letzte Woche des angezeigten Monats.
-            const alleDaten = wochen.flat();
-            if (alleDaten.length > 0) {
-                const minIso = alleDaten.reduce((min, d) => d.iso < min ? d.iso : min, alleDaten[0].iso);
-                const maxIso = alleDaten.reduce((max, d) => d.iso > max ? d.iso : max, alleDaten[0].iso);
-                const { data: wuenscheData } = await dbClient.from('Wuensche').select('*').gte('datum', minIso).lte('datum', maxIso);
-                (wuenscheData || []).forEach(w => {
-                    if (w.typ === 'G' && w.bezahlt) {
-                        const code = (w.grund && w.grund.includes('[KRANK]')) ? 'KRANK' : 'URLAUB';
-                        // Nur eintragen, falls nicht bereits ein Dienstplan-Eintrag existiert
-                        const exists = planListe.find(p => p.mitarbeiter_id === w.mitarbeiter_id && p.datum === w.datum);
-                        if (!exists) planListe.push({ mitarbeiter_id: w.mitarbeiter_id, datum: w.datum, schicht_code: code });
-                    }
-                });
+        // --- PDF EXPORT: fotografiert die HTML-Tabelle ab (keine eigene Datenlogik!) ---
+        // Der pep-table-container wird exakt wie angezeigt als PDF gespeichert.
+        async function downloadPDF() {
+            const container = document.getElementById('pep-table-container');
+            if (!container || container.innerHTML.trim() === '') {
+                return showAlert('Die Tabelle ist leer. Bitte zuerst einen Plan generieren oder laden.');
             }
+            const monateNamen = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+            const dateiname = `PEP_${monateNamen[anzeigeMonat - 1]}_${anzeigeJahr}.pdf`;
 
-            // --- Monats-Summen pro MA berechnen (nur Zielmonat, keine Grenztage) ---
-            const monatsStundenMA = {};
-            (exportMitarbeiter || []).forEach(ma => { monatsStundenMA[ma.id] = 0; });
-            (exportMitarbeiter || []).forEach(ma => {
-                wochen.forEach(woche => woche.forEach(d => {
-                    if (d.monat !== exportMonat) return;
-                    const schicht = planListe.find(s => s.mitarbeiter_id === ma.id && s.datum === d.iso);
-                    if (schicht && schicht.schicht_code && stundenMap[schicht.schicht_code] != null) {
-                        monatsStundenMA[ma.id] += stundenMap[schicht.schicht_code];
-                    }
-                }));
-            });
+            // Temporärer Wrapper für saubere PDF-Formatierung (weißer Hintergrund, Padding)
+            const wrapper = document.createElement('div');
+            wrapper.style.background = '#ffffff';
+            wrapper.style.padding = '20px';
+            // Tabelle + Monat-Titel klonen
+            const monatTitel = document.getElementById('plan-monat-titel');
+            const cloneTitel = monatTitel ? monatTitel.cloneNode(true) : null;
+            if (cloneTitel) { cloneTitel.style.marginBottom = '15px'; wrapper.appendChild(cloneTitel); }
+            const clone = container.cloneNode(true);
+            // Nav-Buttons im Klon entfernen (sollen nicht ins PDF)
+            clone.querySelectorAll('button').forEach(b => b.remove());
+            wrapper.appendChild(clone);
+            document.body.appendChild(wrapper);
 
-            // Spaltenlayout: [A: Nr] [B: Name] [C..: pro Tag 2 Spalten (Zeit,Std)] [Std-Summe] [Gesamt] [Name]
-            sheet.getColumn(1).width = 5;   // Nr.
-            sheet.getColumn(2).width = 16;  // Name
-            for (let i = 0; i < 6; i++) { sheet.getColumn(3 + i*2).width = 11; sheet.getColumn(4 + i*2).width = 6; } // Zeit, Std
-            const sumCol = 3 + 6*2;         // 15
-            const gesamtCol = sumCol + 1;   // 16
-            const nameEndCol = gesamtCol + 1; // 17
-            sheet.getColumn(sumCol).width = 8;
-            sheet.getColumn(gesamtCol).width = 9;
-            sheet.getColumn(nameEndCol).width = 16;
-
-            sheet.getCell('A1').value = "Personalplan"; sheet.getCell('A1').font = { size: 14, bold: true };
-            sheet.getCell('A2').value = monate[exportMonat - 1] + " " + exportJahr; sheet.getCell('A2').font = { size: 12 };
-
-            let currentRow = 4; let nummerierung = 0;
-
-            wochen.forEach(woche => {
-                const tage = woche.length; // 1 (SO) bis 6 (Mo-Sa)
-
-                // --- Header Reihe 1: Wochentag / Event (gemerged über 2 Spalten je Tag) ---
-                const rowWT = sheet.getRow(currentRow);
-                rowWT.getCell(1).value = ""; rowWT.getCell(2).value = "";
-                woche.forEach((d, idx) => {
-                    const col = 3 + idx * 2;
-                    const date = new Date(d.jahr, d.monat - 1, d.tag);
-                    const ev = exportEvents.find(e => e.datum === d.iso);
-                    const label = (ev && ev.titel) ? ev.titel : wochenTage[date.getDay()];
-                    sheet.mergeCells(currentRow, col, currentRow, col + 1);
-                    const c = rowWT.getCell(col);
-                    c.value = label;
-                    c.font = { bold: true, size: (ev && ev.titel) ? 8 : 11 };
-                    c.alignment = { horizontal: 'center', vertical: 'middle' };
-                    c.border = duenn;
-                    rowWT.getCell(col + 1).border = duenn;
-                });
-                // Leere Header-Zellen für fehlende Tage auffüllen (nur bei SO-Mini-Woche)
-                for (let i = tage; i < 6; i++) {
-                    const col = 3 + i * 2;
-                    rowWT.getCell(col).border = duenn; rowWT.getCell(col + 1).border = duenn;
-                }
-                const sumH = rowWT.getCell(sumCol); sumH.value = "Std."; sumH.font = { bold: true, size: 10 }; sumH.alignment = { horizontal: 'center' }; sumH.border = duenn;
-                const gesH = rowWT.getCell(gesamtCol); gesH.value = "Gesamt"; gesH.font = { bold: true, size: 10 }; gesH.alignment = { horizontal: 'center' }; gesH.border = duenn;
-
-                // --- Header Reihe 2: Datum (gemerged über 2 Spalten je Tag) ---
-                const rowDatum = sheet.getRow(currentRow + 1);
-                const nameH = rowDatum.getCell(2); nameH.value = "Name"; nameH.font = { bold: true }; nameH.border = duenn;
-                woche.forEach((d, idx) => {
-                    const col = 3 + idx * 2;
-                    const isGrenztag = d.monat !== exportMonat;
-                    sheet.mergeCells(currentRow + 1, col, currentRow + 1, col + 1);
-                    const c = rowDatum.getCell(col);
-                    c.value = `${String(d.tag).padStart(2,'0')}. ${monate[d.monat - 1]}`;
-                    c.alignment = { horizontal: 'center' };
-                    c.border = duenn; rowDatum.getCell(col + 1).border = duenn;
-                    if (isGrenztag) { c.font = { color: { argb: 'FF999999' } }; c.fill = { type:'pattern', pattern:'solid', fgColor:{argb:'FFFAFAFA'} }; }
-                });
-                for (let i = tage; i < 6; i++) {
-                    const col = 3 + i * 2;
-                    rowDatum.getCell(col).border = duenn; rowDatum.getCell(col + 1).border = duenn;
-                }
-                rowDatum.getCell(sumCol).border = duenn;
-                rowDatum.getCell(gesamtCol).border = duenn;
-
-                currentRow += 2;
-
-                // --- MA-Zeilen ---
-                exportMitarbeiter.forEach(ma => {
-                    nummerierung++;
-                    const row = sheet.getRow(currentRow);
-                    const nrCell = row.getCell(1); nrCell.value = nummerierung; nrCell.alignment = { horizontal:'center' }; nrCell.font = { bold:true }; nrCell.border = duenn;
-                    const nameCell = row.getCell(2); nameCell.value = ma.name; nameCell.font = { bold:true }; nameCell.border = duenn;
-                    let wochenStunden = 0;
-
-                    woche.forEach((d, idx) => {
-                        const col = 3 + idx * 2;
-                        const schicht = planListe.find(s => s.mitarbeiter_id === ma.id && s.datum === d.iso);
-                        const zZeit = row.getCell(col); const zStd = row.getCell(col + 1);
-                        zZeit.border = duenn; zStd.border = duenn;
-                        zZeit.alignment = { horizontal:'center' }; zStd.alignment = { horizontal:'center' };
-
-                        if (schicht && schicht.schicht_code) {
-                            const code = schicht.schicht_code;
-                            if (abwesenheitsCode[code]) {
-                                zZeit.value = abwesenheitsCode[code]; zZeit.font = { bold:true };
-                                zStd.value = stundenMap[code] || 8.0;
-                                wochenStunden += (stundenMap[code] || 8.0);
-                            } else if (code === "GLEITZEIT") {
-                                zZeit.value = "GL"; zZeit.font = { color:{argb:'FF888888'} };
-                                zStd.value = 0;
-                            } else {
-                                zZeit.value = zeitLabel[code] || code;
-                                if (stundenMap[code]) { zStd.value = stundenMap[code]; wochenStunden += stundenMap[code]; }
-                            }
-                            // Farbe nur auf Zeit-Zelle (wie PEP)
-                            if (excelFarben[code]) zZeit.fill = { type:'pattern', pattern:'solid', fgColor:{argb: excelFarben[code]} };
-                            // Highlighting
-                            if (schicht.updated_at && schicht.created_at && new Date(schicht.updated_at) > new Date(schicht.created_at)) {
-                                zZeit.fill = { type:'pattern', pattern:'solid', fgColor:{argb:'FFFFEB9C'} };
-                            }
-                        }
-                    });
-                    // Leere Tageszellen (bei SO-Mini-Woche)
-                    for (let i = tage; i < 6; i++) {
-                        const col = 3 + i * 2;
-                        row.getCell(col).border = duenn; row.getCell(col + 1).border = duenn;
-                    }
-                    // Wochenstunden + Name
-                    const sumCell = row.getCell(sumCol);
-                    sumCell.value = wochenStunden > 0 ? parseFloat(wochenStunden.toFixed(1)) : "";
-                    sumCell.font = { bold:true }; sumCell.alignment = { horizontal:'center' }; sumCell.border = duenn;
-                    // Gesamt (Monat) + Minijob-Warnung
-                    const ges = monatsStundenMA[ma.id] || 0;
-                    const gesCell = row.getCell(gesamtCol);
-                    gesCell.value = ges > 0 ? parseFloat(ges.toFixed(1)) : "";
-                    gesCell.alignment = { horizontal:'center' }; gesCell.border = duenn;
-                    if (ma.ist_minijobber && ges > 41.5) {
-                        gesCell.font = { bold:true, color:{argb:'FFCC0000'} };
-                        gesCell.fill = { type:'pattern', pattern:'solid', fgColor:{argb:'FFF8D7DA'} };
-                    } else {
-                        gesCell.font = { bold:true };
-                    }
-                    const nameEnd = row.getCell(nameEndCol); nameEnd.value = ma.name; nameEnd.font = { bold:true }; nameEnd.border = duenn;
-
-                    currentRow++;
-                });
-                currentRow += 2; // Abstand zwischen Wochen
-            });
-
-            const buffer = await workbook.xlsx.writeBuffer();
-            const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-            const url = window.URL.createObjectURL(blob);
-            const a = document.createElement('a'); a.href = url; a.download = `PEP_System_${monate[exportMonat - 1]}_${exportJahr}.xlsx`; a.click();
-            window.URL.revokeObjectURL(url);
+            try {
+                await html2pdf().set({
+                    margin: [5, 5, 5, 5],
+                    filename: dateiname,
+                    image: { type: 'jpeg', quality: 0.98 },
+                    html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
+                    jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' },
+                    pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
+                }).from(wrapper).save();
+            } catch (e) {
+                showAlert('Fehler beim PDF-Export: ' + e.message);
+            } finally {
+                document.body.removeChild(wrapper);
+            }
         }
+
     </script>
 </body>
 </html>
