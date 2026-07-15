@@ -1039,28 +1039,122 @@
             });
         }
 
-        // --- PDF EXPORT: fotografiert die HTML-Tabelle ab (keine eigene Datenlogik!) ---
-        // Der pep-table-container wird exakt wie angezeigt als PDF gespeichert.
+        // --- PDF EXPORT: baut eine saubere Druck-Tabelle mit Uhrzeiten + Stunden
+        // (wie das originale PEP) und exportiert diese als PDF. Daten aus draftPlan
+        // + Wuensche (gleiche Quelle wie die Ansicht).
         async function downloadPDF() {
-            const container = document.getElementById('pep-table-container');
-            if (!container || container.innerHTML.trim() === '') {
+            if (Object.keys(draftPlan).length === 0) {
                 return showAlert('Die Tabelle ist leer. Bitte zuerst einen Plan generieren oder laden.');
             }
             const monateNamen = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+            const monateKurz = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
+            const wochenTageKurz = ["SO", "MO", "DI", "MI", "DO", "FR", "SA"];
             const dateiname = `PEP_${monateNamen[anzeigeMonat - 1]}_${anzeigeJahr}.pdf`;
 
-            // Temporärer Wrapper für saubere PDF-Formatierung (weißer Hintergrund, Padding)
+            // Schicht-Labels (Uhrzeiten + Stunden), wie im PEP
+            const zeitLabel = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "SAMSTAG_KURZ": "12-18", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)" };
+            const stundenMap = { "VOLL": "8,0", "SAMSTAG": "8,0", "SAMSTAG_KURZ": "6,0", "NACHMITTAG": "5,5", "FLEXIBEL": "5,0", "NOTFALL": "5,0" };
+            const stundenZahl = { "VOLL": 8.0, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "NACHMITTAG": 5.5, "FLEXIBEL": 5.0, "NOTFALL": 5.0, "URLAUB": 8.0, "KRANK": 8.0, "FEIERTAG": 8.0 };
+            const abwesKuerzel = { "URLAUB": "U", "KRANK": "K", "FEIERTAG": "F" };
+            const farben = { "VOLL": "#e6f7ff", "SAMSTAG": "#fffbe6", "SAMSTAG_KURZ": "#ffe8cc", "NACHMITTAG": "#f6ffed", "FLEXIBEL": "#f9f0ff", "URLAUB": "#e6f7ff", "KRANK": "#e6f7ff", "FEIERTAG": "#e6f7ff", "NOTFALL": "#fff0f6" };
+
+            // Events + Urlaube laden (für Wochenberechnung + Abwesenheiten)
+            const alleDaten = [];
+            const wochen = berechneWochen(anzeigeJahr, anzeigeMonat, exportEvents);
+            const minIso = wochen.flat().reduce((m,d) => d.iso < m ? d.iso : m, wochen.flat()[0].iso);
+            const maxIso = wochen.flat().reduce((m,d) => d.iso > m ? d.iso : m, wochen.flat()[0].iso);
+            const { data: wData } = await dbClient.from('Wuensche').select('*').gte('datum', minIso).lte('datum', maxIso);
+
+            // planListe aus draftPlan + Wuensche-Urlaube mergen
+            const planListe = Object.entries(draftPlan).map(([key, code]) => {
+                const datumStr = key.slice(-10);
+                const mid = key.slice(0, key.length - 11);
+                return { mitarbeiter_id: mid, datum: datumStr, schicht_code: code };
+            });
+            (wData || []).forEach(w => {
+                if (w.typ === 'G' && w.bezahlt) {
+                    const code = (w.grund && w.grund.includes('[KRANK]')) ? 'KRANK' : 'URLAUB';
+                    if (!planListe.find(p => p.mitarbeiter_id === w.mitarbeiter_id && p.datum === w.datum)) {
+                        planListe.push({ mitarbeiter_id: w.mitarbeiter_id, datum: w.datum, schicht_code: code });
+                    }
+                }
+            });
+
+            // Druck-Tabelle als HTML bauen (PEP-Stil: 2 Spalten/Tag = Zeit + Std)
+            let html = '<div style="background:#fff; padding:15px; font-family:-apple-system,sans-serif;">';
+            html += `<div style="font-size:16px; font-weight:bold; margin-bottom:2px;">Personalplan</div>`;
+            html += `<div style="font-size:13px; margin-bottom:12px;">${monateNamen[anzeigeMonat - 1]} ${anzeigeJahr}</div>`;
+            html += '<table style="border-collapse:collapse; width:100%; font-size:11px;">';
+
+            wochen.forEach(woche => {
+                const tage = woche.length;
+                // Header 1: Wochentag/Event
+                html += '<tr>';
+                html += '<td style="border:1px solid #999; padding:3px; background:#f3f2f1; font-weight:bold;"></td>';
+                woche.forEach(d => {
+                    const ev = exportEvents.find(e => e.datum === d.iso);
+                    const date = new Date(d.jahr, d.monat - 1, d.tag);
+                    const text = (ev && ev.titel) ? ev.titel : wochenTageKurz[date.getDay()];
+                    html += `<td colspan="2" style="border:1px solid #999; padding:3px; background:#f3f2f1; font-weight:bold; text-align:center; font-size:${(ev&&ev.titel)?9:11}px;">${text}</td>`;
+                });
+                for (let i = tage; i < 6; i++) html += '<td colspan="2" style="border:1px solid #999; background:#f3f2f1;"></td>';
+                html += '<td style="border:1px solid #999; padding:3px; background:#f3f2f1; font-weight:bold; font-size:9px; text-align:center;">Std.</td>';
+                html += '<td style="border:1px solid #999; padding:3px; background:#f3f2f1;"></td></tr>';
+
+                // Header 2: Datum
+                html += '<tr>';
+                html += '<td style="border:1px solid #999; padding:3px; font-weight:bold; border-bottom:2px solid #000;">Name</td>';
+                woche.forEach(d => {
+                    const grenz = d.monat !== anzeigeMonat;
+                    html += `<td colspan="2" style="border:1px solid #999; padding:3px; text-align:center; border-bottom:2px solid #000;${grenz?'color:#999;':''}">${String(d.tag).padStart(2,'0')}. ${monateKurz[d.monat-1]}</td>`;
+                });
+                for (let i = tage; i < 6; i++) html += '<td colspan="2" style="border:1px solid #999; border-bottom:2px solid #000;"></td>';
+                html += '<td style="border:1px solid #999; border-bottom:2px solid #000;"></td>';
+                html += '<td style="border:1px solid #999; border-bottom:2px solid #000;"></td></tr>';
+
+                // MA-Zeilen
+                exportMitarbeiter.forEach(ma => {
+                    html += `<tr><td style="border:1px solid #999; padding:3px; font-weight:bold;">${ma.name}</td>`;
+                    let wochenStd = 0;
+                    woche.forEach(d => {
+                        const schicht = planListe.find(s => s.mitarbeiter_id === ma.id && s.datum === d.iso);
+                        const bg = schicht && farben[schicht.schicht_code] ? `background:${farben[schicht.schicht_code]};` : '';
+                        if (schicht && schicht.schicht_code) {
+                            const code = schicht.schicht_code;
+                            if (abwesKuerzel[code]) {
+                                // U/K/F als einzelne Zelle + 8,0
+                                html += `<td style="border:1px solid #999; padding:3px; text-align:center; ${bg}font-weight:bold;">${abwesKuerzel[code]}</td>`;
+                                html += `<td style="border:1px solid #999; padding:3px; text-align:center; ${bg}">8,0</td>`;
+                                wochenStd += 8.0;
+                            } else if (code === 'GLEITZEIT') {
+                                html += `<td style="border:1px solid #999; padding:3px; text-align:center;">GL</td>`;
+                                html += `<td style="border:1px solid #999; padding:3px; text-align:center;">0,0</td>`;
+                            } else {
+                                html += `<td style="border:1px solid #999; padding:3px; text-align:center; ${bg}">${zeitLabel[code] || code}</td>`;
+                                const stdTxt = stundenMap[code] || '0,0';
+                                html += `<td style="border:1px solid #999; padding:3px; text-align:center;">${stdTxt}</td>`;
+                                const sz = stundenZahl[code]; if (sz) wochenStd += sz;
+                            }
+                        } else {
+                            html += '<td style="border:1px solid #999; padding:3px;"></td><td style="border:1px solid #999; padding:3px;"></td>';
+                        }
+                    });
+                    for (let i = tage; i < 6; i++) html += '<td style="border:1px solid #999; padding:3px;"></td><td style="border:1px solid #999; padding:3px;"></td>';
+                    const sumTxt = wochenStd > 0 ? wochenStd.toFixed(1).replace('.', ',') : '';
+                    html += `<td style="border:1px solid #999; padding:3px; text-align:center; font-weight:bold;">${sumTxt}</td>`;
+                    html += `<td style="border:1px solid #999; padding:3px; font-weight:bold;">${ma.name}</td></tr>`;
+                });
+                // Abstand
+                html += '<tr><td colspan="15" style="height:12px; border:none;"></td></tr>';
+            });
+            html += '</table></div>';
+
+            // Wrapper ins DOM, dann PDF erzeugen
             const wrapper = document.createElement('div');
-            wrapper.style.background = '#ffffff';
-            wrapper.style.padding = '20px';
-            // Tabelle + Monat-Titel klonen
-            const monatTitel = document.getElementById('plan-monat-titel');
-            const cloneTitel = monatTitel ? monatTitel.cloneNode(true) : null;
-            if (cloneTitel) { cloneTitel.style.marginBottom = '15px'; wrapper.appendChild(cloneTitel); }
-            const clone = container.cloneNode(true);
-            // Nav-Buttons im Klon entfernen (sollen nicht ins PDF)
-            clone.querySelectorAll('button').forEach(b => b.remove());
-            wrapper.appendChild(clone);
+            wrapper.style.position = 'absolute';
+            wrapper.style.left = '-9999px';
+            wrapper.style.top = '0';
+            wrapper.innerHTML = html;
             document.body.appendChild(wrapper);
 
             try {
