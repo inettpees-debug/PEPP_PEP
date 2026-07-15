@@ -944,8 +944,9 @@
             showConfirm(`Plan veröffentlichen?\n${anzahl} Einträge werden in die Datenbank geschrieben. Bestehender Plan für diesen Zeitraum wird überschrieben.`, async () => {
                 btn.innerText = "Speichere..."; btn.disabled = true;
 
-                // Zeitraum des Drafts ermitteln (für Delete)
-                const daten = Object.keys(draftPlan).map(k => k.substring(k.indexOf('-') + 1)).sort();
+                // Zeitraum des Drafts ermitteln (für Delete) — korrekter Split:
+                // datum = letzte 10 Zeichen (ISO YYYY-MM-DD), MA-ID (UUID) enthält Bindestriche!
+                const daten = Object.keys(draftPlan).map(k => k.slice(-10)).sort();
                 const vonDatum = daten[0];
                 const bisDatum = daten[daten.length - 1];
 
@@ -957,17 +958,56 @@
                     return { mitarbeiter_id: mid, datum: datumStr, schicht_code: code };
                 });
 
-                // Delete + Insert
-                const { error: errDel } = await dbClient.from('Dienstplan').delete().gte('datum', vonDatum).lte('datum', bisDatum);
-                if (errDel) { btn.innerText = "💾 Plan veröffentlichen"; btn.disabled = false; return showAlert("Fehler beim Löschen des alten Plans: " + errDel.message); }
+                // DIFF-BASIERTER MERGE: bestehende Einträge laden und nur Abweichungen schreiben.
+                // So bleiben manuelle Einträge (Seeds) erhalten, die im Draft unverändert sind.
+                const { data: bestehend, error: errLoad } = await dbClient.from('Dienstplan')
+                    .select('*').gte('datum', vonDatum).lte('datum', bisDatum);
+                if (errLoad) { btn.innerText = "💾 Plan veröffentlichen"; btn.disabled = false; return showAlert("Fehler beim Laden des bestehenden Plans: " + errLoad.message); }
 
-                const { error: errIns } = await dbClient.from('Dienstplan').insert(insertList);
+                // Index über bestehende Einträge: key "mid-datum" → {id, schicht_code}
+                const bestehendMap = {};
+                (bestehend || []).forEach(e => { bestehendMap[`${e.mitarbeiter_id}-${e.datum}`] = e; });
+
+                const toInsert = []; const toUpdate = []; const toDelete = [];
+                insertList.forEach(neu => {
+                    const key = `${neu.mitarbeiter_id}-${neu.datum}`;
+                    const alt = bestehendMap[key];
+                    if (!alt) {
+                        toInsert.push(neu); // neuer Eintrag
+                    } else if (alt.schicht_code !== neu.schicht_code) {
+                        toUpdate.push({ id: alt.id, schicht_code: neu.schicht_code }); // geändert
+                    }
+                    // else: identisch → unangetastet lassen (Seed bleibt!)
+                });
+                // Gelöschte: bestehende Einträge, die nicht mehr im Draft sind
+                const draftKeys = new Set(insertList.map(n => `${n.mitarbeiter_id}-${n.datum}`));
+                (bestehend || []).forEach(e => {
+                    if (!draftKeys.has(`${e.mitarbeiter_id}-${e.datum}`)) toDelete.push(e.id);
+                });
+
+                let geschrieben = 0;
+                // Inserts
+                if (toInsert.length > 0) {
+                    const { error } = await dbClient.from('Dienstplan').insert(toInsert);
+                    if (error) { btn.innerText = "💾 Plan veröffentlichen"; btn.disabled = false; return showAlert("Fehler beim Einfügen: " + error.message); }
+                    geschrieben += toInsert.length;
+                }
+                // Updates
+                for (const u of toUpdate) {
+                    const { error } = await dbClient.from('Dienstplan').update({ schicht_code: u.schicht_code }).eq('id', u.id);
+                    if (error) console.error('Update-Fehler für', u.id, error.message);
+                    else geschrieben++;
+                }
+                // Deletes
+                if (toDelete.length > 0) {
+                    const { error } = await dbClient.from('Dienstplan').delete().in('id', toDelete);
+                    if (error) console.error('Delete-Fehler:', error.message);
+                }
+
                 btn.innerText = "💾 Plan veröffentlichen"; btn.disabled = false;
-                if (errIns) return showAlert("Fehler beim Speichern: " + errIns.message);
-
                 // Original auf aktuellen Stand bringen -> keine Änderungen mehr gelb
                 originalPlan = { ...draftPlan };
-                showAlert(`✅ Plan veröffentlicht! ${insertList.length} Einträge gespeichert.`);
+                showAlert(`✅ Plan veröffentlicht! ${geschrieben} Einträge geschrieben (${toInsert.length} neu, ${toUpdate.length} geändert, ${toDelete.length} gelöscht).`);
                 zeigeStatus("✅ Plan erfolgreich veröffentlicht.", true);
                 document.getElementById('btn-publish').style.display = 'none';
                 zeigeTabelle(anzeigeJahr, anzeigeMonat);
