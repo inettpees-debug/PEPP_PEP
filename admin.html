@@ -820,12 +820,29 @@
                 return;
             }
 
-            const farben = { "VOLL": "#e6f7ff", "SAMSTAG": "#fffbe6", "SAMSTAG_KURZ": "#ffe8cc", "NACHMITTAG": "#f6ffed", "FLEXIBEL": "#f9f0ff", "FEIERTAG": "#ffccc7", "NOTFALL": "#fff0f6", "URLAUB": "#d4edda", "KRANK": "#f8d7da", "GLEITZEIT": "#e2d9f3" };
+            const farben = { "VOLL": "#e6f7ff", "SAMSTAG": "#fffbe6", "SAMSTAG_KURZ": "#ffe8cc", "NACHMITTAG": "#f6ffed", "FLEXIBEL": "#f9f0ff", "FEIERTAG": "#e6f7ff", "NOTFALL": "#fff0f6", "URLAUB": "#e6f7ff", "KRANK": "#e6f7ff", "GLEITZEIT": "#e2d9f3" };
+            const stundenMap = { "VOLL": 8.0, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "NACHMITTAG": 5.5, "FLEXIBEL": 5.0, "NOTFALL": 5.0, "URLAUB": 8.0, "KRANK": 8.0, "FEIERTAG": 8.0, "GLEITZEIT": 0 };
             const schichtOptionen = [
                 { v: "", label: "–" }, { v: "VOLL", label: "VOLL" }, { v: "NACHMITTAG", label: "NACHMITTAG" },
                 { v: "SAMSTAG", label: "SAMSTAG" }, { v: "SAMSTAG_KURZ", label: "SAMSTAG_KURZ" }, { v: "FLEXIBEL", label: "FLEXIBEL" }, { v: "NOTFALL", label: "NOTFALL" },
                 { v: "FEIERTAG", label: "FEIERTAG" }, { v: "URLAUB", label: "URLAUB" }, { v: "KRANK", label: "KRANK" }
             ];
+
+            // --- Monats-Summen & Samstag-Zählung pro MA (nur Zielmonat, keine Grenztage) ---
+            const monatsStundenMA = {}; const samstageMA = {};
+            mitarbeiter.forEach(ma => { monatsStundenMA[ma.id] = 0; samstageMA[ma.id] = 0; });
+            wochen.forEach(woche => {
+                woche.forEach(d => {
+                    if (d.monat !== monat) return; // nur Zielmonat zählen
+                    const date = new Date(d.jahr, d.monat - 1, d.tag);
+                    const isSa = date.getDay() === 6;
+                    mitarbeiter.forEach(ma => {
+                        const code = draftPlan[`${ma.id}-${d.iso}`];
+                        if (code && stundenMap[code]) monatsStundenMA[ma.id] += stundenMap[code];
+                        if (isSa && code && code !== 'URLAUB' && code !== 'KRANK' && code !== 'FEIERTAG') samstageMA[ma.id]++;
+                    });
+                });
+            });
 
             // Für Spaltenzahl (Standardwoche = 6 Tage, Sonntag-Mini = 1 Tag)
             const maxTage = 6; // feste Spaltenzahl für konsistentes Layout (wie PEP)
@@ -846,7 +863,8 @@
                     html += `<td>${text}</td>`;
                 });
                 for (let i = tage; i < maxTage; i++) html += `<td></td>`;
-                html += `<td class="excel-sum-col" style="font-size: 10px;">Std.</td></tr>`;
+                html += `<td class="excel-sum-col" style="font-size: 10px;">Std.</td>`;
+                html += `<td class="excel-sum-col" style="font-size: 10px;">Gesamt</td></tr>`;
 
                 // Header Row 2 (Datum, mit Grenztag-Markierung)
                 html += `<tr class="excel-header-row"><td class="excel-name-col" style="border-bottom: 2px solid #000;">Name</td>`;
@@ -856,11 +874,14 @@
                     html += `<td style="${style}">${String(d.tag).padStart(2,'0')}. ${monateKurz[d.monat-1]}</td>`;
                 });
                 for (let i = tage; i < maxTage; i++) html += `<td style="border-bottom: 2px solid #000;"></td>`;
-                html += `<td style="border-bottom: 2px solid #000;"></td></tr>`;
+                html += `<td style="border-bottom: 2px solid #000;"></td><td style="border-bottom: 2px solid #000;"></td></tr>`;
 
                 // Mitarbeiter-Zeilen mit <select>
                 mitarbeiter.forEach(ma => {
-                    html += `<tr><td class="excel-name-col">${ma.name}</td>`;
+                    const isTeilzeit = (ma.soll_stunden || 0) < 40;
+                    const zuVieleSa = isTeilzeit && samstageMA[ma.id] > 2;
+                    const warnIcon = zuVieleSa ? `<span title="Mehr als 2 Samstage geplant" style="color:#cc0000; cursor:help;">⚠️</span> ` : '';
+                    html += `<tr><td class="excel-name-col">${warnIcon}${ma.name}</td>`;
                     woche.forEach(d => {
                         const key = `${ma.id}-${d.iso}`;
                         const currentCode = draftPlan[key] || "";
@@ -875,10 +896,18 @@
                         </td>`;
                     });
                     for (let i = tage; i < maxTage; i++) html += `<td></td>`;
-                    html += `<td class="excel-sum-col"></td></tr>`;
+                    html += `<td class="excel-sum-col"></td>`;
+                    // Monats-Summe (nur in der 1. Woche des MA anzeigen? Nein: jede Woche, aber Wert = Gesamtmonat)
+                    // Wir zeigen die Gesamt-Summe in jeder Zeile der letzten Spalte — sonst verwirrend.
+                    // Besser: Monats-Summe nur in der LETZTEN Woche pro MA. Da wir forEach machen und
+                    // nicht wissen ob es die letzte Woche ist → wir zeigen sie IMMER in eigener Spalte.
+                    const ges = monatsStundenMA[ma.id];
+                    const isMiniUeber = ma.ist_minijobber && ges > 41.5;
+                    const gesStyle = isMiniUeber ? 'color:#cc0000; font-weight:bold;' : '';
+                    html += `<td class="excel-sum-col" style="${gesStyle}" title="${isMiniUeber ? 'Minijob-Limit überschritten (41,5h)' : ''}">${ges > 0 ? ges.toFixed(1).replace('.', ',') : ''}</td></tr>`;
                 });
 
-                html += `<tr><td colspan="${maxTage + 2}" style="border: none; height: 15px;"></td></tr>`;
+                html += `<tr><td colspan="${maxTage + 3}" style="border: none; height: 15px;"></td></tr>`;
             });
 
             html += '</table></div>';
@@ -965,23 +994,48 @@
             const sheet = workbook.addWorksheet('Personalplan', { views: [{ showGridLines: false }] });
 
             const abwesenheitsCode = { "URLAUB": "U", "KRANK": "K", "FEIERTAG": "F" };
-            const stundenMap = { "VOLL": 8.0, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "NACHMITTAG": 5.5, "FLEXIBEL": 5.0, "NOTFALL": 5.0, "URLAUB": 8.0, "KRANK": 8.0, "FEIERTAG": 8.0 };
+            const stundenMap = { "VOLL": 8.0, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "NACHMITTAG": 5.5, "FLEXIBEL": 5.0, "NOTFALL": 5.0, "URLAUB": 8.0, "KRANK": 8.0, "FEIERTAG": 8.0, "GLEITZEIT": 0 };
             const zeitLabel = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "SAMSTAG_KURZ": "12-18", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)" };
-            const excelFarben = { "VOLL": "FFE6F7FF", "SAMSTAG": "FFFFFBE6", "SAMSTAG_KURZ": "FFFFE8CC", "NACHMITTAG": "FFF6FFED", "FLEXIBEL": "FFF9F0FF", "NOTFALL": "FFFFF0F6", "FEIERTAG": "FFFFCCC7", "URLAUB": "FFD4EDDA", "KRANK": "FFF8D7DA", "GLEITZEIT": "FFE2D9F3" };
+            // Ausfälle (URLAUB/KRANK/FEIERTAG) = helles Blau wie im HTML
+            const excelFarben = { "VOLL": "FFE6F7FF", "SAMSTAG": "FFFFFBE6", "SAMSTAG_KURZ": "FFFFE8CC", "NACHMITTAG": "FFF6FFED", "FLEXIBEL": "FFF9F0FF", "NOTFALL": "FFFFF0F6", "FEIERTAG": "FFE6F7FF", "URLAUB": "FFE6F7FF", "KRANK": "FFE6F7FF", "GLEITZEIT": "FFE2D9F3" };
             const wochenTage = ["SO", "MO", "DI", "MI", "DO", "FR", "SA"];
             const monate = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
             const duenn = { top:{style:'thin'}, bottom:{style:'thin'}, left:{style:'thin'}, right:{style:'thin'} };
 
             // Wochen berechnen (echte KW, Mo-Sa, Grenztage inkl.)
             const wochen = berechneWochen(exportJahr, exportMonat, exportEvents);
-            // Spaltenlayout: [A: Nr] [B: Name] [C..: pro Tag 2 Spalten (Zeit,Std)] [Std-Summe] [Name]
-            // Standardwoche = 6 Tage. Wir fixieren die Spaltenbreiten für 6 Tage (max).
+
+            // DATENBASIS: aus draftPlan (gleiche Quelle wie HTML-Tabelle).
+            // Statt exportPlan (veraltet nach manuellen Edits) → live aus draftPlan rebuild.
+            // Key = "${mitarbeiter_id}-${datum}", datum = letzte 10 Zeichen (UUID enthält Bindestriche!).
+            const planListe = Object.entries(draftPlan).map(([key, code]) => {
+                const datumStr = key.slice(-10);
+                const mid = key.slice(0, key.length - 11);
+                return { mitarbeiter_id: mid, datum: datumStr, schicht_code: code };
+            });
+
+            // --- Monats-Summen pro MA berechnen (nur Zielmonat, keine Grenztage) ---
+            const monatsStundenMA = {};
+            (exportMitarbeiter || []).forEach(ma => { monatsStundenMA[ma.id] = 0; });
+            (exportMitarbeiter || []).forEach(ma => {
+                wochen.forEach(woche => woche.forEach(d => {
+                    if (d.monat !== exportMonat) return;
+                    const schicht = planListe.find(s => s.mitarbeiter_id === ma.id && s.datum === d.iso);
+                    if (schicht && schicht.schicht_code && stundenMap[schicht.schicht_code] != null) {
+                        monatsStundenMA[ma.id] += stundenMap[schicht.schicht_code];
+                    }
+                }));
+            });
+
+            // Spaltenlayout: [A: Nr] [B: Name] [C..: pro Tag 2 Spalten (Zeit,Std)] [Std-Summe] [Gesamt] [Name]
             sheet.getColumn(1).width = 5;   // Nr.
             sheet.getColumn(2).width = 16;  // Name
             for (let i = 0; i < 6; i++) { sheet.getColumn(3 + i*2).width = 11; sheet.getColumn(4 + i*2).width = 6; } // Zeit, Std
             const sumCol = 3 + 6*2;         // 15
-            const nameEndCol = sumCol + 1;  // 16
+            const gesamtCol = sumCol + 1;   // 16
+            const nameEndCol = gesamtCol + 1; // 17
             sheet.getColumn(sumCol).width = 8;
+            sheet.getColumn(gesamtCol).width = 9;
             sheet.getColumn(nameEndCol).width = 16;
 
             sheet.getCell('A1').value = "Personalplan"; sheet.getCell('A1').font = { size: 14, bold: true };
@@ -1013,7 +1067,8 @@
                     const col = 3 + i * 2;
                     rowWT.getCell(col).border = duenn; rowWT.getCell(col + 1).border = duenn;
                 }
-                const sumH = rowWT.getCell(sumCol); sumH.value = "Std."; sumH.font = { bold: true, size: 10 }; sumH.alignment = { horizontal: 'center' };
+                const sumH = rowWT.getCell(sumCol); sumH.value = "Std."; sumH.font = { bold: true, size: 10 }; sumH.alignment = { horizontal: 'center' }; sumH.border = duenn;
+                const gesH = rowWT.getCell(gesamtCol); gesH.value = "Gesamt"; gesH.font = { bold: true, size: 10 }; gesH.alignment = { horizontal: 'center' }; gesH.border = duenn;
 
                 // --- Header Reihe 2: Datum (gemerged über 2 Spalten je Tag) ---
                 const rowDatum = sheet.getRow(currentRow + 1);
@@ -1033,6 +1088,7 @@
                     rowDatum.getCell(col).border = duenn; rowDatum.getCell(col + 1).border = duenn;
                 }
                 rowDatum.getCell(sumCol).border = duenn;
+                rowDatum.getCell(gesamtCol).border = duenn;
 
                 currentRow += 2;
 
@@ -1046,7 +1102,7 @@
 
                     woche.forEach((d, idx) => {
                         const col = 3 + idx * 2;
-                        const schicht = exportPlan.find(s => s.mitarbeiter_id === ma.id && s.datum === d.iso);
+                        const schicht = planListe.find(s => s.mitarbeiter_id === ma.id && s.datum === d.iso);
                         const zZeit = row.getCell(col); const zStd = row.getCell(col + 1);
                         zZeit.border = duenn; zStd.border = duenn;
                         zZeit.alignment = { horizontal:'center' }; zStd.alignment = { horizontal:'center' };
@@ -1081,6 +1137,17 @@
                     const sumCell = row.getCell(sumCol);
                     sumCell.value = wochenStunden > 0 ? parseFloat(wochenStunden.toFixed(1)) : "";
                     sumCell.font = { bold:true }; sumCell.alignment = { horizontal:'center' }; sumCell.border = duenn;
+                    // Gesamt (Monat) + Minijob-Warnung
+                    const ges = monatsStundenMA[ma.id] || 0;
+                    const gesCell = row.getCell(gesamtCol);
+                    gesCell.value = ges > 0 ? parseFloat(ges.toFixed(1)) : "";
+                    gesCell.alignment = { horizontal:'center' }; gesCell.border = duenn;
+                    if (ma.ist_minijobber && ges > 41.5) {
+                        gesCell.font = { bold:true, color:{argb:'FFCC0000'} };
+                        gesCell.fill = { type:'pattern', pattern:'solid', fgColor:{argb:'FFF8D7DA'} };
+                    } else {
+                        gesCell.font = { bold:true };
+                    }
                     const nameEnd = row.getCell(nameEndCol); nameEnd.value = ma.name; nameEnd.font = { bold:true }; nameEnd.border = duenn;
 
                     currentRow++;
