@@ -1039,7 +1039,8 @@
             });
         }
 
-        // --- PDF EXPORT: Nutzt exakt das saubere "Team-Plan" Layout aus der Mitarbeiter-Ansicht ---
+        // --- PDF EXPORT: Nutzt eine eigenständige, inline-styled Tabelle (keine CSS-Klassen),
+        // um html2canvas-Probleme mit position:sticky/overflow/max-content zu vermeiden. ---
         async function downloadPDF() {
             if (Object.keys(draftPlan).length === 0) {
                 return showAlert('Die Tabelle ist leer. Bitte zuerst einen Plan generieren oder laden.');
@@ -1050,82 +1051,91 @@
             const wochenTageKurz = ["SO", "MO", "DI", "MI", "DO", "FR", "SA"];
             const dateiname = `PEP_${monateNamen[anzeigeMonat - 1]}_${anzeigeJahr}.pdf`;
 
-            // Kürzel und Stunden-Zähler wie im Team-Plan
             const kuerzel = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "SAMSTAG_KURZ": "12-18", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)", "URLAUB": "Urlaub", "KRANK": "Krank", "GLEITZEIT": "Gleitzeit" };
             const stunden = { "VOLL": "8,0", "SAMSTAG": "8,0", "SAMSTAG_KURZ": "6,0", "NACHMITTAG": "5,5", "FLEXIBEL": "5,0", "NOTFALL": "5,0", "URLAUB": "8,0", "KRANK": "8,0", "GLEITZEIT": "0,0" };
 
             const wochen = berechneWochen(anzeigeJahr, anzeigeMonat, exportEvents);
 
-            // Wir bauen einen temporären HTML-String, der exakt deine CSS-Klassen nutzt
-            let html = '<div class="excel-container" style="padding: 20px; background: white;"><table class="excel-table">';
-            html += `<tr class="excel-title-row"><td colspan="15">Personalplan</td></tr>`;
-            html += `<tr class="excel-subtitle-row"><td colspan="15">${monateNamen[anzeigeMonat - 1]} ${anzeigeJahr}</td></tr>`;
+            // Inline-Styles (html2canvas-sicher: kein sticky, kein overflow, kein max-content)
+            const S = {
+                tbl: 'border-collapse:collapse; font-family:Calibri,"Segoe UI",Arial,sans-serif; font-size:12px; width:100%; background:#fff;',
+                cell: 'border:1px solid #d4d4d4; padding:4px 6px; text-align:center; color:#000;',
+                name: 'border:1px solid #d4d4d4; padding:4px 6px; text-align:left; font-weight:bold; background:#f9f9f9;',
+                hdr: 'border:1px solid #d4d4d4; padding:4px 6px; background:#f3f2f1; font-weight:bold; text-align:center; border-top:2px solid #000; border-bottom:2px solid #000;',
+                sum: 'border:1px solid #d4d4d4; padding:4px 6px; text-align:center; font-weight:bold; background:#f9f9f9; border-left:2px solid #000;',
+                title: 'font-size:18px; font-weight:bold; text-align:left; color:#107c41; padding:5px 0;',
+                sub: 'font-size:14px; text-align:left; padding-bottom:12px; color:#555;',
+            };
+
+            let html = '<table style="' + S.tbl + '">';
+            html += `<tr><td colspan="15" style="${S.title}">Personalplan</td></tr>`;
+            html += `<tr><td colspan="15" style="${S.sub}">${monateNamen[anzeigeMonat - 1]} ${anzeigeJahr}</td></tr>`;
 
             wochen.forEach(woche => {
                 const tage = woche.length;
 
                 // Header 1: Wochentage & Events
-                html += `<tr class="excel-header-row"><td class="excel-name-col"></td>`;
+                html += `<tr><td style="${S.hdr}"></td>`;
                 woche.forEach(d => {
                     const date = new Date(d.jahr, d.monat - 1, d.tag);
                     const ev = exportEvents.find(e => e.datum === d.iso);
-                    let text = (ev && ev.titel) ? ev.titel : wochenTageKurz[date.getDay()];
-                    html += `<td colspan="2">${text}</td>`;
+                    const text = (ev && ev.titel) ? ev.titel : wochenTageKurz[date.getDay()];
+                    const fs = (ev && ev.titel) ? 'font-size:9px;' : '';
+                    html += `<td colspan="2" style="${S.hdr} ${fs}">${text}</td>`;
                 });
-                for (let i = tage; i < 6; i++) html += `<td colspan="2"></td>`;
-                html += `<td rowspan="2" class="excel-sum-col" style="font-size: 10px;">Std.</td>`;
-                html += `<td rowspan="2" class="excel-name-end"></td></tr>`;
+                for (let i = tage; i < 6; i++) html += `<td colspan="2" style="${S.hdr}"></td>`;
+                html += `<td rowspan="2" style="${S.sum} font-size:10px;">Std.</td>`;
+                html += `<td rowspan="2" style="${S.name}"></td></tr>`;
 
                 // Header 2: Datum
-                html += `<tr class="excel-header-row"><td class="excel-name-col" style="border-bottom: 2px solid #000;">Name</td>`;
+                html += `<tr><td style="${S.hdr} text-align:left;">Name</td>`;
                 woche.forEach(d => {
                     const isGrenztag = d.monat !== anzeigeMonat;
-                    const style = isGrenztag ? 'border-bottom: 2px solid #000; color:#999;' : 'border-bottom: 2px solid #000;';
-                    html += `<td colspan="2" style="${style}">${String(d.tag).padStart(2,'0')}. ${monateKurz[d.monat-1]}</td>`;
+                    const c = isGrenztag ? 'color:#999;' : '';
+                    html += `<td colspan="2" style="${S.hdr} ${c}">${String(d.tag).padStart(2,'0')}. ${monateKurz[d.monat-1]}</td>`;
                 });
-                for (let i = tage; i < 6; i++) html += `<td colspan="2" style="border-bottom: 2px solid #000;"></td>`;
+                for (let i = tage; i < 6; i++) html += `<td colspan="2" style="${S.hdr}"></td>`;
                 html += `</tr>`;
 
-                // Zeilen der Mitarbeiter
+                // MA-Zeilen
                 exportMitarbeiter.forEach(ma => {
-                    html += `<tr><td class="excel-name-col">${ma.name}</td>`;
+                    html += `<tr><td style="${S.name}">${ma.name}</td>`;
                     let wochenStunden = 0;
 
                     woche.forEach(d => {
                         const key = `${ma.id}-${d.iso}`;
-                        const schichtCode = draftPlan[key]; // Lese den aktuellen Editor-Stand
+                        const code = draftPlan[key];
 
-                        if (schichtCode) {
-                            if (schichtCode === "FEIERTAG") {
+                        if (code) {
+                            if (code === "FEIERTAG") {
                                 const ev = exportEvents.find(e => e.datum === d.iso);
-                                html += `<td>${ev ? ev.titel : "FEIERTAG"}</td><td>8,0</td>`;
+                                html += `<td style="${S.cell}">${ev ? ev.titel : "FEIERTAG"}</td><td style="${S.cell}">8,0</td>`;
                                 wochenStunden += 8.0;
-                            } else if (schichtCode === "URLAUB" || schichtCode === "KRANK") {
-                                html += `<td>${kuerzel[schichtCode]}</td><td>8,0</td>`;
+                            } else if (code === "URLAUB" || code === "KRANK") {
+                                html += `<td style="${S.cell}">${kuerzel[code]}</td><td style="${S.cell}">8,0</td>`;
                                 wochenStunden += 8.0;
-                            } else if (schichtCode === "GLEITZEIT") {
-                                html += `<td>Gleitzeit</td><td>0,0</td>`;
+                            } else if (code === "GLEITZEIT") {
+                                html += `<td style="${S.cell}">Gleitzeit</td><td style="${S.cell}">0,0</td>`;
                             } else {
-                                html += `<td>${kuerzel[schichtCode] || schichtCode}</td><td>${stunden[schichtCode] || "0,0"}</td>`;
-                                if (stunden[schichtCode]) wochenStunden += parseFloat(stunden[schichtCode].replace(',', '.'));
+                                html += `<td style="${S.cell}">${kuerzel[code] || code}</td><td style="${S.cell}">${stunden[code] || "0,0"}</td>`;
+                                if (stunden[code]) wochenStunden += parseFloat(stunden[code].replace(',', '.'));
                             }
                         } else {
-                            html += `<td></td><td></td>`;
+                            html += `<td style="${S.cell}"></td><td style="${S.cell}"></td>`;
                         }
                     });
-                    for (let i = tage; i < 6; i++) html += `<td></td><td></td>`;
+                    for (let i = tage; i < 6; i++) html += `<td style="${S.cell}"></td><td style="${S.cell}"></td>`;
 
-                    let sumText = wochenStunden > 0 ? wochenStunden.toFixed(1).replace('.', ',') : "";
-                    html += `<td class="excel-sum-col">${sumText}</td><td class="excel-name-end">${ma.name}</td></tr>`;
+                    const sumText = wochenStunden > 0 ? wochenStunden.toFixed(1).replace('.', ',') : "";
+                    html += `<td style="${S.sum}">${sumText}</td><td style="${S.name}">${ma.name}</td></tr>`;
                 });
 
-                html += `<tr><td colspan="15" style="border: none; height: 20px;"></td></tr>`;
+                html += `<tr><td colspan="15" style="border:none; height:18px;"></td></tr>`;
             });
 
-            html += '</table></div>';
+            html += '</table>';
 
-            // Wrapper sichtbar (nicht versteckt!) — html2canvas rendert opacity:0 / off-screen
-            // Elemente als leer. Stattdessen: sichtbar hinten, feste Breite damit Tabelle nicht kollabiert.
+            // Wrapper sichtbar, feste Breite, keine problematischen CSS-Eigenschaften
             const wrapper = document.createElement('div');
             wrapper.style.position = 'fixed';
             wrapper.style.top = '0';
@@ -1133,6 +1143,7 @@
             wrapper.style.zIndex = '-1';
             wrapper.style.background = '#ffffff';
             wrapper.style.width = '1100px';
+            wrapper.style.padding = '20px';
             wrapper.innerHTML = html;
             document.body.appendChild(wrapper);
 
