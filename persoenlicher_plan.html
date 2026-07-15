@@ -454,6 +454,19 @@
             const wochen = berechneWochen(anzeigeJahr, anzeigeMonat, events);
             const kuerzel = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "SAMSTAG_KURZ": "12-18", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)", "URLAUB": "Urlaub", "KRANK": "Krank", "GLEITZEIT": "Gleitzeit" };
             const stunden = { "VOLL": "8,0", "SAMSTAG": "8,0", "SAMSTAG_KURZ": "6,0", "NACHMITTAG": "5,5", "FLEXIBEL": "5,0", "NOTFALL": "5,0", "URLAUB": null, "KRANK": null, "GLEITZEIT": null };
+            // Farben passend zur PEP-Vorlage (aus PDF extrahiert)
+            const farben = {
+                "VOLL": "#9bc2e6",           // blau (Hauptschicht)
+                "SAMSTAG": "#9bc2e6",         // blau
+                "SAMSTAG_KURZ": "#9bc2e6",    // blau
+                "NACHMITTAG": "#9bc2e6",      // blau
+                "FLEXIBEL": "#9bc2e6",        // blau
+                "NOTFALL": "#9bc2e6",         // blau
+                "URLAUB": "#a9d08e",          // grün (Abwesenheit)
+                "KRANK": "#a9d08e",           // grün
+                "FEIERTAG": "#a9d08e",        // grün
+                "GLEITZEIT": "#d0cece"        // grau
+            };
 
             let html = '<div class="excel-container"><table class="excel-table">';
             html += `<tr class="excel-title-row"><td colspan="15">Personalplan</td></tr>`;
@@ -493,17 +506,19 @@
                     woche.forEach(d => {
                         const schicht = plan.find(s => s.mitarbeiter_id === ma.id && s.datum === d.iso);
                         if (schicht) {
+                            const bg = farben[schicht.schicht_code] ? `style="background-color:${farben[schicht.schicht_code]};"` : '';
+                            const bgStd = farben[schicht.schicht_code] ? `style="background-color:${farben[schicht.schicht_code]};"` : '';
                             if (schicht.schicht_code === "FEIERTAG") {
                                 const ev = events.find(e => e.datum === d.iso);
-                                html += `<td>${ev ? ev.titel : "FEIERTAG"}</td><td>8,0</td>`;
+                                html += `<td ${bg}>${ev ? ev.titel : "FEIERTAG"}</td><td ${bgStd}>8,0</td>`;
                                 wochenStunden += 8.0;
                             } else if (schicht.schicht_code === "URLAUB" || schicht.schicht_code === "KRANK") {
-                                html += `<td>${kuerzel[schicht.schicht_code]}</td><td>8,0</td>`;
+                                html += `<td ${bg}>${kuerzel[schicht.schicht_code]}</td><td ${bgStd}>8,0</td>`;
                                 wochenStunden += 8.0;
                             } else if (schicht.schicht_code === "GLEITZEIT") {
-                                html += `<td>Gleitzeit</td><td>0,0</td>`;
+                                html += `<td ${bg}>Gleitzeit</td><td ${bgStd}>0,0</td>`;
                             } else {
-                                html += `<td>${kuerzel[schicht.schicht_code] || schicht.schicht_code}</td><td>${stunden[schicht.schicht_code] || "0,0"}</td>`;
+                                html += `<td ${bg}>${kuerzel[schicht.schicht_code] || schicht.schicht_code}</td><td ${bgStd}>${stunden[schicht.schicht_code] || "0,0"}</td>`;
                                 if (stunden[schicht.schicht_code]) wochenStunden += parseFloat(stunden[schicht.schicht_code].replace(',', '.'));
                             }
                         } else {
