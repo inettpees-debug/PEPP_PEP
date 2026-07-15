@@ -1124,28 +1124,32 @@
 
             html += '</table></div>';
 
-            // Ein unsichtbarer Container wird an den Body gehängt
+            // Wrapper ins DOM, dann PDF erzeugen
+            // FIX: Element nicht off-screen schieben (-9999px führt zu leeren PDFs in html2canvas), 
+            // sondern unsichtbar in den Hintergrund legen.
             const wrapper = document.createElement('div');
             wrapper.style.position = 'absolute';
-            wrapper.style.left = '-9999px';
             wrapper.style.top = '0';
+            wrapper.style.left = '0';
+            wrapper.style.zIndex = '-9999';
+            wrapper.style.opacity = '0';
+            wrapper.style.pointerEvents = 'none';
             wrapper.innerHTML = html;
             document.body.appendChild(wrapper);
 
-            // PDF wird generiert
             try {
                 await html2pdf().set({
-                    margin: [10, 10, 10, 10],
+                    margin: [5, 5, 5, 5],
                     filename: dateiname,
                     image: { type: 'jpeg', quality: 0.98 },
-                    html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
+                    html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', scrollY: 0 },
                     jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' },
                     pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
                 }).from(wrapper).save();
             } catch (e) {
                 showAlert('Fehler beim PDF-Export: ' + e.message);
             } finally {
-                document.body.removeChild(wrapper); // Container danach wieder aufräumen
+                document.body.removeChild(wrapper);
             }
         }
 
