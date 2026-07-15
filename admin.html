@@ -777,20 +777,30 @@
             const rangeStart = isoStr(pufferStart);
             const rangeEnd = isoStr(pufferEnde);
 
-            const [resMa, resPlan, resEvents] = await Promise.all([
+            const [resMa, resPlan, resEvents, resWuensche] = await Promise.all([
                 dbClient.from('Mitarbeiter').select('*'),
                 dbClient.from('Dienstplan').select('*').gte('datum', rangeStart).lte('datum', rangeEnd),
-                dbClient.from('Besondere_Tage').select('*').gte('datum', rangeStart).lte('datum', rangeEnd)
+                dbClient.from('Besondere_Tage').select('*').gte('datum', rangeStart).lte('datum', rangeEnd),
+                dbClient.from('Wuensche').select('*').gte('datum', rangeStart).lte('datum', rangeEnd)
             ]);
 
             if (resMa.error || resPlan.error) return container.innerHTML = '<p class="error">Fehler beim Laden.</p>';
 
             const mitarbeiter = resMa.data.filter(ma => ma.schicht_profil !== "UNSICHTBAR");
             const plan = resPlan.data; const events = resEvents.data || [];
+            const wuenscheListe = resWuensche.data || [];
 
-            // Wenn nicht frisch generiert: Draft aus DB aufbauen + Original speichern
+            // Wenn nicht frisch generiert: Draft aus DB aufbauen (Dienstplan + Urlaube aus Wuensche) + Original speichern
             if (!isDraftFresh) {
                 buildDraftFromPlanList(plan);
+                // Urlaube/Krank aus Wuensche mergen (typ G + bezahlt → URLAUB/KRANK)
+                wuenscheListe.forEach(w => {
+                    if (w.typ === 'G' && w.bezahlt) {
+                        const code = (w.grund && w.grund.includes('[KRANK]')) ? 'KRANK' : 'URLAUB';
+                        const key = `${w.mitarbeiter_id}-${w.datum}`;
+                        if (!draftPlan[key]) draftPlan[key] = code; // nicht überschreiben wenn Dienstplan-Eintrag existiert
+                    }
+                });
                 originalPlan = { ...draftPlan };
             }
 
@@ -1053,6 +1063,24 @@
                 const mid = key.slice(0, key.length - 11);
                 return { mitarbeiter_id: mid, datum: datumStr, schicht_code: code };
             });
+
+            // URLAUBE/KRANK aus Wuensche-Tabelle mergen (die stehen nicht in Dienstplan!).
+            // Wuensche mit typ 'G' + bezahlt=true werden zu URLAUB (bzw. KRANK wenn Grund "[KRANK]").
+            // Bereich: erste Woche bis letzte Woche des angezeigten Monats.
+            const alleDaten = wochen.flat();
+            if (alleDaten.length > 0) {
+                const minIso = alleDaten.reduce((min, d) => d.iso < min ? d.iso : min, alleDaten[0].iso);
+                const maxIso = alleDaten.reduce((max, d) => d.iso > max ? d.iso : max, alleDaten[0].iso);
+                const { data: wuenscheData } = await dbClient.from('Wuensche').select('*').gte('datum', minIso).lte('datum', maxIso);
+                (wuenscheData || []).forEach(w => {
+                    if (w.typ === 'G' && w.bezahlt) {
+                        const code = (w.grund && w.grund.includes('[KRANK]')) ? 'KRANK' : 'URLAUB';
+                        // Nur eintragen, falls nicht bereits ein Dienstplan-Eintrag existiert
+                        const exists = planListe.find(p => p.mitarbeiter_id === w.mitarbeiter_id && p.datum === w.datum);
+                        if (!exists) planListe.push({ mitarbeiter_id: w.mitarbeiter_id, datum: w.datum, schicht_code: code });
+                    }
+                });
+            }
 
             // --- Monats-Summen pro MA berechnen (nur Zielmonat, keine Grenztage) ---
             const monatsStundenMA = {};
