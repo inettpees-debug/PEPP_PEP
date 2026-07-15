@@ -454,18 +454,11 @@
             const wochen = berechneWochen(anzeigeJahr, anzeigeMonat, events);
             const kuerzel = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "SAMSTAG_KURZ": "12-18", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)", "URLAUB": "Urlaub", "KRANK": "Krank", "GLEITZEIT": "Gleitzeit" };
             const stunden = { "VOLL": "8,0", "SAMSTAG": "8,0", "SAMSTAG_KURZ": "6,0", "NACHMITTAG": "5,5", "FLEXIBEL": "5,0", "NOTFALL": "5,0", "URLAUB": null, "KRANK": null, "GLEITZEIT": null };
-            // Farben passend zur PEP-Vorlage (aus PDF extrahiert)
+            // Farben passend zur PEP-Vorlage
             const farben = {
-                "VOLL": "#9bc2e6",           // blau (Hauptschicht)
-                "SAMSTAG": "#9bc2e6",         // blau
-                "SAMSTAG_KURZ": "#9bc2e6",    // blau
-                "NACHMITTAG": "#9bc2e6",      // blau
-                "FLEXIBEL": "#9bc2e6",        // blau
-                "NOTFALL": "#9bc2e6",         // blau
-                "URLAUB": "#a9d08e",          // grün (Abwesenheit)
-                "KRANK": "#a9d08e",           // grün
-                "FEIERTAG": "#a9d08e",        // grün
-                "GLEITZEIT": "#d0cece"        // grau
+                "URLAUB": "#9bc2e6",          // blau
+                "FEIERTAG": "#9bc2e6",        // blau
+                "GLEITZEIT": "#d9d9d9"        // grau
             };
 
             let html = '<div class="excel-container"><table class="excel-table">';
