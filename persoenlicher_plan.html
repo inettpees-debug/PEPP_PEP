@@ -55,7 +55,7 @@
         .excel-header-row td { background-color: #f3f2f1; font-weight: bold; border-top: 2px solid #000; border-bottom: 2px solid #000; }
 
         .excel-name-col { text-align: left !important; font-weight: bold; background-color: #f9f9f9; position: sticky; left: 0; z-index: 2; border-right: 2px solid #000 !important; box-shadow: 2px 0 5px rgba(0,0,0,0.05); }
-        .excel-highlight-row td { background-color: #e6f2ff !important; }
+        .excel-highlight-row .excel-name-col, .excel-highlight-row .excel-name-end { background-color: #e6f2ff !important; color: #007AFF; }
         .excel-sum-col { font-weight: bold; background-color: #f9f9f9; border-left: 2px solid #000 !important; }
         .excel-name-end { text-align: left !important; background-color: #f9f9f9; border-left: 2px solid #000 !important; }
 
@@ -111,7 +111,7 @@
 
             <div id="willkommen-text" style="text-align: center; font-weight: bold; margin-bottom: 15px;"></div>
 
-            <!-- NEU: Das Zeitkonto Dashboard -->
+            <!-- Das Zeitkonto Dashboard -->
             <div class="dashboard-grid">
                 <div class="stat-card">
                     <div class="stat-label">Soll (Woche)</div>
@@ -168,7 +168,7 @@
         const wochenTageNamen = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
         let aktuellerMitarbeiterId = null;
         let darfUeberstunden = true;
-        let meinUeberstundenKonto = 0; // Aktuelles Gleitzeitkonto (für Guard bei Gleitzeit-Antrag)
+        let meinUeberstundenKonto = 0; 
 
         let anzeigeMonat = new Date().getMonth() + 1;
         let anzeigeJahr = new Date().getFullYear();
@@ -211,14 +211,13 @@
             else ladeTeamPlan();
         }
 
-        // --- Login-Tab-Umschaltung ---
         function switchLoginTab(modus) {
             const emailTab = document.getElementById('tab-login-email');
             const pinTab = document.getElementById('tab-login-pin');
             const emailView = document.getElementById('login-email-view');
             const pinView = document.getElementById('login-pin-view');
             const errEl = document.getElementById('auth-error');
-            errEl.innerText = ''; // Fehler beim Wechseln löschen
+            errEl.innerText = ''; 
 
             if (modus === 'pin') {
                 emailTab.className = 'tab'; pinTab.className = 'tab active';
@@ -231,13 +230,11 @@
 
         // --- Auth & Init ---
         async function checkSession() {
-            // 1. Echte Supabase-Session prüfen (E-Mail-Login)
             const { data } = await dbClient.auth.getSession();
             if (data.session) {
                 loadApp({ email: data.session.user.email });
                 return;
             }
-            // 2. Fake-Session für PIN-Login prüfen (localStorage)
             const pinSession = localStorage.getItem('pepp_pin_session');
             if (pinSession) {
                 try {
@@ -262,7 +259,6 @@
             else checkSession();
         }
 
-        // PIN-Login: Select auf Mitarbeiter-Tabelle, Fake-Session bei Treffer
         async function loginPin() {
             const name = document.getElementById('auth-name').value.trim();
             const pin = document.getElementById('auth-pin').value.trim();
@@ -289,14 +285,13 @@
                 return;
             }
 
-            // Fake-Session: kompletter Mitarbeiter-Datensatz (ohne echten Auth-Token)
             localStorage.setItem('pepp_pin_session', JSON.stringify(data));
             checkSession();
         }
 
         async function logout() {
-            await dbClient.auth.signOut();           // echte Session beenden (falls vorhanden)
-            localStorage.removeItem('pepp_pin_session'); // Fake-Session beenden
+            await dbClient.auth.signOut();          
+            localStorage.removeItem('pepp_pin_session'); 
             location.reload();
         }
 
@@ -310,7 +305,6 @@
             document.getElementById('app-view').style.display = 'block';
 
             let maRecord = maData;
-            // Bei E-Mail-Login Datensatz aus DB holen; bei PIN-Login ist maData schon der Datensatz
             if (!maRecord && email) {
                 const resMa = await dbClient.from('Mitarbeiter').select('*').eq('email', email).single();
                 if (resMa.error || !resMa.data) {
@@ -322,7 +316,6 @@
             if (!maRecord) { showAlert('Login-Fehler: Keine Daten gefunden.'); return; }
 
             aktuellerMitarbeiterId = maRecord.id;
-            // Falls darf_ueberstunden in der DB noch nicht existiert, gehen wir von true aus
             darfUeberstunden = maRecord.darf_ueberstunden !== undefined ? maRecord.darf_ueberstunden : true;
 
             document.getElementById('willkommen-text').innerText = `Hallo, ${maRecord.name}! 👋`;
@@ -331,13 +324,11 @@
             switchTab('team');
         }
 
-        // --- NEU: Dashboard Werte laden (Wöchentlich) ---
+        // --- Dashboard Werte laden (Wöchentlich) ---
         async function ladeDashboardWerte(maDaten) {
             const heute = new Date();
-            // Start der aktuellen Woche (Montag)
             const startOfWeek = new Date(heute);
             startOfWeek.setDate(heute.getDate() - (heute.getDay() === 0 ? 6 : heute.getDay() - 1));
-            // Ende der aktuellen Woche (Sonntag)
             const endOfWeek = new Date(startOfWeek);
             endOfWeek.setDate(startOfWeek.getDate() + 6);
 
@@ -367,9 +358,8 @@
             else if (geplanteStunden < sollStundenWoche) elGeplant.className = 'stat-value negative';
             else elGeplant.className = 'stat-value';
 
-            // ueberstunden_konto aus DB anzeigen, Default 0
             let konto = maDaten.ueberstunden_konto || 0;
-            meinUeberstundenKonto = konto; // Global für Gleitzeit-Guard
+            meinUeberstundenKonto = konto;
             const elKonto = document.getElementById('stat-konto');
             elKonto.innerText = `${konto > 0 ? '+' : ''}${konto.toFixed(1)} h`;
             if (konto > 0) elKonto.className = 'stat-value positive';
@@ -385,7 +375,6 @@
             ladeTeamPlan();
         }
 
-        // Echte KW (Mo-Sa), Grenztage inkl., OFFEN_SO-So als eigener Mini-Block.
         function berechneWochen(jahr, monat, events) {
             const evSet = new Set((events || []).filter(e => e.kategorie === 'OFFEN_SO').map(e => e.datum));
             const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -424,7 +413,6 @@
             titelText.innerText = `${monateNamen[anzeigeMonat - 1]} ${anzeigeJahr}`;
             container.innerHTML = '<div class="lade-text" style="padding:20px;">Lade Excel-Ansicht... ⏳</div>';
 
-            // Erweiterten Datenbereich berechnen (erster Mo davor bis letzter Sa danach)
             const tageImMonat = new Date(anzeigeJahr, anzeigeMonat, 0).getDate();
             const dow1 = new Date(anzeigeJahr, anzeigeMonat - 1, 1).getDay();
             const dow1b = dow1 === 0 ? 7 : dow1;
@@ -454,18 +442,19 @@
             const wochen = berechneWochen(anzeigeJahr, anzeigeMonat, events);
             const kuerzel = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "SAMSTAG_KURZ": "12-18", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)", "URLAUB": "Urlaub", "KRANK": "Krank", "GLEITZEIT": "Gleitzeit" };
             const stunden = { "VOLL": "8,0", "SAMSTAG": "8,0", "SAMSTAG_KURZ": "6,0", "NACHMITTAG": "5,5", "FLEXIBEL": "5,0", "NOTFALL": "5,0", "URLAUB": null, "KRANK": null, "GLEITZEIT": null };
-            // Farben passend zur PEP-Vorlage (aus PDF extrahiert)
+
+            // Exakte Farben aus der originalen Laden-PEP (Blau = Arbeit, Grün = Frei/Abwesend)
             const farben = {
-                "VOLL": "#9bc2e6",           // blau (Hauptschicht)
-                "SAMSTAG": "#9bc2e6",         // blau
-                "SAMSTAG_KURZ": "#9bc2e6",    // blau
-                "NACHMITTAG": "#9bc2e6",      // blau
-                "FLEXIBEL": "#9bc2e6",        // blau
-                "NOTFALL": "#9bc2e6",         // blau
-                "URLAUB": "#a9d08e",          // grün (Abwesenheit)
-                "KRANK": "#a9d08e",           // grün
-                "FEIERTAG": "#a9d08e",        // grün
-                "GLEITZEIT": "#d0cece"        // grau
+                "VOLL": "#9bc2e6",
+                "SAMSTAG": "#9bc2e6",
+                "SAMSTAG_KURZ": "#9bc2e6",
+                "NACHMITTAG": "#9bc2e6",
+                "FLEXIBEL": "#9bc2e6",
+                "NOTFALL": "#9bc2e6",
+                "URLAUB": "#a9d08e",
+                "KRANK": "#a9d08e",
+                "FEIERTAG": "#a9d08e",
+                "GLEITZEIT": "#d0cece"
             };
 
             let html = '<div class="excel-container"><table class="excel-table">';
@@ -475,7 +464,6 @@
             wochen.forEach(woche => {
                 const tage = woche.length;
 
-                // 1. Header Row (Wochentage / Event-Namen)
                 html += `<tr class="excel-header-row"><td class="excel-name-col"></td>`;
                 woche.forEach(d => {
                     const date = new Date(d.jahr, d.monat - 1, d.tag);
@@ -487,7 +475,6 @@
                 html += `<td rowspan="2" class="excel-sum-col" style="font-size: 10px;">Std.</td>`;
                 html += `<td rowspan="2" class="excel-name-end"></td></tr>`;
 
-                // 2. Header Row (Datum, Grenztag grau)
                 html += `<tr class="excel-header-row"><td class="excel-name-col" style="border-bottom: 2px solid #000;">Name</td>`;
                 woche.forEach(d => {
                     const isGrenztag = d.monat !== anzeigeMonat;
@@ -497,6 +484,7 @@
                 for (let i = tage; i < 6; i++) html += `<td colspan="2" style="border-bottom: 2px solid #000;"></td>`;
                 html += `</tr>`;
 
+                mitarbeiter.forEach(ma => {
                 // Mitarbeiter Data Rows
                 mitarbeiter.forEach(ma => {
                     let rowClass = ma.id === aktuellerMitarbeiterId ? "excel-highlight-row" : "";
@@ -506,19 +494,18 @@
                     woche.forEach(d => {
                         const schicht = plan.find(s => s.mitarbeiter_id === ma.id && s.datum === d.iso);
                         if (schicht) {
-                            const bg = farben[schicht.schicht_code] ? `style="background-color:${farben[schicht.schicht_code]};"` : '';
-                            const bgStd = farben[schicht.schicht_code] ? `style="background-color:${farben[schicht.schicht_code]};"` : '';
+                            const bg = farben[schicht.schicht_code] ? `background-color:${farben[schicht.schicht_code]};` : '';
                             if (schicht.schicht_code === "FEIERTAG") {
                                 const ev = events.find(e => e.datum === d.iso);
-                                html += `<td ${bg}>${ev ? ev.titel : "FEIERTAG"}</td><td ${bgStd}>8,0</td>`;
+                                html += `<td style="${bg}">${ev ? ev.titel : "FEIERTAG"}</td><td style="${bg}">8,0</td>`;
                                 wochenStunden += 8.0;
                             } else if (schicht.schicht_code === "URLAUB" || schicht.schicht_code === "KRANK") {
-                                html += `<td ${bg}>${kuerzel[schicht.schicht_code]}</td><td ${bgStd}>8,0</td>`;
+                                html += `<td style="${bg}">${kuerzel[schicht.schicht_code]}</td><td style="${bg}">8,0</td>`;
                                 wochenStunden += 8.0;
                             } else if (schicht.schicht_code === "GLEITZEIT") {
-                                html += `<td ${bg}>Gleitzeit</td><td ${bgStd}>0,0</td>`;
+                                html += `<td style="${bg}">Gleitzeit</td><td style="${bg}">0,0</td>`;
                             } else {
-                                html += `<td ${bg}>${kuerzel[schicht.schicht_code] || schicht.schicht_code}</td><td ${bgStd}>${stunden[schicht.schicht_code] || "0,0"}</td>`;
+                                html += `<td style="${bg}">${kuerzel[schicht.schicht_code] || schicht.schicht_code}</td><td style="${bg}">${stunden[schicht.schicht_code] || "0,0"}</td>`;
                                 if (stunden[schicht.schicht_code]) wochenStunden += parseFloat(stunden[schicht.schicht_code].replace(',', '.'));
                             }
                         } else {
@@ -567,7 +554,6 @@
 
                 if (anfrage) {
                     if (anfrage.typ === 'GLEITZEIT' && anfrage.status === 'ANGEFRAGT') {
-                        // Eigene Gleitzeit-Anfrage (kein Tauschpartner)
                         statusHtml = '<span class="status-badge" style="background:#e2d9f3; color:#5b3e9e;">🏖️ Gleitzeit beantragt (Warte auf Chefin)</span>';
                         buttonHtml = `<button class="btn-action" style="background-color: #6c757d;" onclick="schichtZuruecknehmen(${anfrage.id})">Anfrage zurücknehmen</button>`;
                     } else if (anfrage.status === 'OFFEN') {
@@ -577,7 +563,6 @@
                         statusHtml = '<span class="status-badge" style="background:#cce5ff; color:#004085;">Kollege gefunden! (Warte auf Chefin)</span>';
                     }
                 } else if (schicht.schicht_code !== "FEIERTAG") {
-                    // Nur noch "Krank / Tauschen" – Gleitzeit vorerst ausgebaut (Scope-Cut Paket 3).
                     buttonHtml = `<button class="btn-action" onclick="schichtAbgeben('${schicht.datum}', '${schicht.schicht_code}')">Krank / Tauschen</button>`;
                 }
 
@@ -647,8 +632,6 @@
                 else ladeMeinPlan();
             });
         }
-
-        // (Gleitzeit vorerst ausgebaut – Scope-Cut Paket 3. Funktion entfernt.)
 
         function schichtUebernehmen(anfrage_id) {
             showConfirm("Möchtest du diese Schicht übernehmen?\n\nHinweis: Wenn du bereits viele Stunden hast, bittet dich die Chefin evtl., dafür eine andere Schicht abzugeben.", async () => {
