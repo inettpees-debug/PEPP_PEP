@@ -62,6 +62,15 @@
         .excel-name-col { text-align: left !important; font-weight: bold; background-color: #f9f9f9; position: sticky; left: 0; z-index: 2; border-right: 2px solid #000 !important; box-shadow: 2px 0 5px rgba(0,0,0,0.05); }
         .excel-sum-col { font-weight: bold; background-color: #f9f9f9; border-left: 2px solid #000 !important; }
         .excel-name-end { text-align: left !important; background-color: #f9f9f9; border-left: 2px solid #000 !important; }
+        /* Tab-Bar */
+        .tab-bar { margin-bottom: 12px; }
+        .tab-btn { background: #f0f0f5; color: #555; border: 1px solid #ddd; padding: 8px 16px; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; transition: 0.2s; }
+        .tab-btn:hover { background: #e8e8f0; }
+        .tab-btn.active { background: #007AFF; color: #fff; border-color: #007AFF; }
+        /* Legende */
+        .legende { margin-top: 14px; font-size: 12px; color: #555; display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+        .legende .farb-feld { display: inline-block; width: 14px; height: 14px; border: 1px solid #999; border-radius: 3px; vertical-align: middle; margin-right: 4px; }
+        .legende-item { display: inline-flex; align-items: center; gap: 2px; }
     </style>
 </head>
 <body>
@@ -92,14 +101,21 @@
 
         <div style="display: flex; gap: 10px; flex-wrap: wrap;">
             <button onclick="generierePlan()">✨ Plan für nächsten Monat generieren</button>
-            <button id="btn-download" onclick="downloadPDF()">📄 Als PDF speichern</button>
             <button class="btn-publish" id="btn-publish" onclick="veroeffentlichePlan()" style="display:none;">💾 Plan veröffentlichen</button>
-            <button class="btn-cleanup" onclick="raeumeAltePlaeneAuf()">🧹 Alte Pläne aufräumen</button>
         </div>
         <div id="status-container" class="status-msg"></div>
 
-        <!-- Der Container für die gerenderte PEP-Tabelle -->
-        <div id="pep-table-container" style="margin-top: 30px; overflow-x: auto; border: 1px solid #eee; border-radius: 8px; padding: 15px; background: #fff;">
+        <!-- Tab-Bar: Ansicht / Editor -->
+        <div class="tab-bar" style="display:flex; gap:6px; margin:12px 0;">
+            <button id="tab-ansicht" class="tab-btn active" onclick="switchAdminTab('ansicht')">📋 Plan-Ansicht</button>
+            <button id="tab-editor" class="tab-btn" onclick="switchAdminTab('editor')">✏️ Bearbeiten</button>
+        </div>
+
+        <!-- Plan-Ansicht (statisch, wie Team-Plan) -->
+        <div id="plan-ansicht-container" style="overflow-x:auto;"></div>
+
+        <!-- Der Container für die gerenderte PEP-Tabelle (Editor) -->
+        <div id="pep-table-container" style="margin-top: 30px; overflow-x: auto; border: 1px solid #eee; border-radius: 8px; padding: 15px; background: #fff; display:none;">
             <!-- Monat-Navigation + Tabelle werden hier geladen -->
         </div>
     </div>
@@ -172,12 +188,32 @@
             location.reload();
         }
 
+        // Aktueller Admin-Tab ('ansicht' oder 'editor')
+        let activeAdminTab = 'ansicht';
+
         function zeigeDashboard() {
             document.getElementById('login-view').style.display = 'none';
             document.getElementById('dashboard-view').style.display = 'block';
+            // Standard: Plan-Ansicht
+            switchAdminTab('ansicht');
+        }
 
-            // Direkt beim Einloggen den Plan des aktuellen Monats anzeigen
-            zeigeTabelle(anzeigeJahr, anzeigeMonat);
+        // Wechselt zwischen Plan-Ansicht (statisch) und Editor (bearbeitbar)
+        function switchAdminTab(tab) {
+            activeAdminTab = tab;
+            const btnAnsicht = document.getElementById('tab-ansicht');
+            const btnEditor = document.getElementById('tab-editor');
+            const contAnsicht = document.getElementById('plan-ansicht-container');
+            const contEditor = document.getElementById('pep-table-container');
+            if (tab === 'ansicht') {
+                btnAnsicht.classList.add('active'); btnEditor.classList.remove('active');
+                contAnsicht.style.display = ''; contEditor.style.display = 'none';
+                zeigePlanAnsicht(anzeigeJahr, anzeigeMonat);
+            } else {
+                btnEditor.classList.add('active'); btnAnsicht.classList.remove('active');
+                contAnsicht.style.display = 'none'; contEditor.style.display = '';
+                zeigeTabelle(anzeigeJahr, anzeigeMonat);
+            }
         }
 
         // Monat-Navigation (Prev/Next)
@@ -185,7 +221,9 @@
             anzeigeMonat += offset;
             if (anzeigeMonat > 12) { anzeigeMonat = 1; anzeigeJahr++; }
             if (anzeigeMonat < 1) { anzeigeMonat = 12; anzeigeJahr--; }
-            zeigeTabelle(anzeigeJahr, anzeigeMonat);
+            // Aktiven Tab respektieren
+            if (activeAdminTab === 'editor') zeigeTabelle(anzeigeJahr, anzeigeMonat);
+            else zeigePlanAnsicht(anzeigeJahr, anzeigeMonat);
         }
 
         function zeigeStatus(msg, isSuccess) {
@@ -698,7 +736,8 @@
             document.getElementById('btn-download').style.display = "block";
             document.getElementById('btn-publish').style.display = "block";
             anzeigeMonat = exportMonat; anzeigeJahr = exportJahr;
-            zeigeTabelle(exportJahr, exportMonat);
+            // Nach Generieren automatisch in den Editor wechseln
+            switchAdminTab('editor');
         }
 
         // Hilfsfunktion: Baut das draftPlan-Objekt aus einer Plan-Liste [{datum, schicht_code, mitarbeiter_id}]
@@ -779,7 +818,7 @@
             const rangeEnd = isoStr(pufferEnde);
 
             const [resMa, resPlan, resEvents, resWuensche] = await Promise.all([
-                dbClient.from('Mitarbeiter').select('*'),
+                dbClient.from('Mitarbeiter').select('*').order('position', { ascending: true, nullsFirst: false }).order('name'),
                 dbClient.from('Dienstplan').select('*').gte('datum', rangeStart).lte('datum', rangeEnd),
                 dbClient.from('Besondere_Tage').select('*').gte('datum', rangeStart).lte('datum', rangeEnd),
                 dbClient.from('Wuensche').select('*').gte('datum', rangeStart).lte('datum', rangeEnd)
@@ -923,6 +962,17 @@
 
             html += '</table></div>';
             html += `<div style="margin-top: 12px; font-size: 12px; color: #666;">ℹ️ Gelb hinterlegte Zellen wurden manuell geändert und sind noch nicht gespeichert. Graue Tage gehören zum Vormonat/Folgemonat (volle Woche).</div>`;
+            // Legende (Editor)
+            html += `<div class="legende">
+                <span class="legende-item"><span class="farb-feld" style="background:#e6f7ff;"></span> VOLL</span>
+                <span class="legende-item"><span class="farb-feld" style="background:#f6ffed;"></span> NACHMITTAG</span>
+                <span class="legende-item"><span class="farb-feld" style="background:#f9f0ff;"></span> FLEXIBEL</span>
+                <span class="legende-item"><span class="farb-feld" style="background:#fffbe6;"></span> SAMSTAG</span>
+                <span class="legende-item"><span class="farb-feld" style="background:#ffe8cc;"></span> SAMSTAG_KURZ</span>
+                <span class="legende-item"><span class="farb-feld" style="background:#fff3cd;"></span> Geändert (ungespeichert)</span>
+                <span class="legende-item">⚠️ Mehr als 2 Samstage (Teilzeit)</span>
+                <span class="legende-item">🔴 Minijob über 41,5h</span>
+            </div>`;
             container.innerHTML = navHtml + html;
             isDraftFresh = false;
         }
@@ -1025,142 +1075,128 @@
             });
         }
 
-        // 🧹 Alte Pläne aufräumen (>60 Tage)
-        function raeumeAltePlaeneAuf() {
-            showConfirm("Alle Dienstplan-Einträge älter als 60 Tage unwiderruflich löschen?\n\nDiese Aktion kann nicht rückgängig gemacht werden.", async () => {
-                const cutoff = new Date();
-                cutoff.setDate(cutoff.getDate() - 60);
-                const cutoffStr = cutoff.toISOString().split('T')[0];
-
-                const { data, error } = await dbClient.from('Dienstplan').delete().lt('datum', cutoffStr).select('id');
-                if (error) return showAlert("Fehler beim Aufräumen: " + error.message);
-                showAlert(`✅ Aufgeräumt! ${data ? data.length : 0} Einträge gelöscht (vor dem ${cutoffStr}).`);
-                zeigeTabelle(anzeigeJahr, anzeigeMonat);
-            });
-        }
-
-        // --- PDF EXPORT: Nutzt eine eigenständige, inline-styled Tabelle (keine CSS-Klassen),
-        // um html2canvas-Probleme mit position:sticky/overflow/max-content zu vermeiden. ---
-        async function downloadPDF() {
-            if (Object.keys(draftPlan).length === 0) {
-                return showAlert('Die Tabelle ist leer. Bitte zuerst einen Plan generieren oder laden.');
-            }
-
+        // --- PLAN-ANSICHT (statisch, wie Team-Plan in persoenlicher_plan) ---
+        // Zeigt den Plan mit Farben + Wochenstunden, OHNE Editier-Möglichkeit.
+        async function zeigePlanAnsicht(jahr, monat) {
+            const container = document.getElementById('plan-ansicht-container');
             const monateNamen = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
             const monateKurz = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
             const wochenTageKurz = ["SO", "MO", "DI", "MI", "DO", "FR", "SA"];
-            const dateiname = `PEP_${monateNamen[anzeigeMonat - 1]}_${anzeigeJahr}.pdf`;
+            container.innerHTML = '<p class="info-text">Lade Plan-Ansicht... ⏳</p>';
+
+            const tageImMonat = new Date(jahr, monat, 0).getDate();
+            const dow1 = new Date(jahr, monat - 1, 1).getDay();
+            const dow1b = dow1 === 0 ? 7 : dow1;
+            const pufferStart = new Date(jahr, monat - 1, 1 - (dow1b - 1));
+            const dowL = new Date(jahr, monat - 1, tageImMonat).getDay();
+            const dowLb = dowL === 0 ? 7 : dowL;
+            const pufferEnde = new Date(jahr, monat - 1, tageImMonat + (6 - dowLb) + 1);
+            const isoS = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+
+            const [resMa, resPlan, resEvents, resWuensche] = await Promise.all([
+                dbClient.from('Mitarbeiter').select('*').order('position', { ascending: true, nullsFirst: false }).order('name'),
+                dbClient.from('Dienstplan').select('*').gte('datum', isoS(pufferStart)).lte('datum', isoS(pufferEnde)),
+                dbClient.from('Besondere_Tage').select('*').gte('datum', isoS(pufferStart)).lte('datum', isoS(pufferEnde)),
+                dbClient.from('Wuensche').select('*').gte('datum', isoS(pufferStart)).lte('datum', isoS(pufferEnde))
+            ]);
+
+            const mitarbeiter = (resMa.data || []).filter(ma => ma.schicht_profil !== "UNSICHTBAR");
+            const plan = [...(resPlan.data || [])];
+            (resWuensche.data || []).forEach(w => {
+                if (w.typ === 'G' && w.bezahlt) {
+                    const code = (w.grund && w.grund.includes('[KRANK]')) ? 'KRANK' : 'URLAUB';
+                    if (!plan.find(p => p.mitarbeiter_id === w.mitarbeiter_id && p.datum === w.datum)) {
+                        plan.push({ mitarbeiter_id: w.mitarbeiter_id, datum: w.datum, schicht_code: code });
+                    }
+                }
+            });
+            const events = resEvents.data || [];
+            const wochen = berechneWochen(jahr, monat, events);
+
+            // Export-Vars aktuell halten (für Konsistenz)
+            exportMitarbeiter = mitarbeiter; exportEvents = events;
+            exportMonat = monat; exportJahr = jahr;
 
             const kuerzel = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "SAMSTAG_KURZ": "12-18", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)", "URLAUB": "Urlaub", "KRANK": "Krank", "GLEITZEIT": "Gleitzeit" };
             const stunden = { "VOLL": "8,0", "SAMSTAG": "8,0", "SAMSTAG_KURZ": "6,0", "NACHMITTAG": "5,5", "FLEXIBEL": "5,0", "NOTFALL": "5,0", "URLAUB": "8,0", "KRANK": "8,0", "GLEITZEIT": "0,0" };
 
-            const wochen = berechneWochen(anzeigeJahr, anzeigeMonat, exportEvents);
+            // Nav-Leiste
+            const navHtml = `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <button class="btn-small" onclick="monatWechseln(-1)">◀ Letzter</button>
+                <h3 style="margin:0; font-size:16px; color:#007AFF;">${monateNamen[monat-1]} ${jahr}</h3>
+                <button class="btn-small" onclick="monatWechseln(1)">Nächster ▶</button>
+            </div>`;
 
-            // Inline-Styles (html2canvas-sicher: kein sticky, kein overflow, kein max-content)
-            const S = {
-                tbl: 'border-collapse:collapse; font-family:Calibri,"Segoe UI",Arial,sans-serif; font-size:12px; width:100%; background:#fff;',
-                cell: 'border:1px solid #d4d4d4; padding:4px 6px; text-align:center; color:#000;',
-                name: 'border:1px solid #d4d4d4; padding:4px 6px; text-align:left; font-weight:bold; background:#f9f9f9;',
-                hdr: 'border:1px solid #d4d4d4; padding:4px 6px; background:#f3f2f1; font-weight:bold; text-align:center; border-top:2px solid #000; border-bottom:2px solid #000;',
-                sum: 'border:1px solid #d4d4d4; padding:4px 6px; text-align:center; font-weight:bold; background:#f9f9f9; border-left:2px solid #000;',
-                title: 'font-size:18px; font-weight:bold; text-align:left; color:#107c41; padding:5px 0;',
-                sub: 'font-size:14px; text-align:left; padding-bottom:12px; color:#555;',
-            };
+            if (plan.length === 0) {
+                container.innerHTML = navHtml + `<div class="empty-state">Für ${monateNamen[monat-1]} ${jahr} existiert noch kein Dienstplan.</div>`;
+                return;
+            }
 
-            let html = '<table style="' + S.tbl + '">';
-            html += `<tr><td colspan="15" style="${S.title}">Personalplan</td></tr>`;
-            html += `<tr><td colspan="15" style="${S.sub}">${monateNamen[anzeigeMonat - 1]} ${anzeigeJahr}</td></tr>`;
+            let html = '<div class="excel-container"><table class="excel-table">';
+            html += `<tr class="excel-title-row"><td colspan="15">Personalplan</td></tr>`;
+            html += `<tr class="excel-subtitle-row"><td colspan="15">${monateNamen[monat-1]} ${jahr}</td></tr>`;
 
             wochen.forEach(woche => {
                 const tage = woche.length;
-
-                // Header 1: Wochentage & Events
-                html += `<tr><td style="${S.hdr}"></td>`;
+                // Header 1
+                html += `<tr class="excel-header-row"><td class="excel-name-col"></td>`;
                 woche.forEach(d => {
                     const date = new Date(d.jahr, d.monat - 1, d.tag);
-                    const ev = exportEvents.find(e => e.datum === d.iso);
+                    const ev = events.find(e => e.datum === d.iso);
                     const text = (ev && ev.titel) ? ev.titel : wochenTageKurz[date.getDay()];
-                    const fs = (ev && ev.titel) ? 'font-size:9px;' : '';
-                    html += `<td colspan="2" style="${S.hdr} ${fs}">${text}</td>`;
+                    html += `<td colspan="2">${text}</td>`;
                 });
-                for (let i = tage; i < 6; i++) html += `<td colspan="2" style="${S.hdr}"></td>`;
-                html += `<td rowspan="2" style="${S.sum} font-size:10px;">Std.</td>`;
-                html += `<td rowspan="2" style="${S.name}"></td></tr>`;
+                for (let i = tage; i < 6; i++) html += `<td colspan="2"></td>`;
+                html += `<td rowspan="2" class="excel-sum-col" style="font-size: 10px;">Std.</td>`;
+                html += `<td rowspan="2" class="excel-name-end"></td></tr>`;
 
-                // Header 2: Datum
-                html += `<tr><td style="${S.hdr} text-align:left;">Name</td>`;
+                // Header 2
+                html += `<tr class="excel-header-row"><td class="excel-name-col" style="border-bottom: 2px solid #000;">Name</td>`;
                 woche.forEach(d => {
-                    const isGrenztag = d.monat !== anzeigeMonat;
-                    const c = isGrenztag ? 'color:#999;' : '';
-                    html += `<td colspan="2" style="${S.hdr} ${c}">${String(d.tag).padStart(2,'0')}. ${monateKurz[d.monat-1]}</td>`;
+                    const isGrenztag = d.monat !== monat;
+                    const style = isGrenztag ? 'border-bottom: 2px solid #000; color:#999;' : 'border-bottom: 2px solid #000;';
+                    html += `<td colspan="2" style="${style}">${String(d.tag).padStart(2,'0')}. ${monateKurz[d.monat-1]}</td>`;
                 });
-                for (let i = tage; i < 6; i++) html += `<td colspan="2" style="${S.hdr}"></td>`;
+                for (let i = tage; i < 6; i++) html += `<td colspan="2" style="border-bottom: 2px solid #000;"></td>`;
                 html += `</tr>`;
 
-                // MA-Zeilen
-                exportMitarbeiter.forEach(ma => {
-                    html += `<tr><td style="${S.name}">${ma.name}</td>`;
+                // MA-Zeilen (statisch, mit Wochenstunden)
+                mitarbeiter.forEach(ma => {
+                    html += `<tr><td class="excel-name-col">${ma.name}</td>`;
                     let wochenStunden = 0;
-
                     woche.forEach(d => {
-                        const key = `${ma.id}-${d.iso}`;
-                        const code = draftPlan[key];
-
-                        if (code) {
-                            if (code === "FEIERTAG") {
-                                const ev = exportEvents.find(e => e.datum === d.iso);
-                                html += `<td style="${S.cell}">${ev ? ev.titel : "FEIERTAG"}</td><td style="${S.cell}">8,0</td>`;
-                                wochenStunden += 8.0;
-                            } else if (code === "URLAUB" || code === "KRANK") {
-                                html += `<td style="${S.cell}">${kuerzel[code]}</td><td style="${S.cell}">8,0</td>`;
-                                wochenStunden += 8.0;
-                            } else if (code === "GLEITZEIT") {
-                                html += `<td style="${S.cell}">Gleitzeit</td><td style="${S.cell}">0,0</td>`;
-                            } else {
-                                html += `<td style="${S.cell}">${kuerzel[code] || code}</td><td style="${S.cell}">${stunden[code] || "0,0"}</td>`;
-                                if (stunden[code]) wochenStunden += parseFloat(stunden[code].replace(',', '.'));
-                            }
+                        const schicht = plan.find(s => s.mitarbeiter_id === ma.id && s.datum === d.iso);
+                        if (schicht && schicht.schicht_code) {
+                            const code = schicht.schicht_code;
+                            html += `<td>${kuerzel[code] || code}</td><td>${stunden[code] || "0,0"}</td>`;
+                            const sz = parseFloat((stunden[code] || "0").replace(',', '.'));
+                            if (sz) wochenStunden += sz;
                         } else {
-                            html += `<td style="${S.cell}"></td><td style="${S.cell}"></td>`;
+                            html += `<td></td><td></td>`;
                         }
                     });
-                    for (let i = tage; i < 6; i++) html += `<td style="${S.cell}"></td><td style="${S.cell}"></td>`;
-
+                    for (let i = tage; i < 6; i++) html += `<td></td><td></td>`;
                     const sumText = wochenStunden > 0 ? wochenStunden.toFixed(1).replace('.', ',') : "";
-                    html += `<td style="${S.sum}">${sumText}</td><td style="${S.name}">${ma.name}</td></tr>`;
+                    html += `<td class="excel-sum-col">${sumText}</td><td class="excel-name-end">${ma.name}</td></tr>`;
                 });
-
-                html += `<tr><td colspan="15" style="border:none; height:18px;"></td></tr>`;
+                html += `<tr><td colspan="15" style="border: none; height: 20px;"></td></tr>`;
             });
 
-            html += '</table>';
+            html += '</table></div>';
 
-            // Wrapper sichtbar, feste Breite, keine problematischen CSS-Eigenschaften
-            const wrapper = document.createElement('div');
-            wrapper.style.position = 'fixed';
-            wrapper.style.top = '0';
-            wrapper.style.left = '0';
-            wrapper.style.zIndex = '-1';
-            wrapper.style.background = '#ffffff';
-            wrapper.style.width = '1100px';
-            wrapper.style.padding = '20px';
-            wrapper.innerHTML = html;
-            document.body.appendChild(wrapper);
+            // Legende
+            html += `<div class="legende">
+                <span class="legende-item"><span class="farb-feld" style="background:#e6f7ff;"></span> VOLL (10-18:30)</span>
+                <span class="legende-item"><span class="farb-feld" style="background:#f6ffed;"></span> NACHMITTAG (13-18:30)</span>
+                <span class="legende-item"><span class="farb-feld" style="background:#f9f0ff;"></span> FLEXIBEL (10-15)</span>
+                <span class="legende-item"><span class="farb-feld" style="background:#fffbe6;"></span> SAMSTAG</span>
+                <span class="legende-item"><span class="farb-feld" style="background:#ffe8cc;"></span> SAMSTAG_KURZ</span>
+                <span class="legende-item"><span class="farb-feld" style="background:#e6f7ff;"></span> Urlaub/Krank/Feiertag (bezahlt)</span>
+                <span class="legende-item">⚠️ Mehr als 2 Samstage (Teilzeit)</span>
+                <span class="legende-item">🔴 Minijob über 41,5h</span>
+            </div>`;
 
-            try {
-                await html2pdf().set({
-                    margin: [5, 5, 5, 5],
-                    filename: dateiname,
-                    image: { type: 'jpeg', quality: 0.98 },
-                    html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', windowWidth: 1200 },
-                    jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' },
-                    pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
-                }).from(wrapper).save();
-            } catch (e) {
-                showAlert('Fehler beim PDF-Export: ' + e.message);
-            } finally {
-                document.body.removeChild(wrapper);
-            }
+            container.innerHTML = navHtml + html;
         }
 
     </script>

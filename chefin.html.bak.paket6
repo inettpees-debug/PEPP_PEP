@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PEPP - Datenverwaltung</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        body { font-family: -apple-system, sans-serif; background-color: #f4f4f9; padding: 20px; color: #333; }
+        .dashboard { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); max-width: 900px; margin: 0 auto; }
+        .login-box { max-width: 400px; text-align: center; }
+        
+        h1 { border-bottom: 2px solid #007AFF; padding-bottom: 10px; margin-bottom: 5px; }
+        h2 { margin-top: 30px; color: #007AFF; font-size: 20px; border-bottom: 1px solid #eee; padding-bottom: 5px; }
+        .info-text { color: #666; font-size: 14px; margin-bottom: 20px; }
+        
+        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 15px; }
+        .form-group { display: flex; flex-direction: column; text-align: left; margin-bottom: 15px;}
+        label { font-size: 12px; font-weight: bold; margin-bottom: 5px; color: #555; }
+        input, select { padding: 10px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; width: 100%; box-sizing: border-box;}
+        
+        button { background-color: #007AFF; color: white; border: none; padding: 12px 20px; font-size: 14px; font-weight: bold; border-radius: 6px; cursor: pointer; transition: 0.2s; width: 100%;}
+        button:hover { background-color: #0056b3; }
+        
+        .btn-delete { background-color: #dc3545; padding: 6px 10px; font-size: 12px; width: auto; }
+        .btn-delete:hover { background-color: #c82333; }
+        .btn-logout { background-color: #dc3545; width: auto; float: right; margin-top: -55px; }
+        
+        /* Buttons für Genehmigungen */
+        .btn-success { background-color: #28a745; padding: 6px 10px; font-size: 12px; width: auto; }
+        .btn-success:hover { background-color: #218838; }
+        .btn-warning { background-color: #ffc107; color: #333; padding: 6px 10px; font-size: 12px; width: auto; }
+        .btn-warning:hover { background-color: #e0a800; }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 14px; }
+        th, td { text-align: left; padding: 10px; border-bottom: 1px solid #eee; vertical-align: middle;}
+        th { background-color: #f8f9fa; font-weight: bold; }
+        tr:hover { background-color: #f1f1f1; }
+        
+        .status-msg { margin-top: 10px; font-weight: bold; font-size: 14px; }
+        .success { color: #28a745; }
+        .error { color: #dc3545; }
+        
+        .alert-box { background-color: #fff3cd; border-left: 5px solid #ffc107; padding: 15px; border-radius: 6px; margin-bottom: 20px;}
+        .empty-state { text-align: center; color: #999; font-style: italic; padding: 20px; }
+
+        /* Custom Modal (kein natives alert/confirm) */
+        #custom-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); z-index: 9999; align-items: center; justify-content: center; backdrop-filter: blur(3px); }
+        .modal-content { background: #fff; padding: 25px; border-radius: 12px; max-width: 420px; width: 90%; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
+        #custom-modal-text { font-size: 15px; margin-bottom: 20px; line-height: 1.5; white-space: pre-wrap; }
+        #custom-modal-buttons { display: flex; gap: 10px; justify-content: center; }
+
+        /* Extra-Bedarf Felder nur bei Kategorie EXTRA */
+        .extra-fields { display: none; grid-column: 1 / -1; }
+        .extra-fields.visible { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+    <!-- Custom Popups statt alert()/confirm() -->
+    <div id="custom-modal">
+        <div class="modal-content">
+            <p id="custom-modal-text"></p>
+            <div id="custom-modal-buttons"></div>
+        </div>
+    </div>
+
+    <!-- 🔒 LOGIN BEREICH -->
+    <div id="login-view" class="dashboard login-box">
+        <h2>🔒 PEPP Login</h2>
+        <p class="info-text">Bitte melde dich an, um die Daten zu bearbeiten.</p>
+        <div class="form-group">
+            <input type="email" id="auth-email" placeholder="E-Mail Adresse">
+        </div>
+        <div class="form-group">
+            <input type="password" id="auth-password" placeholder="Passwort">
+        </div>
+        <button onclick="login()">Einloggen</button>
+        <div id="auth-error" class="status-msg error"></div>
+    </div>
+
+    <!-- 📊 DASHBOARD BEREICH -->
+    <div id="dashboard-view" class="dashboard" style="display: none;">
+        <button class="btn-logout" onclick="logout()">Abmelden</button>
+        <h1>👩‍💼 PEPP - Datenverwaltung</h1>
+        <p class="info-text">Hier kannst du das Team und besondere Kalendertage (Feiertage, Events) pflegen.</p>
+
+        <!-- BEREICH 0: GENEHMIGUNGS-ASSISTENT -->
+        <div class="alert-box">
+            <h2 style="margin-top: 0; color: #856404; border-bottom: none;">🚨 Genehmigungs-Assistent</h2>
+            <p style="font-size: 13px; color: #666; margin-bottom: 10px;">Hier siehst du Krankmeldungen und Tauschanfragen aus dem Team.</p>
+            <div id="tausch-container"></div>
+        </div>
+
+        <!-- BEREICH 0.5: WÜNSCHE & URLAUBE -->
+        <h2>📋 Wünsche & Urlaube</h2>
+        <p style="font-size: 13px; color: #666; margin-bottom: 10px;">Alle eingetragenen Abwesenheits-Wünsche ab diesem Monat. Rot markierte Tage kollidieren mit einer Urlaubssperre (Extra-Bedarf).</p>
+        <div id="wuensche-container"></div>
+
+        <!-- BEREICH 1: MITARBEITER -->
+        <h2>👥 Team-Verwaltung</h2>
+        <div class="form-grid">
+            <div class="form-group"><label>Name</label><input type="text" id="ma-name" placeholder="z.B. Lisa"></div>
+            <div class="form-group"><label>E-Mail (Für Login)</label><input type="email" id="ma-email" placeholder="lisa@schuhladen.de"></div>
+            <div class="form-group"><label>Soll-Stunden (Woche)</label><input type="number" id="ma-stunden" placeholder="z.B. 32"></div>
+            <div class="form-group"><label>Tage pro Woche</label><input type="number" id="ma-tage" placeholder="z.B. 4"></div>
+            <div class="form-group"><label>Schicht-Profil</label>
+                <select id="ma-profil">
+                    <option value="VOLL">VOLL</option><option value="NACHMITTAG">NACHMITTAG</option>
+                    <option value="SAMSTAG">SAMSTAG</option><option value="SAMSTAG_KURZ">SAMSTAG_KURZ</option>
+                    <option value="FLEXIBEL">FLEXIBEL</option>
+                    <option value="NOTFALL">NOTFALL (Joker)</option>
+                    <option value="BLOCK">BLOCK (Sichtbar, keine Schichten)</option>
+                    <option value="UNSICHTBAR">UNSICHTBAR (Versteckt)</option>
+                </select>
+            </div>
+            <div class="form-group"><label>Darf Überstunden?</label>
+                <select id="ma-darf-ueberstunden"><option value="true">Ja</option><option value="false">Nein</option></select>
+            </div>
+            <div class="form-group"><label>Anzeige-Prio in Excel</label>
+                <select id="ma-prio">
+                    <option value="1">1 – Vollzeit</option>
+                    <option value="2" selected>2 – Teilzeit</option>
+                    <option value="3">3 – Minijob</option>
+                    <option value="4">4 – Puffer / Chefin / Aushilfe</option>
+                </select>
+            </div>
+            <div class="form-group"><label>Login-PIN (optional, für Login ohne E-Mail)</label><input type="text" id="ma-pin" placeholder="z.B. 1234" maxlength="10"></div>
+            <div class="form-group" style="display:flex; align-items:center; gap:8px;">
+                <input type="checkbox" id="ma-minijobber" style="width:auto; transform:scale(1.3); margin:0;">
+                <label for="ma-minijobber" style="margin:0; font-weight:normal; cursor:pointer;">Ist Minijobber (Limit: 41,5 h / Monat)</label>
+            </div>
+            <div class="form-group" style="grid-column: 1 / -1;">
+                <label>Wochenmuster <small style="color:#999; font-weight:normal;">(pro Wochentag die Standard-Schicht wählen; "–" = frei)</small></label>
+                <div id="muster-grid" style="display:grid; grid-template-columns: repeat(4, 1fr); gap:8px; margin-top:8px;"></div>
+            </div>
+            <div class="form-group"><label>Soll-Stunden / Woche <small style="color:#999; font-weight:normal;">(Muster-Quelle)</small></label><input type="number" step="0.5" id="ma-soll" placeholder="z.B. 32"></div>
+            <div class="form-group"><label>Min. Samstage / Monat</label><input type="number" id="ma-sa-min" min="0" max="5" value="0"></div>
+            <div class="form-group"><label>Max. Samstage / Monat <small style="color:#999; font-weight:normal;">(0 = nie)</small></label><input type="number" id="ma-sa-max" min="0" max="5" value="5"></div>
+            <div class="form-group" style="display:flex; align-items:center; gap:8px;">
+                <input type="checkbox" id="ma-std-ignorieren" style="width:auto; transform:scale(1.3); margin:0;">
+                <label for="ma-std-ignorieren" style="margin:0; font-weight:normal; cursor:pointer;">Std. ignorieren (Büro/extern)</label>
+            </div>
+            <div class="form-group" style="display:flex; align-items:center; gap:8px;">
+                <input type="checkbox" id="ma-springer" style="width:auto; transform:scale(1.3); margin:0;">
+                <label for="ma-springer" style="margin:0; font-weight:normal; cursor:pointer;">Springer (füllt Lücken)</label>
+            </div>
+        </div>
+        <button onclick="mitarbeiterSpeichern()">➕ Mitarbeiter anlegen</button>
+        <div id="ma-status" class="status-msg"></div>
+
+        <table id="ma-tabelle">
+            <thead><tr><th>Name</th><th>E-Mail / PIN</th><th>h/W</th><th>Prio</th><th>Profil</th><th>Arbeitstage</th><th>MJ?</th><th>Aktion</th></tr></thead>
+            <tbody></tbody>
+        </table>
+
+        <!-- BEREICH 2: BESONDERE TAGE -->
+        <h2>📅 Besondere Tage</h2>
+        <div class="form-grid">
+            <div class="form-group"><label>Datum</label><input type="date" id="ev-datum"></div>
+            <div class="form-group"><label>Titel</label><input type="text" id="ev-titel"></div>
+            <div class="form-group"><label>Kategorie</label>
+                <select id="ev-kategorie" onchange="toggleExtraFields()">
+                    <option value="GESCHLOSSEN">Geschlossen</option><option value="OFFEN_SO">Offen (Sonntag)</option>
+                    <option value="INFO">Info</option>
+                    <option value="EXTRA">Extra Bedarf</option>
+                </select>
+            </div>
+            <div class="extra-fields" id="extra-fields">
+                <div class="form-group" style="margin:0;"><label>Extra VOLL</label><input type="number" id="ev-extra-voll" min="0" value="0"></div>
+                <div class="form-group" style="margin:0;"><label>Extra NACHMITTAG</label><input type="number" id="ev-extra-nachmittag" min="0" value="0"></div>
+                <div class="form-group" style="margin:0;"><label>Extra FLEXIBEL</label><input type="number" id="ev-extra-flexibel" min="0" value="0"></div>
+            </div>
+        </div>
+        <button onclick="eventSpeichern()">➕ Event anlegen</button>
+        <table id="ev-tabelle">
+            <thead><tr><th>Datum</th><th>Titel</th><th>Kategorie</th><th>Extra-Bedarf</th><th>Aktion</th></tr></thead>
+            <tbody></tbody>
+        </table>
+    </div>
+
+    <script>
+        const supabaseUrl = 'https://gfgiwajhdmdbygkoihwy.supabase.co';
+        const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdmZ2l3YWpoZG1kYnlna29paHd5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMwODQ3NjcsImV4cCI6MjA5ODY2MDc2N30.jOs1S4gHjiFvUjVsfoSzzCToFAclHcZvwNw0qu43BB8';
+        const dbClient = supabase.createClient(supabaseUrl, supabaseKey);
+
+        // Lookup-Listen für die Anzeige
+        const schichtNamen = { "VOLL": "Voll (10-18:30)", "NACHMITTAG": "Nachmittag (13-18:30)", "SAMSTAG": "Samstag (10-18:30)", "SAMSTAG_KURZ": "Samstag-Kurz (12-18)", "FLEXIBEL": "Flexibel (10-15)", "NOTFALL": "Joker", "FEIERTAG": "Frei/Feiertag" };
+        const kategorieNamen = { "GESCHLOSSEN": "Geschlossen", "OFFEN_SO": "Offen (Sonntag)", "INFO": "Info", "EXTRA": "Extra Bedarf" };
+
+        document.addEventListener("DOMContentLoaded", checkSession);
+
+        // --- Custom Modal System (kein natives alert/confirm) ---
+        function showAlert(msg) {
+            document.getElementById('custom-modal').style.display = 'flex';
+            document.getElementById('custom-modal-text').innerText = msg;
+            document.getElementById('custom-modal-buttons').innerHTML = '<button style="width:auto; padding:10px 20px;" onclick="closeModal()">OK</button>';
+        }
+
+        function showConfirm(msg, onConfirm) {
+            document.getElementById('custom-modal').style.display = 'flex';
+            document.getElementById('custom-modal-text').innerText = msg;
+            document.getElementById('custom-modal-buttons').innerHTML = `
+                <button style="background:#6c757d; width:auto; padding:10px 20px;" onclick="closeModal()">Abbrechen</button>
+                <button style="width:auto; padding:10px 20px;" id="confirm-btn">Ja, weiter</button>
+            `;
+            document.getElementById('confirm-btn').onclick = () => { closeModal(); onConfirm(); };
+        }
+
+        function closeModal() {
+            document.getElementById('custom-modal').style.display = 'none';
+        }
+
+        // --- Auth ---
+        async function checkSession() {
+            const { data } = await dbClient.auth.getSession();
+            if (data.session) zeigeDashboard();
+        }
+
+        async function login() {
+            const email = document.getElementById('auth-email').value.trim();
+            const password = document.getElementById('auth-password').value;
+            const { error } = await dbClient.auth.signInWithPassword({ email, password });
+            if (error) document.getElementById('auth-error').innerText = error.message;
+            else zeigeDashboard();
+        }
+
+        async function logout() { await dbClient.auth.signOut(); location.reload(); }
+
+        function zeigeDashboard() {
+            document.getElementById('login-view').style.display = 'none';
+            document.getElementById('dashboard-view').style.display = 'block';
+            renderMusterGrid({});
+            ladeMitarbeiter(); ladeEvents(); ladeAnfragen(); ladeWuensche();
+        }
+
+        // --- Hilfsfunktion für Statusmeldungen im Formular ---
+        function zeigeStatus(elId, msg, isSuccess) {
+            const el = document.getElementById(elId);
+            if (!el) return;
+            el.innerText = msg;
+            el.className = 'status-msg ' + (isSuccess ? 'success' : 'error');
+        }
+
+        // Hilfsfunktion: deutsches Datum aus ISO-String
+        function formatDatum(iso) {
+            const d = new Date(iso);
+            return `${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}.${d.getFullYear()}`;
+        }
+
+        // ===========================================
+        // BEREICH 0: GENEHMIGUNGS-ASSISTENT (Tauschbörse)
+        // ===========================================
+        async function ladeAnfragen() {
+            const { data, error } = await dbClient.from('Schicht_Anfragen')
+                .select('*, vonMa:Von_Mitarbeiter(name, ueberstunden_konto), fuerMa:Fuer_Mitarbeiter(name)')
+                .in('status', ['OFFEN', 'ANGEFRAGT'])
+                .order('datum', { ascending: true });
+
+            const container = document.getElementById('tausch-container');
+            if (error) return container.innerHTML = `<div class="empty-state" style="color:#dc3545;">Fehler beim Laden der Anfragen.</div>`;
+            if (!data || data.length === 0) return container.innerHTML = '<div class="empty-state">✅ Alles ruhig! Keine offenen Anfragen.</div>';
+
+            let html = `<table style="margin-top:0;"><thead><tr>
+                <th>Datum</th><th>Schicht</th><th>Von</th><th>Für (Tausch)</th><th>Konto</th><th>Status</th><th>Aktion</th>
+            </tr></thead><tbody>`;
+
+            data.forEach(a => {
+                const isGleitzeit = a.typ === 'GLEITZEIT';
+                const vonName = a.vonMa ? a.vonMa.name : 'Unbekannt';
+                const fuerName = isGleitzeit ? '– (Gleitzeit)' : (a.fuerMa ? a.fuerMa.name : '–');
+                const kontoWert = a.vonMa ? (a.vonMa.ueberstunden_konto || 0) : 0;
+                const schichtTxt = schichtNamen[a.schicht_code] || a.schicht_code;
+
+                // Status-Badge: Gleitzeit bekommt eigene Farbe
+                let statusBadge;
+                if (isGleitzeit) {
+                    statusBadge = '<span style="background:#e2d9f3; color:#5b3e9e; padding:3px 8px; border-radius:4px; font-size:12px;">🏖️ Gleitzeit</span>';
+                } else if (a.status === 'OFFEN') {
+                    statusBadge = '<span style="background:#fff3cd; color:#856404; padding:3px 8px; border-radius:4px; font-size:12px;">Auf Börse</span>';
+                } else {
+                    statusBadge = '<span style="background:#cce5ff; color:#004085; padding:3px 8px; border-radius:4px; font-size:12px;">Angefragt</span>';
+                }
+
+                let aktionHtml = '';
+                if (isGleitzeit) {
+                    // Gleitzeit-Anfragen starten als ANGEFRAGT -> direkt Genehmigen/Ablehnen
+                    aktionHtml = `
+                        <div style="display:flex; gap:5px; justify-content:flex-start;">
+                            <button class="btn-success" onclick="gleitzeitGenehmigen('${a.id}')">Genehmigen</button>
+                            <button class="btn-delete" onclick="gleitzeitAblehnen('${a.id}')">Ablehnen</button>
+                        </div>`;
+                } else if (a.status === 'OFFEN') {
+                    aktionHtml = `<button class="btn-delete" onclick="anfrageAbbrechen('${a.id}')">Abbrechen</button>`;
+                } else if (a.status === 'ANGEFRAGT') {
+                    aktionHtml = `
+                        <div style="display:flex; gap:5px; justify-content:flex-start;">
+                            <button class="btn-success" onclick="anfrageGenehmigen('${a.id}')">Genehmigen</button>
+                            <button class="btn-delete" onclick="anfrageAblehnen('${a.id}')">Ablehnen</button>
+                        </div>`;
+                }
+
+                html += `<tr>
+                    <td>${formatDatum(a.datum)}</td>
+                    <td>${schichtTxt}</td>
+                    <td><strong>${vonName}</strong></td>
+                    <td>${fuerName}</td>
+                    <td>${isGleitzeit ? kontoWert.toFixed(1) + ' h' : '–'}</td>
+                    <td>${statusBadge}</td>
+                    <td>${aktionHtml}</td>
+                </tr>`;
+            });
+
+            html += `</tbody></table>`;
+            container.innerHTML = html;
+        }
+
+        // OFFEN -> Anfrage komplett entfernen (Schicht bleibt beim ursprünglichen Mitarbeiter)
+        async function anfrageAbbrechen(id) {
+            showConfirm("Diese Anfrage wirklich abbrechen?\nDie Schicht bleibt beim ursprünglichen Mitarbeiter.", async () => {
+                const { error } = await dbClient.from('Schicht_Anfragen').delete().eq('id', id);
+                if (error) showAlert("Fehler: " + error.message);
+                else ladeAnfragen();
+            });
+        }
+
+        // ANGEFRAGT -> OFFEN zurücksetzen (Kollege zurückweisen)
+        async function anfrageAblehnen(id) {
+            showConfirm("Anfrage ablehnen?\nDie Schicht landet wieder auf der Tauschbörse.", async () => {
+                const { error } = await dbClient.from('Schicht_Anfragen')
+                    .update({ status: 'OFFEN', fuer_mitarbeiter_id: null }).eq('id', id);
+                if (error) showAlert("Fehler: " + error.message);
+                else ladeAnfragen();
+            });
+        }
+
+        // ANGEFRAGT -> GENEHMIGT + Dienstplan umtragen auf den übernehmenden Mitarbeiter
+        async function anfrageGenehmigen(id) {
+            // 1. Anfrage samt verknüpfter Namen laden
+            const { data: anfrage, error: errLoad } = await dbClient.from('Schicht_Anfragen')
+                .select('*, vonMa:Von_Mitarbeiter(name), fuerMa:Fuer_Mitarbeiter(name)')
+                .eq('id', id).single();
+            if (errLoad || !anfrage) return showAlert("Anfrage konnte nicht geladen werden.");
+
+            // Sicherheitscheck: Es muss ein Empfänger gesetzt sein
+            if (!anfrage.fuer_mitarbeiter_id) {
+                showAlert("Diese Anfrage hat keinen Empfänger. Sie kann nicht genehmigt werden.");
+                return;
+            }
+
+            const vonName = anfrage.vonMa ? anfrage.vonMa.name : 'Unbekannt';
+            const fuerName = anfrage.fuerMa ? anfrage.fuerMa.name : 'Unbekannt';
+
+            showConfirm(
+                `Tausch genehmigen?\n\n${formatDatum(anfrage.datum)} – ${schichtNamen[anfrage.schicht_code] || anfrage.schicht_code}\nVon: ${vonName}\nAn: ${fuerName}\n\nDie Schicht wird im Dienstplan umgetragen.`,
+                async () => {
+                    // 2. Dienstplan: ursprüngliche Schicht auf den übernehmenden Mitarbeiter umtragen
+                    const { data: updated, error: errUpdate } = await dbClient.from('Dienstplan')
+                        .update({ mitarbeiter_id: anfrage.fuer_mitarbeiter_id })
+                        .eq('datum', anfrage.datum)
+                        .eq('schicht_code', anfrage.schicht_code)
+                        .eq('mitarbeiter_id', anfrage.von_mitarbeiter_id)
+                        .select('id');
+
+                    if (errUpdate) return showAlert("Fehler beim Aktualisieren des Dienstplans: " + errUpdate.message);
+
+                    // 3. Sicherheitscheck: Wurde wirklich eine Zeile geändert?
+                    if (!updated || updated.length === 0) {
+                        showAlert("Achtung: Keine passende Schicht im Dienstplan gefunden!\nMöglicherweise wurde sie bereits geändert. Die Anfrage bleibt offen.");
+                        return;
+                    }
+
+                    // 4. Anfrage auf GENEHMIGT setzen
+                    const { error: errStatus } = await dbClient.from('Schicht_Anfragen')
+                        .update({ status: 'GENEHMIGT' }).eq('id', id);
+                    if (errStatus) return showAlert("Dienstplan aktualisiert, aber Anfrage-Status konnte nicht gesetzt werden: " + errStatus.message);
+
+                    showAlert("✅ Tausch genehmigt! Die Schicht wurde im Dienstplan umgetragen.");
+                    ladeAnfragen();
+                }
+            );
+        }
+
+        // GLEITZEIT -> GENEHMIGT: Schicht im Dienstplan auf GLEITZEIT setzen + Konto belasten
+        async function gleitzeitGenehmigen(id) {
+            // Schichtstunden je nach Code (lokal, da chefin.html keine globale Map hat)
+            const stundenProCode = { "VOLL": 8.0, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "NACHMITTAG": 5.5, "FLEXIBEL": 5.0, "NOTFALL": 5.0 };
+
+            // 1. Anfrage + Konto laden
+            const { data: anfrage, error: errLoad } = await dbClient.from('Schicht_Anfragen')
+                .select('*, vonMa:Von_Mitarbeiter(name, ueberstunden_konto)')
+                .eq('id', id).single();
+            if (errLoad || !anfrage) return showAlert("Anfrage konnte nicht geladen werden.");
+
+            const stunden = stundenProCode[anfrage.schicht_code] || 0;
+            const konto = anfrage.vonMa ? (anfrage.vonMa.ueberstunden_konto || 0) : 0;
+            const vonName = anfrage.vonMa ? anfrage.vonMa.name : 'Unbekannt';
+
+            // 2. Re-Check: Konto muss weiterhin ausreichen
+            if (konto < stunden) {
+                showAlert(`Genehmigung nicht möglich.\nKonto von ${vonName}: ${konto.toFixed(1)} h\nBenötigt: ${stunden.toFixed(1)} h\n\nBitte Mitarbeitenden Bescheid geben.`);
+                return;
+            }
+
+            showConfirm(
+                `Gleitzeit genehmigen?\n\n${formatDatum(anfrage.datum)} – ${schichtNamen[anfrage.schicht_code] || anfrage.schicht_code}\n${vonName}: ${konto.toFixed(1)} h → ${(konto - stunden).toFixed(1)} h\n\nDie Schicht wird im Dienstplan als GLEITZEIT markiert.`,
+                async () => {
+                    // 3. Dienstplan: Schicht auf GLEITZEIT setzen
+                    const { data: updated, error: errUpdate } = await dbClient.from('Dienstplan')
+                        .update({ schicht_code: 'GLEITZEIT' })
+                        .eq('datum', anfrage.datum)
+                        .eq('schicht_code', anfrage.schicht_code)
+                        .eq('mitarbeiter_id', anfrage.von_mitarbeiter_id)
+                        .select('id');
+
+                    if (errUpdate) return showAlert("Fehler beim Aktualisieren des Dienstplans: " + errUpdate.message);
+                    if (!updated || updated.length === 0) {
+                        showAlert("Achtung: Keine passende Schicht im Dienstplan gefunden!\nMöglicherweise wurde sie bereits geändert. Die Anfrage bleibt offen.");
+                        return;
+                    }
+
+                    // 4. Konto belasten
+                    const { error: errKonto } = await dbClient.from('Mitarbeiter')
+                        .update({ ueberstunden_konto: konto - stunden })
+                        .eq('id', anfrage.von_mitarbeiter_id);
+                    if (errKonto) return showAlert("Dienstplan aktualisiert, aber Konto konnte nicht belastet werden: " + errKonto.message);
+
+                    // 5. Anfrage erledigen (löschen = kein Papierstraße; siehe Plan-Notiz)
+                    const { error: errDel } = await dbClient.from('Schicht_Anfragen').delete().eq('id', id);
+                    if (errDel) return showAlert("Genehmigt, aber Anfrage konnte nicht entfernt werden: " + errDel.message);
+
+                    showAlert(`✅ Gleitzeit genehmigt! ${stunden.toFixed(1)} h von ${vonName} abgezogen.`);
+                    ladeAnfragen();
+                }
+            );
+        }
+
+        // GLEITZEIT ablehnen -> Anfrage löschen (Mitarbeitende sieht die Schicht wieder frei)
+        async function gleitzeitAblehnen(id) {
+            showConfirm("Diese Gleitzeit-Anfrage ablehnen?\nDie Schicht bleibt beim Mitarbeitenden eingeplant.", async () => {
+                const { error } = await dbClient.from('Schicht_Anfragen').delete().eq('id', id);
+                if (error) showAlert("Fehler: " + error.message);
+                else ladeAnfragen();
+            });
+        }
+
+        // ===========================================
+        // BEREICH 0.5: WÜNSCHE & URLAUBE (Übersicht, nur lesend)
+        // ===========================================
+        async function ladeWuensche() {
+            // Ab ersten des aktuellen Monats laden
+            const heute = new Date();
+            const startDesMonats = new Date(heute.getFullYear(), heute.getMonth(), 1).toISOString().split('T')[0];
+
+            const [resWuensche, resEvents] = await Promise.all([
+                dbClient.from('Wuensche')
+                    .select('*, Mitarbeiter:mitarbeiter_id(name)')
+                    .gte('datum', startDesMonats)
+                    .order('datum', { ascending: true }),
+                dbClient.from('Besondere_Tage').select('datum, titel, kategorie').eq('kategorie', 'EXTRA')
+            ]);
+
+            const container = document.getElementById('wuensche-container');
+            if (resWuensche.error) return container.innerHTML = '<div class="empty-state" style="color:#dc3545;">Fehler beim Laden der Wünsche.</div>';
+
+            const wuensche = resWuensche.data || [];
+            const sperren = (resEvents.data || []).map(e => e.datum); // ISO-Daten mit Urlaubssperre
+
+            if (wuensche.length === 0) return container.innerHTML = '<div class="empty-state">Keine Wünsche für diesen Monat oder später.</div>';
+
+            const typNamen = { "G": "Ganzer Tag frei", "V": "Vormittags frei", "N": "Nachmittags frei" };
+
+            let html = `<table><thead><tr>
+                <th>Datum</th><th>Mitarbeitende</th><th>Typ</th><th>Grund</th><th>Bezahlt</th><th>Hinweis</th>
+            </tr></thead><tbody>`;
+
+            wuensche.forEach(w => {
+                const name = w.Mitarbeiter ? w.Mitarbeiter.name : 'Unbekannt';
+                const typTxt = typNamen[w.typ] || w.typ;
+                const grundTxt = w.grund || '–';
+                const bezahltTxt = w.bezahlt ? '<span style="color:#28a745;">Ja</span>' : '<span style="color:#856404;">Nein</span>';
+
+                // Rot markieren, wenn ganztägig (G) und Datum hat eine Urlaubssperre (EXTRA)
+                let hinweis = '–';
+                let rowStyle = '';
+                if (w.typ === 'G' && sperren.includes(w.datum)) {
+                    const ev = (resEvents.data || []).find(e => e.datum === w.datum);
+                    hinweis = `<span style="background:#f8d7da; color:#721c24; padding:3px 8px; border-radius:4px; font-size:12px;">⚠️ Sperre: ${ev ? ev.titel : 'Extra-Bedarf'}</span>`;
+                    rowStyle = 'style="background:#fff5f5;"';
+                }
+
+                html += `<tr ${rowStyle}>
+                    <td>${formatDatum(w.datum)}</td>
+                    <td><strong>${name}</strong></td>
+                    <td>${typTxt}</td>
+                    <td>${grundTxt}</td>
+                    <td>${bezahltTxt}</td>
+                    <td>${hinweis}</td>
+                </tr>`;
+            });
+
+            html += `</tbody></table>`;
+            container.innerHTML = html;
+        }
+
+        // ===========================================
+        // BEREICH 1: MITARBEITER
+        // ===========================================
+        async function ladeMitarbeiter() {
+            const { data, error } = await dbClient.from('Mitarbeiter').select('*').order('anzeige_prio', { ascending: true }).order('name');
+            if (error) return console.error(error);
+            const tbody = document.querySelector('#ma-tabelle tbody');
+            tbody.innerHTML = '';
+            const prioLabel = { 1: "Vollzeit", 2: "Teilzeit", 3: "Minijob", 4: "Puffer" };
+            data.forEach(ma => {
+                let emailTxt = ma.email ? ma.email : (ma.login_pin ? `PIN: ${ma.login_pin}` : "Fehlt");
+                let stundenTxt = ma.soll_stunden != null ? `${ma.soll_stunden}h` : "–";
+                let prioTxt = prioLabel[ma.anzeige_prio] || "Teilzeit";
+                // Muster-Anzeige: aus arbeitsmuster.schichten (kompakt) oder alte feste_arbeitstage
+                let tageTxt = "flexibel";
+                let mu = ma.arbeitsmuster;
+                if (mu && typeof mu === "string") { try { mu = JSON.parse(mu); } catch(e) { mu = null; } }
+                if (mu && mu.schichten && Object.keys(mu.schichten).length > 0) {
+                    const kurz = { "Montag":"Mo","Dienstag":"Di","Mittwoch":"Mi","Donnerstag":"Do","Freitag":"Fr","Samstag":"Sa","Sonntag":"So" };
+                    tageTxt = Object.entries(mu.schichten).map(([t,c]) => `${kurz[t]||t.substring(0,2)}:${c === "VOLL" ? "V" : c === "NACHMITTAG" ? "N" : c === "FLEXIBEL" ? "F" : c === "SAMSTAG" ? "S" : c === "SAMSTAG_KURZ" ? "SK" : c === "NOTFALL" ? "J" : c}`).join(" ");
+                } else if (ma.feste_arbeitstage && ma.feste_arbeitstage.length > 0) {
+                    tageTxt = ma.feste_arbeitstage.join(", ");
+                }
+                let miniTxt = ma.ist_minijobber ? "✓" : "–";
+                tbody.innerHTML += `<tr><td><strong>${ma.name}</strong></td><td>${emailTxt}</td><td>${stundenTxt}</td><td>${ma.anzeige_prio || 2} (${prioTxt})</td><td>${ma.schicht_profil}</td><td style="font-size:12px;">${tageTxt}</td><td>${miniTxt}</td><td><button class="btn-delete" onclick="mitarbeiterLoeschen('${ma.id}')">Löschen</button></td></tr>`;
+            });
+        }
+
+        // Baut das Wochentags-Dropdown-Raster für das Muster-Editor
+        const MUSTER_TAGE = ["Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag","Sonntag"];
+        const MUSTER_CODES = [
+            { v: "", label: "–" }, { v: "VOLL", label: "VOLL" },
+            { v: "NACHMITTAG", label: "NACHM." }, { v: "FLEXIBEL", label: "FLEXIBEL" },
+            { v: "SAMSTAG", label: "SAMSTAG" }, { v: "SAMSTAG_KURZ", label: "SA-KURZ" },
+            { v: "NOTFALL", label: "Joker" }
+        ];
+        function renderMusterGrid(vorbelegung) {
+            const grid = document.getElementById('muster-grid');
+            if (!grid) return;
+            const vb = vorbelegung || {};
+            grid.innerHTML = MUSTER_TAGE.map(t => {
+                const cur = vb[t] || "";
+                const opts = MUSTER_CODES.map(o => `<option value="${o.v}" ${o.v === cur ? 'selected' : ''}>${o.label}</option>`).join('');
+                const kurz = t.substring(0,2);
+                return `<div style="display:flex; flex-direction:column; gap:3px;">
+                    <label style="font-size:11px; color:#666; font-weight:normal; margin:0;">${kurz}</label>
+                    <select class="ma-muster-tag" data-tag="${t}" style="padding:6px; border:1px solid #ddd; border-radius:6px; font-size:13px;">${opts}</select>
+                </div>`;
+            }).join('');
+        }
+        // Liest das Muster-Dropdown-Raster aus → { schichten, soll_stunden, samstage_min, ... }
+        function leseMuster() {
+            const schichten = {};
+            document.querySelectorAll('.ma-muster-tag').forEach(sel => {
+                if (sel.value) schichten[sel.dataset.tag] = sel.value;
+            });
+            return {
+                schichten,
+                soll_stunden: parseFloat(document.getElementById('ma-soll').value) || 0,
+                samstage_min: parseInt(document.getElementById('ma-sa-min').value) || 0,
+                samstage_max: parseInt(document.getElementById('ma-sa-max').value) !== 5 ? parseInt(document.getElementById('ma-sa-max').value) : 5,
+                std_ignorieren: document.getElementById('ma-std-ignorieren').checked,
+                springer: document.getElementById('ma-springer').checked
+            };
+        }
+
+        async function mitarbeiterSpeichern() {
+            const name = document.getElementById('ma-name').value.trim();
+            const email = document.getElementById('ma-email').value.trim();
+            const stunden = document.getElementById('ma-stunden').value;
+            const tage = document.getElementById('ma-tage').value;
+            const profil = document.getElementById('ma-profil').value;
+            const darfUeber = document.getElementById('ma-darf-ueberstunden').value === 'true';
+            const istMini = document.getElementById('ma-minijobber').checked;
+            const prio = parseInt(document.getElementById('ma-prio').value) || 2;
+            const pin = document.getElementById('ma-pin').value.trim();
+            const muster = leseMuster();
+
+            if (!name) return zeigeStatus('ma-status', 'Bitte Name ausfüllen!', false);
+
+            const { error } = await dbClient.from('Mitarbeiter').insert([{
+                name,
+                email: email || null,
+                soll_stunden: parseInt(stunden) || muster.soll_stunden || 0,
+                tage_pro_woche: parseInt(tage) || Object.keys(muster.schichten).length || 0,
+                schicht_profil: profil,
+                darf_ueberstunden: darfUeber,
+                ist_minijobber: istMini,
+                anzeige_prio: prio,
+                feste_arbeitstage: Object.keys(muster.schichten).length > 0 ? Object.keys(muster.schichten) : null,
+                login_pin: pin || null,
+                arbeitsmuster: muster
+            }]);
+
+            if (error) zeigeStatus('ma-status', 'Fehler: ' + error.message, false);
+            else {
+                zeigeStatus('ma-status', '✅ Angelegt!', true);
+                // Formular zurücksetzen
+                document.getElementById('ma-name').value = '';
+                document.getElementById('ma-email').value = '';
+                document.getElementById('ma-stunden').value = '';
+                document.getElementById('ma-tage').value = '';
+                document.getElementById('ma-pin').value = '';
+                document.getElementById('ma-soll').value = '';
+                document.getElementById('ma-sa-min').value = '0';
+                document.getElementById('ma-sa-max').value = '5';
+                document.getElementById('ma-minijobber').checked = false;
+                document.getElementById('ma-std-ignorieren').checked = false;
+                document.getElementById('ma-springer').checked = false;
+                renderMusterGrid({});
+                ladeMitarbeiter();
+            }
+        }
+
+        async function mitarbeiterLoeschen(id) {
+            showConfirm("Diesen Mitarbeiter wirklich löschen?\nHinweis: Schichten und Anfragen in der Datenbank verweisen ggf. noch auf diese Person.", async () => {
+                const { error } = await dbClient.from('Mitarbeiter').delete().eq('id', id);
+                if (error) {
+                    // Wahrscheinlich FK-Constraint (z.B. noch verknüpfte Schichten)
+                    showAlert("Löschen fehlgeschlagen:\n" + error.message + "\n\nBitte erst alle Schichten/Anfragen dieser Person entfernen.");
+                } else {
+                    ladeMitarbeiter();
+                }
+            });
+        }
+
+        // ===========================================
+        // BEREICH 2: BESONDERE TAGE (Events / Feiertage)
+        // ===========================================
+        function toggleExtraFields() {
+            const kat = document.getElementById('ev-kategorie').value;
+            const wrap = document.getElementById('extra-fields');
+            if (kat === 'EXTRA') wrap.classList.add('visible');
+            else wrap.classList.remove('visible');
+        }
+
+        async function ladeEvents() {
+            const { data, error } = await dbClient.from('Besondere_Tage').select('*').order('datum', { ascending: true });
+            if (error) return console.error(error);
+            const tbody = document.querySelector('#ev-tabelle tbody');
+            tbody.innerHTML = '';
+
+            if (!data || data.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" class="empty-state">Noch keine besonderen Tage angelegt.</td></tr>';
+                return;
+            }
+
+            data.forEach(ev => {
+                let extraTxt = '–';
+                if (ev.kategorie === 'EXTRA') {
+                    const teile = [];
+                    if (ev.extra_voll) teile.push(`${ev.extra_voll}× VOLL`);
+                    if (ev.extra_nachmittag) teile.push(`${ev.extra_nachmittag}× NACHMITTAG`);
+                    if (ev.extra_flexibel) teile.push(`${ev.extra_flexibel}× FLEXIBEL`);
+                    extraTxt = teile.length ? teile.join(', ') : '0';
+                }
+                tbody.innerHTML += `<tr>
+                    <td>${formatDatum(ev.datum)}</td>
+                    <td>${ev.titel || '–'}</td>
+                    <td>${kategorieNamen[ev.kategorie] || ev.kategorie}</td>
+                    <td>${extraTxt}</td>
+                    <td><button class="btn-delete" onclick="eventLoeschen('${ev.datum}')">Löschen</button></td>
+                </tr>`;
+            });
+        }
+
+        async function eventSpeichern() {
+            const datum = document.getElementById('ev-datum').value;
+            const titel = document.getElementById('ev-titel').value.trim();
+            const kategorie = document.getElementById('ev-kategorie').value;
+
+            if (!datum) return showAlert("Bitte ein Datum auswählen!");
+
+            const payload = {
+                datum,
+                titel: titel || null,
+                kategorie,
+                extra_voll: parseInt(document.getElementById('ev-extra-voll').value) || 0,
+                extra_nachmittag: parseInt(document.getElementById('ev-extra-nachmittag').value) || 0,
+                extra_flexibel: parseInt(document.getElementById('ev-extra-flexibel').value) || 0
+            };
+
+            // Upsert, da 'datum' der Primärschlüssel ist -> erneutes Speichern aktualisiert statt fehlschlägt
+            const { error } = await dbClient.from('Besondere_Tage').upsert([payload]);
+            if (error) showAlert("Fehler beim Speichern: " + error.message);
+            else {
+                // Formular zurücksetzen
+                document.getElementById('ev-datum').value = '';
+                document.getElementById('ev-titel').value = '';
+                document.getElementById('ev-kategorie').value = 'GESCHLOSSEN';
+                document.getElementById('ev-extra-voll').value = 0;
+                document.getElementById('ev-extra-nachmittag').value = 0;
+                document.getElementById('ev-extra-flexibel').value = 0;
+                toggleExtraFields();
+                ladeEvents();
+            }
+        }
+
+        async function eventLoeschen(datum) {
+            showConfirm("Diesen besonderen Tag wirklich löschen?", async () => {
+                const { error } = await dbClient.from('Besondere_Tage').delete().eq('datum', datum);
+                if (error) showAlert("Fehler beim Löschen: " + error.message);
+                else ladeEvents();
+            });
+        }
+    </script>
+</body>
+</html>

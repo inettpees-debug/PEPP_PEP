@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PEPP - Mein Dienstplan</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        body { font-family: -apple-system, sans-serif; background-color: #f4f4f9; margin: 0; padding: 20px; color: #333; }
+        .app-container { background: white; padding: 25px; border-radius: 16px; box-shadow: 0 8px 20px rgba(0,0,0,0.08); max-width: 750px; margin: 0 auto; }
+
+        h1 { font-size: 24px; color: #007AFF; text-align: center; margin-top: 0; padding-bottom: 10px;}
+
+        /* Das neue Zeitkonto Dashboard */
+        .dashboard-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 25px; }
+        .stat-card { background: #f8f9fa; padding: 15px; border-radius: 12px; text-align: center; border: 1px solid #eee; }
+        .stat-label { font-size: 11px; color: #888; text-transform: uppercase; letter-spacing: 0.5px; }
+        .stat-value { font-size: 20px; font-weight: bold; color: #007AFF; margin-top: 5px; }
+        .stat-value.negative { color: #dc3545; }
+        .stat-value.positive { color: #28a745; }
+
+        /* Tab Navigation */
+        .tabs { display: flex; border-bottom: 2px solid #eee; margin-bottom: 20px; }
+        .tab { flex: 1; text-align: center; padding: 10px; cursor: pointer; font-weight: bold; color: #999; border-bottom: 3px solid transparent; transition: 0.2s; font-size: 14px;}
+        .tab.active { color: #007AFF; border-bottom-color: #007AFF; }
+
+        .form-group { margin-bottom: 15px; }
+        input { width: 100%; padding: 12px; border: 2px solid #e1e1e8; border-radius: 8px; font-size: 16px; background-color: #fafafa; box-sizing: border-box; }
+
+        button { background-color: #007AFF; color: white; border: none; padding: 15px; font-size: 16px; font-weight: bold; border-radius: 8px; cursor: pointer; width: 100%; transition: 0.2s; }
+        button:hover { background-color: #0056b3; }
+        .btn-logout { background-color: #f8f9fa; color: #dc3545; border: 1px solid #dc3545; margin-top: 15px;}
+        .btn-action { padding: 8px 12px; font-size: 13px; margin-top: 10px; background-color: #ff3b30; color: white; border: none; border-radius: 6px; cursor: pointer; width: 100%; }
+        .btn-action.take { background-color: #28a745; }
+        .btn-small { background-color: #f0f0f5; color: #333; width: auto; padding: 8px 15px; border-radius: 6px; border: 1px solid #ddd; font-size: 14px;}
+
+        .schicht-liste { display: flex; flex-direction: column; gap: 12px; }
+        .schicht-card { background: #f8f9fa; border-left: 5px solid #007AFF; padding: 15px; border-radius: 8px; display: flex; flex-direction: column; }
+        .schicht-header { display: flex; justify-content: space-between; align-items: center; }
+
+        .datum { font-weight: bold; font-size: 16px; }
+        .wochentag { font-size: 12px; color: #666; text-transform: uppercase; letter-spacing: 1px; }
+        .zeit { font-size: 16px; font-weight: bold; background: white; padding: 5px 10px; border-radius: 6px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+        .status-badge { font-size: 11px; padding: 3px 6px; border-radius: 4px; background: #ffeeba; color: #856404; font-weight: bold; margin-top: 8px; display: inline-block;}
+
+        .lade-text { text-align: center; color: #666; font-style: italic; margin-top: 20px;}
+        .status-msg { margin-top: 10px; font-weight: bold; font-size: 14px; text-align: center; color: #dc3545; }
+
+        /* --- EXCEL STYLE --- */
+        .excel-container { overflow-x: auto; background: white; margin-top: 15px; }
+        .excel-table { border-collapse: collapse; width: max-content; font-family: 'Calibri', 'Segoe UI', Arial, sans-serif; font-size: 12.5px; }
+        .excel-table td { border: 1px solid #d4d4d4; padding: 4px 6px; text-align: center; color: #000; }
+        .excel-title-row td { border: none; font-size: 18px; font-weight: bold; text-align: left; color: #107c41; padding: 5px 0; }
+        .excel-subtitle-row td { border: none; font-size: 14px; text-align: left; padding-bottom: 15px; color: #555; }
+        .excel-header-row td { background-color: #f3f2f1; font-weight: bold; border-top: 2px solid #000; border-bottom: 2px solid #000; }
+
+        .excel-name-col { text-align: left !important; font-weight: bold; background-color: #f9f9f9; position: sticky; left: 0; z-index: 2; border-right: 2px solid #000 !important; box-shadow: 2px 0 5px rgba(0,0,0,0.05); }
+        .excel-highlight-row td { background-color: #e6f2ff !important; }
+        .excel-sum-col { font-weight: bold; background-color: #f9f9f9; border-left: 2px solid #000 !important; }
+        .excel-name-end { text-align: left !important; background-color: #f9f9f9; border-left: 2px solid #000 !important; }
+
+        .empty-state { text-align: center; color: #999; font-style: italic; padding: 20px; }
+
+        /* Custom Modal */
+        #custom-modal { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:9999; align-items:center; justify-content:center; backdrop-filter: blur(3px); }
+        .modal-content { background:#fff; padding:25px; border-radius:12px; max-width:400px; width:90%; text-align:center; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
+        #custom-modal-text { font-size: 16px; margin-bottom: 20px; line-height: 1.5; }
+        #custom-modal-buttons { display: flex; gap: 10px; justify-content: center; }
+    </style>
+</head>
+<body>
+
+    <!-- Custom Popups statt alert() -->
+    <div id="custom-modal">
+        <div class="modal-content">
+            <p id="custom-modal-text"></p>
+            <div id="custom-modal-buttons"></div>
+        </div>
+    </div>
+
+    <div class="app-container">
+        <h1>👟 PEPP</h1>
+
+        <!-- LOGIN BEREICH -->
+        <div id="login-view">
+            <!-- Login-Tabs -->
+            <div class="tabs" style="margin-bottom: 20px;">
+                <div class="tab active" id="tab-login-email" onclick="switchLoginTab('email')">E-Mail</div>
+                <div class="tab" id="tab-login-pin" onclick="switchLoginTab('pin')">PIN</div>
+            </div>
+
+            <!-- E-Mail-Login (Supabase Auth) -->
+            <div id="login-email-view">
+                <div class="form-group"><input type="email" id="auth-email" placeholder="E-Mail Adresse"></div>
+                <div class="form-group"><input type="password" id="auth-password" placeholder="Passwort"></div>
+                <button onclick="login()">Einloggen</button>
+            </div>
+
+            <!-- PIN-Login (Fake-Session, für Minijobber ohne Auth) -->
+            <div id="login-pin-view" style="display:none;">
+                <div class="form-group"><input type="text" id="auth-name" placeholder="Dein Name" autocapitalize="words"></div>
+                <div class="form-group"><input type="password" id="auth-pin" placeholder="PIN" inputmode="numeric"></div>
+                <button onclick="loginPin()">Einloggen</button>
+            </div>
+
+            <div id="auth-error" class="status-msg"></div>
+        </div>
+
+        <!-- APP BEREICH -->
+        <div id="app-view" style="display: none;">
+
+            <div id="willkommen-text" style="text-align: center; font-weight: bold; margin-bottom: 15px;"></div>
+
+            <!-- NEU: Das Zeitkonto Dashboard -->
+            <div class="dashboard-grid">
+                <div class="stat-card">
+                    <div class="stat-label">Soll (Woche)</div>
+                    <div class="stat-value" id="stat-soll">0 h</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Geplant (Diese Woche)</div>
+                    <div class="stat-value" id="stat-geplant">0 h</div>
+                </div>
+                <div class="stat-card" style="grid-column: span 2;">
+                    <div class="stat-label">Gleitzeitkonto (Gesamt)</div>
+                    <div class="stat-value" id="stat-konto">0 h</div>
+                </div>
+            </div>
+
+            <div class="tabs">
+                <div class="tab active" id="tab-team" onclick="switchTab('team')">Team-Plan</div>
+                <div class="tab" id="tab-plan" onclick="switchTab('plan')">Mein Plan</div>
+                <div class="tab" id="tab-boerse" onclick="switchTab('boerse')">Tauschbörse</div>
+            </div>
+
+            <!-- VIEW: TEAM-PLAN (EXCEL STYLE) -->
+            <div id="view-team">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
+                    <button class="btn-small" onclick="monatWechseln(-1)">◀ Letzter</button>
+                    <h3 id="team-plan-monat" style="margin: 0; font-size: 16px; color: #007AFF;">Lade...</h3>
+                    <button class="btn-small" onclick="monatWechseln(1)">Nächster ▶</button>
+                </div>
+                <div id="team-plan-container"></div>
+            </div>
+
+            <!-- VIEW: MEIN PLAN -->
+            <div id="view-plan" style="display: none;">
+                <div id="plan-container" class="schicht-liste"></div>
+            </div>
+
+            <!-- VIEW: TAUSCHBÖRSE -->
+            <div id="view-boerse" style="display: none;">
+                <p style="font-size: 13px; color: #666; margin-bottom: 15px;">Hier siehst du offene Schichten. Wenn du eine übernimmst, muss die Chefin dies final bestätigen.</p>
+                <div id="boerse-container" class="schicht-liste"></div>
+            </div>
+
+            <button class="btn-logout" onclick="logout()">Abmelden</button>
+        </div>
+    </div>
+
+    <script>
+        const supabaseUrl = 'https://gfgiwajhdmdbygkoihwy.supabase.co';
+        const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdmZ2l3YWpoZG1kYnlna29paHd5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMwODQ3NjcsImV4cCI6MjA5ODY2MDc2N30.jOs1S4gHjiFvUjVsfoSzzCToFAclHcZvwNw0qu43BB8';
+        const dbClient = supabase.createClient(supabaseUrl, supabaseKey);
+
+        const zeiten = { "VOLL": "10:00 - 18:30", "SAMSTAG": "10:00 - 18:30", "SAMSTAG_KURZ": "12:00 - 18:00", "NACHMITTAG": "13:00 - 18:30", "FLEXIBEL": "10:00 - 15:00", "NOTFALL": "Joker", "FEIERTAG": "Bezahlt Frei", "URLAUB": "Bezahlt Frei (Urlaub)", "KRANK": "Bezahlt Frei (Krank)", "GLEITZEIT": "Gleitzeit (Frei)" };
+        const stundenWerte = { "VOLL": 8.0, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "NACHMITTAG": 5.5, "FLEXIBEL": 5.0, "NOTFALL": 5.0, "FEIERTAG": 8.0, "URLAUB": 8.0, "KRANK": 8.0, "GLEITZEIT": 0 };
+        const wochenTageNamen = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
+        let aktuellerMitarbeiterId = null;
+        let darfUeberstunden = true;
+        let meinUeberstundenKonto = 0; // Aktuelles Gleitzeitkonto (für Guard bei Gleitzeit-Antrag)
+
+        let anzeigeMonat = new Date().getMonth() + 1;
+        let anzeigeJahr = new Date().getFullYear();
+
+        document.addEventListener("DOMContentLoaded", checkSession);
+
+        // --- Custom Alert System ---
+        function showAlert(msg) {
+            document.getElementById('custom-modal').style.display = 'flex';
+            document.getElementById('custom-modal-text').innerText = msg;
+            document.getElementById('custom-modal-buttons').innerHTML = '<button onclick="closeModal()">OK</button>';
+        }
+
+        function showConfirm(msg, onConfirm) {
+            document.getElementById('custom-modal').style.display = 'flex';
+            document.getElementById('custom-modal-text').innerText = msg;
+            document.getElementById('custom-modal-buttons').innerHTML = `
+                <button style="background:#6c757d; width:auto;" onclick="closeModal()">Abbrechen</button>
+                <button style="background:#007AFF; width:auto;" id="confirm-btn">Ja, weiter</button>
+            `;
+            document.getElementById('confirm-btn').onclick = () => { closeModal(); onConfirm(); };
+        }
+
+        function closeModal() {
+            document.getElementById('custom-modal').style.display = 'none';
+        }
+
+        // --- Navigation ---
+        function switchTab(tab) {
+            document.getElementById('tab-team').className = tab === 'team' ? 'tab active' : 'tab';
+            document.getElementById('tab-plan').className = tab === 'plan' ? 'tab active' : 'tab';
+            document.getElementById('tab-boerse').className = tab === 'boerse' ? 'tab active' : 'tab';
+
+            document.getElementById('view-team').style.display = tab === 'team' ? 'block' : 'none';
+            document.getElementById('view-plan').style.display = tab === 'plan' ? 'block' : 'none';
+            document.getElementById('view-boerse').style.display = tab === 'boerse' ? 'block' : 'none';
+
+            if (tab === 'boerse') ladeBoerse();
+            else if (tab === 'plan') ladeMeinPlan();
+            else ladeTeamPlan();
+        }
+
+        // --- Login-Tab-Umschaltung ---
+        function switchLoginTab(modus) {
+            const emailTab = document.getElementById('tab-login-email');
+            const pinTab = document.getElementById('tab-login-pin');
+            const emailView = document.getElementById('login-email-view');
+            const pinView = document.getElementById('login-pin-view');
+            const errEl = document.getElementById('auth-error');
+            errEl.innerText = ''; // Fehler beim Wechseln löschen
+
+            if (modus === 'pin') {
+                emailTab.className = 'tab'; pinTab.className = 'tab active';
+                emailView.style.display = 'none'; pinView.style.display = 'block';
+            } else {
+                emailTab.className = 'tab active'; pinTab.className = 'tab';
+                emailView.style.display = 'block'; pinView.style.display = 'none';
+            }
+        }
+
+        // --- Auth & Init ---
+        async function checkSession() {
+            // 1. Echte Supabase-Session prüfen (E-Mail-Login)
+            const { data } = await dbClient.auth.getSession();
+            if (data.session) {
+                loadApp({ email: data.session.user.email });
+                return;
+            }
+            // 2. Fake-Session für PIN-Login prüfen (localStorage)
+            const pinSession = localStorage.getItem('pepp_pin_session');
+            if (pinSession) {
+                try {
+                    const maData = JSON.parse(pinSession);
+                    loadApp({ maData });
+                    return;
+                } catch (e) { localStorage.removeItem('pepp_pin_session'); }
+            }
+            showLogin();
+        }
+
+        async function login() {
+            const email = document.getElementById('auth-email').value.trim();
+            const password = document.getElementById('auth-password').value.trim();
+            const btn = document.querySelector('#login-email-view button');
+
+            btn.innerText = "Prüfe...";
+            const { data, error } = await dbClient.auth.signInWithPassword({ email, password });
+            btn.innerText = "Einloggen";
+
+            if (error) document.getElementById('auth-error').innerText = "Fehler: " + error.message;
+            else checkSession();
+        }
+
+        // PIN-Login: Select auf Mitarbeiter-Tabelle, Fake-Session bei Treffer
+        async function loginPin() {
+            const name = document.getElementById('auth-name').value.trim();
+            const pin = document.getElementById('auth-pin').value.trim();
+            const btn = document.querySelector('#login-pin-view button');
+            const errEl = document.getElementById('auth-error');
+            errEl.innerText = '';
+
+            if (!name || !pin) { errEl.innerText = 'Bitte Name und PIN eingeben.'; return; }
+
+            btn.innerText = "Prüfe...";
+            const { data, error } = await dbClient.from('Mitarbeiter')
+                .select('*')
+                .eq('name', name)
+                .eq('login_pin', pin)
+                .maybeSingle();
+            btn.innerText = "Einloggen";
+
+            if (error || !data) {
+                errEl.innerText = "Name oder PIN falsch.";
+                return;
+            }
+            if (data.schicht_profil === 'UNSICHTBAR') {
+                errEl.innerText = "Dieses Konto kann sich nicht anmelden.";
+                return;
+            }
+
+            // Fake-Session: kompletter Mitarbeiter-Datensatz (ohne echten Auth-Token)
+            localStorage.setItem('pepp_pin_session', JSON.stringify(data));
+            checkSession();
+        }
+
+        async function logout() {
+            await dbClient.auth.signOut();           // echte Session beenden (falls vorhanden)
+            localStorage.removeItem('pepp_pin_session'); // Fake-Session beenden
+            location.reload();
+        }
+
+        function showLogin() {
+            document.getElementById('login-view').style.display = 'block';
+            document.getElementById('app-view').style.display = 'none';
+        }
+
+        async function loadApp({ email, maData }) {
+            document.getElementById('login-view').style.display = 'none';
+            document.getElementById('app-view').style.display = 'block';
+
+            let maRecord = maData;
+            // Bei E-Mail-Login Datensatz aus DB holen; bei PIN-Login ist maData schon der Datensatz
+            if (!maRecord && email) {
+                const resMa = await dbClient.from('Mitarbeiter').select('*').eq('email', email).single();
+                if (resMa.error || !resMa.data) {
+                    showAlert('Konto nicht mit einem Mitarbeiter verknüpft!');
+                    return;
+                }
+                maRecord = resMa.data;
+            }
+            if (!maRecord) { showAlert('Login-Fehler: Keine Daten gefunden.'); return; }
+
+            aktuellerMitarbeiterId = maRecord.id;
+            // Falls darf_ueberstunden in der DB noch nicht existiert, gehen wir von true aus
+            darfUeberstunden = maRecord.darf_ueberstunden !== undefined ? maRecord.darf_ueberstunden : true;
+
+            document.getElementById('willkommen-text').innerText = `Hallo, ${maRecord.name}! 👋`;
+
+            ladeDashboardWerte(maRecord);
+            switchTab('team');
+        }
+
+        // --- NEU: Dashboard Werte laden (Wöchentlich) ---
+        async function ladeDashboardWerte(maDaten) {
+            const heute = new Date();
+            // Start der aktuellen Woche (Montag)
+            const startOfWeek = new Date(heute);
+            startOfWeek.setDate(heute.getDate() - (heute.getDay() === 0 ? 6 : heute.getDay() - 1));
+            // Ende der aktuellen Woche (Sonntag)
+            const endOfWeek = new Date(startOfWeek);
+            endOfWeek.setDate(startOfWeek.getDate() + 6);
+
+            const startDatumStr = startOfWeek.toISOString().split('T')[0];
+            const endDatumStr = endOfWeek.toISOString().split('T')[0];
+
+            const { data: plan } = await dbClient.from('Dienstplan')
+                .select('*')
+                .eq('mitarbeiter_id', maDaten.id)
+                .gte('datum', startDatumStr)
+                .lte('datum', endDatumStr);
+
+            let geplanteStunden = 0;
+            if(plan) {
+                plan.forEach(s => {
+                    geplanteStunden += stundenWerte[s.schicht_code] || 0;
+                });
+            }
+
+            document.getElementById('stat-soll').innerText = `${maDaten.soll_stunden || 0} h`;
+
+            const elGeplant = document.getElementById('stat-geplant');
+            elGeplant.innerText = `${geplanteStunden.toFixed(1)} h`;
+
+            const sollStundenWoche = maDaten.soll_stunden || 0;
+            if (geplanteStunden > sollStundenWoche) elGeplant.className = 'stat-value positive';
+            else if (geplanteStunden < sollStundenWoche) elGeplant.className = 'stat-value negative';
+            else elGeplant.className = 'stat-value';
+
+            // ueberstunden_konto aus DB anzeigen, Default 0
+            let konto = maDaten.ueberstunden_konto || 0;
+            meinUeberstundenKonto = konto; // Global für Gleitzeit-Guard
+            const elKonto = document.getElementById('stat-konto');
+            elKonto.innerText = `${konto > 0 ? '+' : ''}${konto.toFixed(1)} h`;
+            if (konto > 0) elKonto.className = 'stat-value positive';
+            else if (konto < 0) elKonto.className = 'stat-value negative';
+            else elKonto.className = 'stat-value';
+        }
+
+        // --- EXCEL TEAM PLAN RENDERER ---
+        function monatWechseln(offset) {
+            anzeigeMonat += offset;
+            if (anzeigeMonat > 12) { anzeigeMonat = 1; anzeigeJahr++; }
+            if (anzeigeMonat < 1) { anzeigeMonat = 12; anzeigeJahr--; }
+            ladeTeamPlan();
+        }
+
+        // Echte KW (Mo-Sa), Grenztage inkl., OFFEN_SO-So als eigener Mini-Block.
+        function berechneWochen(jahr, monat, events) {
+            const evSet = new Set((events || []).filter(e => e.kategorie === 'OFFEN_SO').map(e => e.datum));
+            const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+            const erster = new Date(jahr, monat - 1, 1);
+            const dow1 = erster.getDay() === 0 ? 7 : erster.getDay();
+            const firstMo = new Date(jahr, monat - 1, 1 - (dow1 - 1));
+            const tageImMonat = new Date(jahr, monat, 0).getDate();
+            const letzter = new Date(jahr, monat - 1, tageImMonat);
+            const dowL = letzter.getDay() === 0 ? 7 : letzter.getDay();
+            const lastSa = new Date(jahr, monat - 1, tageImMonat + (6 - dowL));
+            const wochen = [];
+            const cur = new Date(firstMo);
+            while (cur <= lastSa) {
+                const woche = [];
+                for (let i = 0; i < 6; i++) {
+                    woche.push({ tag: cur.getDate(), monat: cur.getMonth() + 1, jahr: cur.getFullYear(), iso: iso(cur), isSonntag: false });
+                    cur.setDate(cur.getDate() + 1);
+                }
+                wochen.push(woche);
+                const soIso = iso(cur);
+                if (evSet.has(soIso)) {
+                    wochen.push([{ tag: cur.getDate(), monat: cur.getMonth() + 1, jahr: cur.getFullYear(), iso: soIso, isSonntag: true }]);
+                }
+                cur.setDate(cur.getDate() + 1);
+            }
+            return wochen;
+        }
+
+        async function ladeTeamPlan() {
+            const container = document.getElementById('team-plan-container');
+            const titelText = document.getElementById('team-plan-monat');
+            const monateNamen = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+            const monateKurz = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
+            const wochenTageKurz = ["SO", "MO", "DI", "MI", "DO", "FR", "SA"];
+
+            titelText.innerText = `${monateNamen[anzeigeMonat - 1]} ${anzeigeJahr}`;
+            container.innerHTML = '<div class="lade-text" style="padding:20px;">Lade Excel-Ansicht... ⏳</div>';
+
+            // Erweiterten Datenbereich berechnen (erster Mo davor bis letzter Sa danach)
+            const tageImMonat = new Date(anzeigeJahr, anzeigeMonat, 0).getDate();
+            const dow1 = new Date(anzeigeJahr, anzeigeMonat - 1, 1).getDay();
+            const dow1b = dow1 === 0 ? 7 : dow1;
+            const pufferStart = new Date(anzeigeJahr, anzeigeMonat - 1, 1 - (dow1b - 1));
+            const dowL = new Date(anzeigeJahr, anzeigeMonat - 1, tageImMonat).getDay();
+            const dowLb = dowL === 0 ? 7 : dowL;
+            const pufferEnde = new Date(anzeigeJahr, anzeigeMonat - 1, tageImMonat + (6 - dowLb) + 1);
+            const isoStr = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+            const startDatum = isoStr(pufferStart);
+            const endDatum = isoStr(pufferEnde);
+
+            const [resMa, resPlan, resEvents] = await Promise.all([
+                dbClient.from('Mitarbeiter').select('*').order('soll_stunden', { ascending: false }),
+                dbClient.from('Dienstplan').select('*').gte('datum', startDatum).lte('datum', endDatum),
+                dbClient.from('Besondere_Tage').select('*').gte('datum', startDatum).lte('datum', endDatum)
+            ]);
+
+            if (resMa.error || resPlan.error) return container.innerHTML = '<div class="error" style="padding:20px;">Fehler beim Laden.</div>';
+
+            const mitarbeiter = resMa.data.filter(ma => ma.schicht_profil !== "UNSICHTBAR"); const plan = resPlan.data; const events = resEvents.data || [];
+
+            if (plan.length === 0) {
+                container.innerHTML = `<div class="empty-state">Für ${monateNamen[anzeigeMonat - 1]} ist noch kein Dienstplan online.</div>`;
+                return;
+            }
+
+            const wochen = berechneWochen(anzeigeJahr, anzeigeMonat, events);
+            const kuerzel = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "SAMSTAG_KURZ": "12-18", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)", "URLAUB": "Urlaub", "KRANK": "Krank", "GLEITZEIT": "Gleitzeit" };
+            const stunden = { "VOLL": "8,0", "SAMSTAG": "8,0", "SAMSTAG_KURZ": "6,0", "NACHMITTAG": "5,5", "FLEXIBEL": "5,0", "NOTFALL": "5,0", "URLAUB": null, "KRANK": null, "GLEITZEIT": null };
+            // Farben passend zur PEP-Vorlage (aus PDF extrahiert)
+            const farben = {
+                "VOLL": "#9bc2e6",           // blau (Hauptschicht)
+                "SAMSTAG": "#9bc2e6",         // blau
+                "SAMSTAG_KURZ": "#9bc2e6",    // blau
+                "NACHMITTAG": "#9bc2e6",      // blau
+                "FLEXIBEL": "#9bc2e6",        // blau
+                "NOTFALL": "#9bc2e6",         // blau
+                "URLAUB": "#a9d08e",          // grün (Abwesenheit)
+                "KRANK": "#a9d08e",           // grün
+                "FEIERTAG": "#a9d08e",        // grün
+                "GLEITZEIT": "#d0cece"        // grau
+            };
+
+            let html = '<div class="excel-container"><table class="excel-table">';
+            html += `<tr class="excel-title-row"><td colspan="15">Personalplan</td></tr>`;
+            html += `<tr class="excel-subtitle-row"><td colspan="15">${monateNamen[anzeigeMonat - 1]} ${anzeigeJahr}</td></tr>`;
+
+            wochen.forEach(woche => {
+                const tage = woche.length;
+
+                // 1. Header Row (Wochentage / Event-Namen)
+                html += `<tr class="excel-header-row"><td class="excel-name-col"></td>`;
+                woche.forEach(d => {
+                    const date = new Date(d.jahr, d.monat - 1, d.tag);
+                    const ev = events.find(e => e.datum === d.iso);
+                    let text = (ev && ev.titel) ? ev.titel : wochenTageKurz[date.getDay()];
+                    html += `<td colspan="2">${text}</td>`;
+                });
+                for (let i = tage; i < 6; i++) html += `<td colspan="2"></td>`;
+                html += `<td rowspan="2" class="excel-sum-col" style="font-size: 10px;">Std.</td>`;
+                html += `<td rowspan="2" class="excel-name-end"></td></tr>`;
+
+                // 2. Header Row (Datum, Grenztag grau)
+                html += `<tr class="excel-header-row"><td class="excel-name-col" style="border-bottom: 2px solid #000;">Name</td>`;
+                woche.forEach(d => {
+                    const isGrenztag = d.monat !== anzeigeMonat;
+                    const style = isGrenztag ? 'border-bottom: 2px solid #000; color:#999;' : 'border-bottom: 2px solid #000;';
+                    html += `<td colspan="2" style="${style}">${String(d.tag).padStart(2,'0')}. ${monateKurz[d.monat-1]}</td>`;
+                });
+                for (let i = tage; i < 6; i++) html += `<td colspan="2" style="border-bottom: 2px solid #000;"></td>`;
+                html += `</tr>`;
+
+                // Mitarbeiter Data Rows
+                mitarbeiter.forEach(ma => {
+                    let rowClass = ma.id === aktuellerMitarbeiterId ? "excel-highlight-row" : "";
+                    html += `<tr class="${rowClass}"><td class="excel-name-col">${ma.name}</td>`;
+                    let wochenStunden = 0;
+
+                    woche.forEach(d => {
+                        const schicht = plan.find(s => s.mitarbeiter_id === ma.id && s.datum === d.iso);
+                        if (schicht) {
+                            const bg = farben[schicht.schicht_code] ? `style="background-color:${farben[schicht.schicht_code]};"` : '';
+                            const bgStd = farben[schicht.schicht_code] ? `style="background-color:${farben[schicht.schicht_code]};"` : '';
+                            if (schicht.schicht_code === "FEIERTAG") {
+                                const ev = events.find(e => e.datum === d.iso);
+                                html += `<td ${bg}>${ev ? ev.titel : "FEIERTAG"}</td><td ${bgStd}>8,0</td>`;
+                                wochenStunden += 8.0;
+                            } else if (schicht.schicht_code === "URLAUB" || schicht.schicht_code === "KRANK") {
+                                html += `<td ${bg}>${kuerzel[schicht.schicht_code]}</td><td ${bgStd}>8,0</td>`;
+                                wochenStunden += 8.0;
+                            } else if (schicht.schicht_code === "GLEITZEIT") {
+                                html += `<td ${bg}>Gleitzeit</td><td ${bgStd}>0,0</td>`;
+                            } else {
+                                html += `<td ${bg}>${kuerzel[schicht.schicht_code] || schicht.schicht_code}</td><td ${bgStd}>${stunden[schicht.schicht_code] || "0,0"}</td>`;
+                                if (stunden[schicht.schicht_code]) wochenStunden += parseFloat(stunden[schicht.schicht_code].replace(',', '.'));
+                            }
+                        } else {
+                            html += `<td></td><td></td>`;
+                        }
+                    });
+                    for (let i = tage; i < 6; i++) html += `<td></td><td></td>`;
+
+                    let sumText = wochenStunden > 0 ? wochenStunden.toFixed(1).replace('.', ',') : "";
+                    html += `<td class="excel-sum-col">${sumText}</td><td class="excel-name-end">${ma.name}</td></tr>`;
+                });
+
+                html += `<tr><td colspan="15" style="border: none; height: 20px;"></td></tr>`;
+            });
+
+            html += '</table></div>';
+            container.innerHTML = html;
+        }
+
+        // --- MEIN PLAN & BÖRSE ---
+        async function ladeMeinPlan() {
+            const container = document.getElementById('plan-container');
+            const heuteDatum = new Date().toISOString().split('T')[0];
+
+            const [resPlan, resAnfragen] = await Promise.all([
+                dbClient.from('Dienstplan').select('*').eq('mitarbeiter_id', aktuellerMitarbeiterId).gte('datum', heuteDatum).order('datum'),
+                dbClient.from('Schicht_Anfragen').select('*').eq('von_mitarbeiter_id', aktuellerMitarbeiterId).neq('status', 'GENEHMIGT')
+            ]);
+
+            if (resPlan.error) return container.innerHTML = '<div class="lade-text" style="color: red;">Fehler beim Laden.</div>';
+
+            const meinPlan = resPlan.data;
+            const meineAnfragen = resAnfragen.data || [];
+
+            if (meinPlan.length === 0) return container.innerHTML = '<div class="lade-text">Du hast aktuell keine anstehenden Schichten. 🎉</div>';
+
+            container.innerHTML = '';
+            meinPlan.forEach(schicht => {
+                let d = new Date(schicht.datum); let tagName = wochenTageNamen[d.getDay()];
+                let datumDe = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth()+1).padStart(2, '0')}.`;
+                let uhranzeige = zeiten[schicht.schicht_code];
+
+                const anfrage = meineAnfragen.find(a => a.datum === schicht.datum && a.schicht_code === schicht.schicht_code);
+
+                let buttonHtml = ''; let statusHtml = '';
+
+                if (anfrage) {
+                    if (anfrage.typ === 'GLEITZEIT' && anfrage.status === 'ANGEFRAGT') {
+                        // Eigene Gleitzeit-Anfrage (kein Tauschpartner)
+                        statusHtml = '<span class="status-badge" style="background:#e2d9f3; color:#5b3e9e;">🏖️ Gleitzeit beantragt (Warte auf Chefin)</span>';
+                        buttonHtml = `<button class="btn-action" style="background-color: #6c757d;" onclick="schichtZuruecknehmen(${anfrage.id})">Anfrage zurücknehmen</button>`;
+                    } else if (anfrage.status === 'OFFEN') {
+                        statusHtml = '<span class="status-badge">Auf Marktplatz (Warte auf Kollegen)</span>';
+                        buttonHtml = `<button class="btn-action" style="background-color: #6c757d;" onclick="schichtZuruecknehmen(${anfrage.id})">Rückgängig (Zurücknehmen)</button>`;
+                    } else if (anfrage.status === 'ANGEFRAGT') {
+                        statusHtml = '<span class="status-badge" style="background:#cce5ff; color:#004085;">Kollege gefunden! (Warte auf Chefin)</span>';
+                    }
+                } else if (schicht.schicht_code !== "FEIERTAG") {
+                    // Nur noch "Krank / Tauschen" – Gleitzeit vorerst ausgebaut (Scope-Cut Paket 3).
+                    buttonHtml = `<button class="btn-action" onclick="schichtAbgeben('${schicht.datum}', '${schicht.schicht_code}')">Krank / Tauschen</button>`;
+                }
+
+                container.innerHTML += `
+                    <div class="schicht-card">
+                        <div class="schicht-header">
+                            <div><div class="wochentag">${tagName}</div><div class="datum">${datumDe}</div></div>
+                            <div class="zeit">${uhranzeige}</div>
+                        </div>
+                        ${statusHtml}
+                        ${buttonHtml}
+                    </div>
+                `;
+            });
+        }
+
+        async function ladeBoerse() {
+            const container = document.getElementById('boerse-container');
+            container.innerHTML = '<div class="lade-text">Suche nach offenen Schichten... ⏳</div>';
+            const heuteDatum = new Date().toISOString().split('T')[0];
+
+            const { data, error } = await dbClient.from('Schicht_Anfragen').select('*, Mitarbeiter:von_mitarbeiter_id(name)').eq('status', 'OFFEN').eq('typ', 'TAUSCH').gte('datum', heuteDatum).order('datum');
+
+            if (error) return container.innerHTML = '<div class="lade-text" style="color: red;">Fehler beim Laden.</div>';
+            if (data.length === 0) return container.innerHTML = '<div class="lade-text">Aktuell gibt es keine offenen Schichten.</div>';
+
+            container.innerHTML = '';
+            data.forEach(anfrage => {
+                let d = new Date(anfrage.datum); let tagName = wochenTageNamen[d.getDay()];
+                let datumDe = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth()+1).padStart(2, '0')}.`;
+                let uhranzeige = zeiten[anfrage.schicht_code];
+                let kollege = anfrage.Mitarbeiter ? anfrage.Mitarbeiter.name : "Unbekannt";
+
+                let actionButton = '';
+                if (anfrage.von_mitarbeiter_id === aktuellerMitarbeiterId) {
+                    actionButton = `<button class="btn-action" style="background-color: #6c757d;" onclick="schichtZuruecknehmen(${anfrage.id})">Meine Schicht: Zurücknehmen</button>`;
+                } else {
+                    actionButton = `<button class="btn-action take" onclick="schichtUebernehmen(${anfrage.id})">Ich übernehme!</button>`;
+                }
+
+                container.innerHTML += `
+                    <div class="schicht-card" style="border-left-color: #ffc107;">
+                        <div class="schicht-header">
+                            <div><div class="wochentag">${tagName}</div><div class="datum">${datumDe}</div>
+                            <div style="font-size: 12px; margin-top: 5px;">Von: <b>${kollege}</b></div>
+                            </div>
+                            <div class="zeit">${uhranzeige}</div>
+                        </div>
+                        ${actionButton}
+                    </div>
+                `;
+            });
+        }
+
+        function schichtZuruecknehmen(anfrage_id) {
+            showConfirm("Möchtest du das Abgeben dieser Schicht wirklich rückgängig machen?", async () => {
+                const { error } = await dbClient.from('Schicht_Anfragen').delete().eq('id', anfrage_id);
+                if (error) showAlert("Fehler: " + error.message);
+                else { ladeMeinPlan(); if (document.getElementById('view-boerse').style.display === 'block') ladeBoerse(); }
+            });
+        }
+
+        function schichtAbgeben(datum, schicht_code) {
+            showConfirm("Möchtest du diese Schicht wirklich freigeben?\nDu bleibst dafür verantwortlich, bis die Chefin einen Tausch genehmigt!", async () => {
+                const { error } = await dbClient.from('Schicht_Anfragen').insert([{ datum: datum, schicht_code: schicht_code, von_mitarbeiter_id: aktuellerMitarbeiterId, status: 'OFFEN' }]);
+                if (error) showAlert("Fehler: " + error.message);
+                else ladeMeinPlan();
+            });
+        }
+
+        // (Gleitzeit vorerst ausgebaut – Scope-Cut Paket 3. Funktion entfernt.)
+
+        function schichtUebernehmen(anfrage_id) {
+            showConfirm("Möchtest du diese Schicht übernehmen?\n\nHinweis: Wenn du bereits viele Stunden hast, bittet dich die Chefin evtl., dafür eine andere Schicht abzugeben.", async () => {
+                const { error } = await dbClient.from('Schicht_Anfragen').update({ fuer_mitarbeiter_id: aktuellerMitarbeiterId, status: 'ANGEFRAGT' }).eq('id', anfrage_id);
+                if (error) showAlert("Fehler: " + error.message);
+                else {
+                    showAlert("Anfrage wurde an die Chefin gesendet! Sobald sie bestätigt, erscheint die Schicht in deinem Plan.");
+                    ladeBoerse();
+                }
+            });
+        }
+    </script>
+</body>
+</html>

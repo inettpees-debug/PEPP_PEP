@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PEPP - Mein Dienstplan</title>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
     <style>
         body { font-family: -apple-system, sans-serif; background-color: #f4f4f9; margin: 0; padding: 20px; color: #333; }
         .app-container { background: white; padding: 25px; border-radius: 16px; box-shadow: 0 8px 20px rgba(0,0,0,0.08); max-width: 750px; margin: 0 auto; }
@@ -138,7 +139,10 @@
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
                     <button class="btn-small" onclick="monatWechseln(-1)">◀ Letzter</button>
                     <h3 id="team-plan-monat" style="margin: 0; font-size: 16px; color: #007AFF;">Lade...</h3>
-                    <button class="btn-small" onclick="monatWechseln(1)">Nächster ▶</button>
+                    <div style="display:flex; gap:6px;">
+                        <button class="btn-small" onclick="downloadTeamPDF()">📄 Plan</button>
+                        <button class="btn-small" onclick="monatWechseln(1)">Nächster ▶</button>
+                    </div>
                 </div>
                 <div id="team-plan-container"></div>
             </div>
@@ -437,7 +441,7 @@
             const endDatum = isoStr(pufferEnde);
 
             const [resMa, resPlan, resEvents] = await Promise.all([
-                dbClient.from('Mitarbeiter').select('*').order('soll_stunden', { ascending: false }),
+                dbClient.from('Mitarbeiter').select('*').order('position', { ascending: true, nullsFirst: false }).order('name'),
                 dbClient.from('Dienstplan').select('*').gte('datum', startDatum).lte('datum', endDatum),
                 dbClient.from('Besondere_Tage').select('*').gte('datum', startDatum).lte('datum', endDatum)
             ]);
@@ -454,11 +458,18 @@
             const wochen = berechneWochen(anzeigeJahr, anzeigeMonat, events);
             const kuerzel = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "SAMSTAG_KURZ": "12-18", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)", "URLAUB": "Urlaub", "KRANK": "Krank", "GLEITZEIT": "Gleitzeit" };
             const stunden = { "VOLL": "8,0", "SAMSTAG": "8,0", "SAMSTAG_KURZ": "6,0", "NACHMITTAG": "5,5", "FLEXIBEL": "5,0", "NOTFALL": "5,0", "URLAUB": null, "KRANK": null, "GLEITZEIT": null };
-            // Farben passend zur PEP-Vorlage
+            // Farben passend zur PEP-Vorlage (aus PDF extrahiert)
             const farben = {
-                "URLAUB": "#9bc2e6",          // blau
-                "FEIERTAG": "#9bc2e6",        // blau
-                "GLEITZEIT": "#d9d9d9"        // grau
+                "VOLL": "#9bc2e6",           // blau (Hauptschicht)
+                "SAMSTAG": "#9bc2e6",         // blau
+                "SAMSTAG_KURZ": "#9bc2e6",    // blau
+                "NACHMITTAG": "#9bc2e6",      // blau
+                "FLEXIBEL": "#9bc2e6",        // blau
+                "NOTFALL": "#9bc2e6",         // blau
+                "URLAUB": "#a9d08e",          // grün (Abwesenheit)
+                "KRANK": "#a9d08e",           // grün
+                "FEIERTAG": "#a9d08e",        // grün
+                "GLEITZEIT": "#d0cece"        // grau
             };
 
             let html = '<div class="excel-container"><table class="excel-table">';
@@ -531,6 +542,133 @@
             container.innerHTML = html;
         }
 
+        // --- PDF EXPORT des Team-Plans (inline-styled, html2canvas-sicher) ---
+        async function downloadTeamPDF() {
+            const monateNamen = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+            const dateiname = `PEP_${monateNamen[anzeigeMonat - 1]}_${anzeigeJahr}.pdf`;
+
+            // Daten für PDF neu laden (unabhängig vom aktuellen DOM-Zustand)
+            const tageImMonat = new Date(anzeigeJahr, anzeigeMonat, 0).getDate();
+            const dow1 = new Date(anzeigeJahr, anzeigeMonat - 1, 1).getDay();
+            const dow1b = dow1 === 0 ? 7 : dow1;
+            const pufferStart = new Date(anzeigeJahr, anzeigeMonat - 1, 1 - (dow1b - 1));
+            const dowL = new Date(anzeigeJahr, anzeigeMonat - 1, tageImMonat).getDay();
+            const dowLb = dowL === 0 ? 7 : dowL;
+            const pufferEnde = new Date(anzeigeJahr, anzeigeMonat - 1, tageImMonat + (6 - dowLb) + 1);
+            const isoS = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+
+            const [resMa, resPlan, resEvents] = await Promise.all([
+                dbClient.from('Mitarbeiter').select('*').order('position', { ascending: true, nullsFirst: false }).order('name'),
+                dbClient.from('Dienstplan').select('*').gte('datum', isoS(pufferStart)).lte('datum', isoS(pufferEnde)),
+                dbClient.from('Besondere_Tage').select('*').gte('datum', isoS(pufferStart)).lte('datum', isoS(pufferEnde))
+            ]);
+            // Urlaube aus Wuensche mergen
+            const { data: wData } = await dbClient.from('Wuensche').select('*').gte('datum', isoS(pufferStart)).lte('datum', isoS(pufferEnde));
+
+            const mitarbeiter = (resMa.data || []).filter(ma => ma.schicht_profil !== "UNSICHTBAR");
+            const plan = [...(resPlan.data || [])];
+            (wData || []).forEach(w => {
+                if (w.typ === 'G' && w.bezahlt) {
+                    const code = (w.grund && w.grund.includes('[KRANK]')) ? 'KRANK' : 'URLAUB';
+                    if (!plan.find(p => p.mitarbeiter_id === w.mitarbeiter_id && p.datum === w.datum)) {
+                        plan.push({ mitarbeiter_id: w.mitarbeiter_id, datum: w.datum, schicht_code: code });
+                    }
+                }
+            });
+            const events = resEvents.data || [];
+            const wochen = berechneWochen(anzeigeJahr, anzeigeMonat, events);
+
+            const monateKurz = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
+            const wochenTageKurz = ["SO", "MO", "DI", "MI", "DO", "FR", "SA"];
+            const kuerzel = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "SAMSTAG_KURZ": "12-18", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)", "URLAUB": "Urlaub", "KRANK": "Krank", "GLEITZEIT": "Gleitzeit" };
+            const stunden = { "VOLL": "8,0", "SAMSTAG": "8,0", "SAMSTAG_KURZ": "6,0", "NACHMITTAG": "5,5", "FLEXIBEL": "5,0", "NOTFALL": "5,0", "URLAUB": "8,0", "KRANK": "8,0", "GLEITZEIT": "0,0" };
+
+            const S = {
+                tbl: 'border-collapse:collapse; font-family:Calibri,"Segoe UI",Arial,sans-serif; font-size:12px; width:100%; background:#fff;',
+                cell: 'border:1px solid #d4d4d4; padding:4px 6px; text-align:center; color:#000;',
+                name: 'border:1px solid #d4d4d4; padding:4px 6px; text-align:left; font-weight:bold; background:#f9f9f9;',
+                hdr: 'border:1px solid #d4d4d4; padding:4px 6px; background:#f3f2f1; font-weight:bold; text-align:center; border-top:2px solid #000; border-bottom:2px solid #000;',
+                sum: 'border:1px solid #d4d4d4; padding:4px 6px; text-align:center; font-weight:bold; background:#f9f9f9; border-left:2px solid #000;',
+                title: 'font-size:18px; font-weight:bold; text-align:left; color:#107c41; padding:5px 0;',
+                sub: 'font-size:14px; text-align:left; padding-bottom:12px; color:#555;',
+            };
+
+            let html = '<table style="' + S.tbl + '">';
+            html += `<tr><td colspan="15" style="${S.title}">Personalplan</td></tr>`;
+            html += `<tr><td colspan="15" style="${S.sub}">${monateNamen[anzeigeMonat - 1]} ${anzeigeJahr}</td></tr>`;
+
+            wochen.forEach(woche => {
+                const tage = woche.length;
+                html += `<tr><td style="${S.hdr}"></td>`;
+                woche.forEach(d => {
+                    const date = new Date(d.jahr, d.monat - 1, d.tag);
+                    const ev = events.find(e => e.datum === d.iso);
+                    const text = (ev && ev.titel) ? ev.titel : wochenTageKurz[date.getDay()];
+                    const fs = (ev && ev.titel) ? 'font-size:9px;' : '';
+                    html += `<td colspan="2" style="${S.hdr} ${fs}">${text}</td>`;
+                });
+                for (let i = tage; i < 6; i++) html += `<td colspan="2" style="${S.hdr}"></td>`;
+                html += `<td rowspan="2" style="${S.sum} font-size:10px;">Std.</td>`;
+                html += `<td rowspan="2" style="${S.name}"></td></tr>`;
+
+                html += `<tr><td style="${S.hdr} text-align:left;">Name</td>`;
+                woche.forEach(d => {
+                    const isGrenztag = d.monat !== anzeigeMonat;
+                    const c = isGrenztag ? 'color:#999;' : '';
+                    html += `<td colspan="2" style="${S.hdr} ${c}">${String(d.tag).padStart(2,'0')}. ${monateKurz[d.monat-1]}</td>`;
+                });
+                for (let i = tage; i < 6; i++) html += `<td colspan="2" style="${S.hdr}"></td>`;
+                html += `</tr>`;
+
+                mitarbeiter.forEach(ma => {
+                    html += `<tr><td style="${S.name}">${ma.name}</td>`;
+                    let wochenStunden = 0;
+                    woche.forEach(d => {
+                        const schicht = plan.find(s => s.mitarbeiter_id === ma.id && s.datum === d.iso);
+                        if (schicht && schicht.schicht_code) {
+                            const code = schicht.schicht_code;
+                            html += `<td style="${S.cell}">${kuerzel[code] || code}</td>`;
+                            html += `<td style="${S.cell}">${stunden[code] || "0,0"}</td>`;
+                            const sz = parseFloat((stunden[code] || "0").replace(',', '.'));
+                            if (sz) wochenStunden += sz;
+                        } else {
+                            html += `<td style="${S.cell}"></td><td style="${S.cell}"></td>`;
+                        }
+                    });
+                    for (let i = tage; i < 6; i++) html += `<td style="${S.cell}"></td><td style="${S.cell}"></td>`;
+                    const sumText = wochenStunden > 0 ? wochenStunden.toFixed(1).replace('.', ',') : "";
+                    html += `<td style="${S.sum}">${sumText}</td><td style="${S.name}">${ma.name}</td></tr>`;
+                });
+                html += `<tr><td colspan="15" style="border:none; height:18px;"></td></tr>`;
+            });
+            html += '</table>';
+
+            const wrapper = document.createElement('div');
+            wrapper.style.position = 'fixed';
+            wrapper.style.top = '0';
+            wrapper.style.left = '0';
+            wrapper.style.zIndex = '-1';
+            wrapper.style.background = '#ffffff';
+            wrapper.style.width = '1100px';
+            wrapper.style.padding = '20px';
+            wrapper.innerHTML = html;
+            document.body.appendChild(wrapper);
+
+            try {
+                await html2pdf().set({
+                    margin: [5, 5, 5, 5],
+                    filename: dateiname,
+                    image: { type: 'jpeg', quality: 0.98 },
+                    html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', windowWidth: 1200 },
+                    jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' },
+                    pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
+                }).from(wrapper).save();
+            } catch (e) {
+                showAlert('Fehler beim PDF-Export: ' + e.message);
+            } finally {
+                document.body.removeChild(wrapper);
+            }
+        }
         // --- MEIN PLAN & BÖRSE ---
         async function ladeMeinPlan() {
             const container = document.getElementById('plan-container');

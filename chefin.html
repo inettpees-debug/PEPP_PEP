@@ -150,7 +150,7 @@
         <div id="ma-status" class="status-msg"></div>
 
         <table id="ma-tabelle">
-            <thead><tr><th>Name</th><th>E-Mail / PIN</th><th>h/W</th><th>Prio</th><th>Profil</th><th>Arbeitstage</th><th>MJ?</th><th>Aktion</th></tr></thead>
+            <thead><tr><th>Name</th><th>E-Mail / PIN</th><th>h/W</th><th>Prio</th><th>Profil</th><th>Arbeitstage</th><th>MJ?</th><th>Reihenfolge</th><th>Aktion</th></tr></thead>
             <tbody></tbody>
         </table>
 
@@ -258,8 +258,8 @@
                 .order('datum', { ascending: true });
 
             const container = document.getElementById('tausch-container');
-            if (error) return container.innerHTML = `<div class="empty-state" style="color:#dc3545;">Fehler beim Laden der Anfragen.</div>`;
-            if (!data || data.length === 0) return container.innerHTML = '<div class="empty-state">✅ Alles ruhig! Keine offenen Anfragen.</div>';
+            if (error) return container.innerHTML = `<div class="empty-state" style="color:#dc3545;">⚠️ Die Anfragen konnten nicht geladen werden. Bitte später erneut versuchen.</div>`;
+            if (!data || data.length === 0) return container.innerHTML = '<div class="empty-state">🎉 Gerade gibt es nichts zum Bearbeiten!</div>';
 
             let html = `<table style="margin-top:0;"><thead><tr>
                 <th>Datum</th><th>Schicht</th><th>Von</th><th>Für (Tausch)</th><th>Konto</th><th>Status</th><th>Aktion</th>
@@ -461,12 +461,12 @@
             ]);
 
             const container = document.getElementById('wuensche-container');
-            if (resWuensche.error) return container.innerHTML = '<div class="empty-state" style="color:#dc3545;">Fehler beim Laden der Wünsche.</div>';
+            if (resWuensche.error) return container.innerHTML = '<div class="empty-state" style="color:#dc3545;">⚠️ Die Wünsche konnten nicht geladen werden. Bitte später erneut versuchen.</div>';
 
             const wuensche = resWuensche.data || [];
             const sperren = (resEvents.data || []).map(e => e.datum); // ISO-Daten mit Urlaubssperre
 
-            if (wuensche.length === 0) return container.innerHTML = '<div class="empty-state">Keine Wünsche für diesen Monat oder später.</div>';
+            if (wuensche.length === 0) return container.innerHTML = '<div class="empty-state">🎉 Gerade gibt es nichts zum Bearbeiten!</div>';
 
             const typNamen = { "G": "Ganzer Tag frei", "V": "Vormittags frei", "N": "Nachmittags frei" };
 
@@ -507,16 +507,15 @@
         // BEREICH 1: MITARBEITER
         // ===========================================
         async function ladeMitarbeiter() {
-            const { data, error } = await dbClient.from('Mitarbeiter').select('*').order('anzeige_prio', { ascending: true }).order('name');
+            const { data, error } = await dbClient.from('Mitarbeiter').select('*').order('position', { ascending: true, nullsFirst: false }).order('name');
             if (error) return console.error(error);
             const tbody = document.querySelector('#ma-tabelle tbody');
             tbody.innerHTML = '';
             const prioLabel = { 1: "Vollzeit", 2: "Teilzeit", 3: "Minijob", 4: "Puffer" };
-            data.forEach(ma => {
+            data.forEach((ma, idx) => {
                 let emailTxt = ma.email ? ma.email : (ma.login_pin ? `PIN: ${ma.login_pin}` : "Fehlt");
                 let stundenTxt = ma.soll_stunden != null ? `${ma.soll_stunden}h` : "–";
                 let prioTxt = prioLabel[ma.anzeige_prio] || "Teilzeit";
-                // Muster-Anzeige: aus arbeitsmuster.schichten (kompakt) oder alte feste_arbeitstage
                 let tageTxt = "flexibel";
                 let mu = ma.arbeitsmuster;
                 if (mu && typeof mu === "string") { try { mu = JSON.parse(mu); } catch(e) { mu = null; } }
@@ -527,8 +526,39 @@
                     tageTxt = ma.feste_arbeitstage.join(", ");
                 }
                 let miniTxt = ma.ist_minijobber ? "✓" : "–";
-                tbody.innerHTML += `<tr><td><strong>${ma.name}</strong></td><td>${emailTxt}</td><td>${stundenTxt}</td><td>${ma.anzeige_prio || 2} (${prioTxt})</td><td>${ma.schicht_profil}</td><td style="font-size:12px;">${tageTxt}</td><td>${miniTxt}</td><td><button class="btn-delete" onclick="mitarbeiterLoeschen('${ma.id}')">Löschen</button></td></tr>`;
+                // Reihenfolge-Buttons (erstes/letztes Element deaktiviert)
+                const isFirst = idx === 0;
+                const isLast = idx === data.length - 1;
+                const upBtn = `<button class="btn-small" style="padding:2px 6px; font-size:11px;${isFirst?'opacity:0.3;pointer-events:none;':''}" onclick="mitarbeiterVerschieben('${ma.id}', -1)">▲</button>`;
+                const downBtn = `<button class="btn-small" style="padding:2px 6px; font-size:11px;${isLast?'opacity:0.3;pointer-events:none;':''}" onclick="mitarbeiterVerschieben('${ma.id}', 1)">▼</button>`;
+                tbody.innerHTML += `<tr><td><strong>${ma.name}</strong></td><td>${emailTxt}</td><td>${stundenTxt}</td><td>${ma.anzeige_prio || 2} (${prioTxt})</td><td>${ma.schicht_profil}</td><td style="font-size:12px;">${tageTxt}</td><td>${miniTxt}</td><td style="white-space:nowrap;">${upBtn} ${downBtn}</td><td><button class="btn-delete" onclick="mitarbeiterLoeschen('${ma.id}')">Löschen</button></td></tr>`;
             });
+        }
+
+        // Verschiebt einen Mitarbeiter in der Reihenfolge (tauscht position mit Nachbar)
+        async function mitarbeiterVerschieben(id, richtung) {
+            const { data, error } = await dbClient.from('Mitarbeiter').select('id, position').order('position', { ascending: true, nullsFirst: false }).order('name');
+            if (error || !data) return showAlert('Fehler beim Laden der Reihenfolge.');
+            // Erst Lücken schließen: Positionen 1..n neu vergeben
+            const updates = [];
+            data.forEach((ma, i) => {
+                const neuePos = i + 1;
+                if (ma.position !== neuePos) updates.push({ id: ma.id, position: neuePos });
+            });
+            if (updates.length > 0) {
+                for (const u of updates) {
+                    await dbClient.from('Mitarbeiter').update({ position: u.position }).eq('id', u.id);
+                }
+            }
+            // Index des Ziel-Mitarbeiters finden
+            const idx = data.findIndex(ma => ma.id === id);
+            const zielIdx = idx + richtung;
+            if (zielIdx < 0 || zielIdx >= data.length) return;
+            // Position tauschen
+            const a = data[idx], b = data[zielIdx];
+            await dbClient.from('Mitarbeiter').update({ position: zielIdx + 1 }).eq('id', a.id);
+            await dbClient.from('Mitarbeiter').update({ position: idx + 1 }).eq('id', b.id);
+            ladeMitarbeiter();
         }
 
         // Baut das Wochentags-Dropdown-Raster für das Muster-Editor
@@ -583,6 +613,10 @@
 
             if (!name) return zeigeStatus('ma-status', 'Bitte Name ausfüllen!', false);
 
+            // Auto-Position: höchste bestehende Position + 1
+            const { data: posData } = await dbClient.from('Mitarbeiter').select('position').order('position', { ascending: false, nullsFirst: false }).limit(1);
+            const neuePosition = (posData && posData[0] && posData[0].position != null) ? posData[0].position + 1 : 1;
+
             const { error } = await dbClient.from('Mitarbeiter').insert([{
                 name,
                 email: email || null,
@@ -594,7 +628,8 @@
                 anzeige_prio: prio,
                 feste_arbeitstage: Object.keys(muster.schichten).length > 0 ? Object.keys(muster.schichten) : null,
                 login_pin: pin || null,
-                arbeitsmuster: muster
+                arbeitsmuster: muster,
+                position: neuePosition
             }]);
 
             if (error) zeigeStatus('ma-status', 'Fehler: ' + error.message, false);
