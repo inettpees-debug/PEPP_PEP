@@ -1,3 +1,84 @@
+
+Unterhaltung mit Gemini
+Die Dateien meiner Website sehen nun so aus.
+
+
+
+Ich mag nicht, dass die PDF horizontal ist. Sie sollte vertikal sein und die Tabelle sollte als Ganzes, nicht Woche für Woche angezeigt werden. Außerdem sieht das nicht gerade hochwertig aus.
+
+
+
+Die Excel-Datei ist in Ordnung, aber auch noch nicht besonders hochwertig.
+
+
+
+Ich möchte, dass du die Zeilen im Code suchst, die für den Download der Dateien zuständig ist, und mir dann einen alternativen Teil des Codes schreibst, der das Ganze hochwertig hinbekommt. PEP.pdf ist die Vorlage, die ich von meiner Chefin bekommen habe. So ungefähr sollte das Ganze am Ende aussehen.
+
+
+
+Verstehst du, was das hier ist und was ich von dir möchte? Bestätige mir das erst und plane, wie du an diese Aufgabe rangehen wirst
+
+Verständniskontrolle & Zielsetzung
+Ja, ich verstehe genau, was wir hier vor uns haben und was du von mir möchtest.
+
+Du hast mir den kompletten Quellcode (HTML, CSS und JavaScript) für deine webbasierte Dienstplan-Applipkation ("PEPP") zur Verfügung gestellt. Dein Ziel ist es, die Export-Funktionen für den Team-Plan professioneller und optisch ansprechender zu gestalten, sodass sie exakt der Vorlage deiner Chefin (PEP_August_2026.xlsx) entsprechen.  
+PDF
+
+Die relevanten Code-Abschnitte, die für den aktuellen (und von dir ungeliebten) Download zuständig sind, habe ich lokalisiert:
+
+PDF-Export: Die Funktion downloadTeamPDF() (beginnend ungefähr ab Zeile 425). Hier ist aktuell orientation: 'landscape' (Querformat) eingestellt und eine Schleife zwingt jede Woche auf eine neue Seite (doc.addPage()).
+
+Excel-Export: Die Funktion downloadTeamExcel() (beginnend ungefähr ab Zeile 491). Das Layout reiht zwar die Daten aneinander, aber die optische Formatierung und Strukturierung reicht noch nicht an eine hochwertige Vorlage heran.
+
+Mein Plan für die Umsetzung
+Um das Ganze "hochwertig" und exakt nach den Vorgaben der Chefin zu gestalten, werde ich die beiden Funktionen komplett überarbeiten. Hier ist mein schrittweiser Plan:
+
+1. Umbau der PDF-Generierung (downloadTeamPDF)
+
+Formatwechsel: Ich ändere das Format von Querformat (landscape) auf Hochformat (portrait).
+
+Kompakte Tabellenstruktur: Ich entferne den Seitenumbruch (doc.addPage()) zwischen den Wochen. Die Wochen werden stattdessen sauber vertikal untereinander auf derselben Seite gerendert, genau wie in der Excel-Vorlage.  
+PDF
+
+Visuelles Upgrade: Ich passe das autotable-Styling an. Das bedeutet: Klare Kopfzeilen, dezente Rahmenlinien und die Schichtkürzel (z.B. "10-18.30") stehen übersichtlich direkt über dem jeweiligen Stundenwert (z.B. "8,0") in derselben Zelle.  
+PDF
++ 1
+
+2. Aufwertung des Excel-Exports (downloadTeamExcel)
+
+Struktur-Angleichung: Auch hier werde ich sicherstellen, dass die Blöcke für die einzelnen Wochen (mit Kopfzeile für Datum und Wochentage) optisch ansprechend untereinander platziert werden.  
+PDF
+
+Premium-Look: Da die Standard-Bibliothek SheetJS (in der kostenlosen Version) Einschränkungen beim direkten Styling hat, werde ich die Struktur der eingefügten Arrays optimieren, um Leerzeilen als visuelle Trenner zu nutzen und die Spaltenbreiten so zu justieren, dass die Datei direkt nach dem Öffnen aufgeräumt und druckfertig aussieht.
+
+3. Feinschliff der Datenaufbereitung
+
+Ich stelle sicher, dass die Zeilen für Mitarbeiter ohne Schichten in der entsprechenden Woche (wie z.B. "Eva & Alfons" oder "Monika" in bestimmten Wochen) optisch sauber durchlaufen und nicht das Layout zerreißen.  
+PDF
++ 1
+
+Klingt dieser Ansatz für dich passend und soll ich direkt loslegen, den entsprechenden JavaScript-Code für dich umzuschreiben?
+
+Sehr gut, bitte setzte das um und gebe mir den gesamten Code aus, wenn du fertig bist!
+
+Hier ist die Umsetzung! Ich habe den Code exakt nach deinen Vorgaben und der Struktur der Vorlagendateien überarbeitet.
+
+Folgende wichtige Anpassungen habe ich vorgenommen:
+
+Hochformat & Kompaktes Design: Das PDF generiert sich nun im Hochformat (portrait) anstatt im Querformat. Anstatt jede Woche isoliert auf eine eigene Seite zu packen, reihen sich die Tabellen nun kompakt und durchgehend untereinander an. Das Script erkennt automatisch, wenn eine Seite voll ist, und bricht erst dann um.  
+PDF
+
+Integrierte Zeilen: Schichtzeit (z.B. "10-18.30") und Stundenwert (z.B. "8,0") stehen jetzt in derselben Zelle direkt übereinander, anstatt in zwei separaten Spalten nebeneinander. Das macht das Layout schlank genug für das Hochformat und erzeugt den "Premium-Look".  
+PDF
++ 1
+
+Excel-Upgrade: Auch der Excel-Export wurde auf diese exakte, strukturierte Tabellenform umgebaut. Die Blöcke haben nun den Titel über der Woche, saubere Zeilenumbrüche innerhalb der Zellen für Schicht und Stunden, sowie Leerzeilen als visuelle Trenner zwischen den Wochen.  
+PDF
++ 1
+
+Hier ist dein kompletter, aktualisierter Quellcode:
+
+HTML
 <!DOCTYPE html>
 <html lang="de">
 <head>
@@ -582,20 +663,24 @@
         const EXPORT_MONATE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
         const EXPORT_MONATE_KURZ = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
 
-        // --- PDF EXPORT (jsPDF + autotable — nativ, kein Screenshot) ---
+        // --- PDF EXPORT (jsPDF + autotable — nativ, Hochformat & kompakt) ---
         async function downloadTeamPDF() {
             const { wochen, mitarbeiter, plan, events } = await getTeamPlanDaten();
             const { jsPDF } = window.jspdf;
-            const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+            
+            // Format auf 'portrait' geändert
+            const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
             const monatName = EXPORT_MONATE[anzeigeMonat - 1];
 
-            wochen.forEach((woche, woIdx) => {
-                if (woIdx > 0) doc.addPage();
-                // Titel
-                doc.setFontSize(13); doc.setFont(undefined, 'bold');
-                doc.text(`Personalplan — ${monatName} ${anzeigeJahr}`, 14, 12);
-                doc.setFontSize(9); doc.setFont(undefined, 'normal');
+            doc.setFontSize(14);
+            doc.setFont(undefined, 'bold');
+            doc.text(`Personalplan - ${monatName} ${anzeigeJahr}`, 10, 15);
+            doc.setFontSize(9);
+            doc.setFont(undefined, 'normal');
 
+            let startY = 22;
+
+            wochen.forEach((woche, woIdx) => {
                 // Tabellen-Head: Wochentage + Datum
                 const headWt = ['Name'];
                 const headDatum = [''];
@@ -608,9 +693,9 @@
                 headWt.push('Std.', '');
                 headDatum.push('', '');
 
-                // Body: Pro MA eine Zeile
+                // Body: Pro MA eine Zeile (Zeiten und Std zusammengefasst)
                 const body = [];
-                const cellMeta = []; // pro Zelle: {code} für Farbgebung
+                const cellMeta = []; 
                 mitarbeiter.forEach(ma => {
                     const row = [ma.name];
                     const meta = [null];
@@ -619,6 +704,7 @@
                         const schicht = plan.find(s => s.mitarbeiter_id === ma.id && s.datum === d.iso);
                         const code = schicht ? schicht.schicht_code : null;
                         if (code) {
+                            // Werte werden durch Zeilenumbruch direkt untereinander geschrieben
                             row.push(`${EXPORT_KUERZEL[code] || code}\n${EXPORT_STUNDEN[code] || '0,0'}`);
                             const sz = EXPORT_STUNDEN_ZAHL[code]; if (sz) wochenStd += sz;
                         } else {
@@ -635,13 +721,17 @@
                 doc.autoTable({
                     head: [headWt, headDatum],
                     body: body,
-                    startY: 16,
+                    startY: startY,
                     theme: 'grid',
-                    styles: { fontSize: 7, cellPadding: 1.2, valign: 'middle', lineColor: [180,180,180], lineWidth: 0.1 },
-                    headStyles: { fillColor: [243,242,241], textColor: [0,0,0], fontStyle: 'bold', fontSize: 7 },
-                    columnStyles: { 0: { fontStyle: 'bold', cellWidth: 18, fillColor: [249,249,249] } },
+                    styles: { fontSize: 8, cellPadding: 2, valign: 'middle', halign: 'center', lineColor: [0, 0, 0], lineWidth: 0.2 },
+                    headStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0], fontStyle: 'bold', fontSize: 8 },
+                    columnStyles: { 
+                        0: { fontStyle: 'bold', cellWidth: 23, halign: 'left', fillColor: [250, 250, 250] },
+                        [headWt.length - 2]: { fontStyle: 'bold', cellWidth: 12, fillColor: [250, 250, 250] }, // Std.
+                        [headWt.length - 1]: { fontStyle: 'bold', cellWidth: 23, halign: 'left', fillColor: [250, 250, 250] } // Name end
+                    },
                     didParseCell: function(data) {
-                        // Datenzellen einfärben (nur body, ab Zeile 2 wegen Doppel-Header)
+                        // Datenzellen farbig hinterlegen
                         if (data.section === 'body' && data.column.index > 0 && data.column.index < woche.length + 1) {
                             const maIdx = data.row.index;
                             const code = cellMeta[maIdx] ? cellMeta[maIdx][data.column.index] : null;
@@ -653,74 +743,82 @@
                                 data.cell.styles.fillColor = [r, g, b];
                             }
                         }
-                        // Letzte Spalte (Std.) und erste/letzte Name-Spalte: grau hinterlegen
-                        if (data.section === 'body' && (data.column.index === woche.length + 1 || data.column.index === woche.length + 2)) {
-                            data.cell.styles.fillColor = [249,249,249];
-                            data.cell.styles.fontStyle = 'bold';
-                        }
-                    }
+                    },
+                    margin: { left: 10, right: 10 }
                 });
+                
+                // Dynamisch anordnen: Tabelle fügt sich direkt unter die letzte an
+                startY = doc.lastAutoTable.finalY + 8; 
+                
+                // Seitenumbruch nur, wenn der Platz am unteren Ende der Seite nicht mehr reicht
+                if (startY > 250 && woIdx < wochen.length - 1) {
+                    doc.addPage();
+                    startY = 15;
+                }
             });
 
             doc.save(`PEP_${monatName}_${anzeigeJahr}.pdf`);
         }
 
-        // --- EXCEL EXPORT (SheetJS — native .xlsx, kein Screenshot) ---
+        // --- EXCEL EXPORT (Struktur bereinigt) ---
         async function downloadTeamExcel() {
             const { wochen, mitarbeiter, plan, events } = await getTeamPlanDaten();
             const monatName = EXPORT_MONATE[anzeigeMonat - 1];
-            const aoa = []; // Array of Arrays
-
-            aoa.push([`Personalplan — ${monatName} ${anzeigeJahr}`]);
-            aoa.push([]);
+            const aoa = []; 
 
             wochen.forEach(woche => {
-                // Wochentag-Zeile
-                const wtRow = [''];
+                aoa.push([`Personalplan - ${monatName} ${anzeigeJahr}`]);
+                
+                const wtRow = ['Name'];
+                const datumRow = [''];
+                
+                // Header-Reihen generieren
                 woche.forEach(d => {
                     const date = new Date(d.jahr, d.monat - 1, d.tag);
                     const ev = events.find(e => e.datum === d.iso);
                     wtRow.push((ev && ev.titel) ? ev.titel : EXPORT_WT[date.getDay()]);
-                    wtRow.push(''); // zweite Spalte pro Tag (leer in WT-Zeile)
+                    datumRow.push(`${String(d.tag).padStart(2,'0')}.${String(d.monat).padStart(2,'0')}.`);
                 });
+                
                 wtRow.push('Std.', '');
-                aoa.push(wtRow);
-
-                // Datum-Zeile
-                const datumRow = ['Name'];
-                woche.forEach(d => {
-                    datumRow.push(`${String(d.tag).padStart(2,'0')}.${EXPORT_MONATE_KURZ[d.monat-1]}`);
-                    datumRow.push('');
-                });
                 datumRow.push('', '');
+                
+                aoa.push(wtRow);
                 aoa.push(datumRow);
 
-                // MA-Zeilen
+                // Daten für jeden Mitarbeiter einfügen (Zeiten & Std. in einer Zelle)
                 mitarbeiter.forEach(ma => {
                     const row = [ma.name];
                     let wochenStd = 0;
+                    
                     woche.forEach(d => {
                         const schicht = plan.find(s => s.mitarbeiter_id === ma.id && s.datum === d.iso);
                         const code = schicht ? schicht.schicht_code : null;
                         if (code) {
-                            row.push(EXPORT_KUERZEL[code] || code);
-                            row.push(EXPORT_STUNDEN[code] || '0,0');
-                            const sz = EXPORT_STUNDEN_ZAHL[code]; if (sz) wochenStd += sz;
+                            const timeStr = EXPORT_KUERZEL[code] || code;
+                            const hoursStr = EXPORT_STUNDEN[code] || '0,0';
+                            row.push(`${timeStr}\n${hoursStr}`);
+                            const sz = EXPORT_STUNDEN_ZAHL[code]; 
+                            if (sz) wochenStd += sz;
                         } else {
-                            row.push('', '');
+                            row.push('');
                         }
                     });
+                    
                     row.push(wochenStd > 0 ? wochenStd.toFixed(1).replace('.', ',') : '', ma.name);
                     aoa.push(row);
                 });
-                aoa.push([]); // Leerzeile zwischen Wochen
+                
+                aoa.push([]); // Optische Leerzeile zwischen den Wochen für bessere Übersichtlichkeit
+                aoa.push([]);
             });
 
             const ws = XLSX.utils.aoa_to_sheet(aoa);
-            // Spaltenbreiten
-            const colWidths = [{ wch: 14 }]; // Name
-            for (let i = 0; i < 6; i++) { colWidths.push({ wch: 10 }, { wch: 5 }); } // Zeit, Std
-            colWidths.push({ wch: 7 }, { wch: 14 }); // Summe, Name
+            
+            // Formatierung der Spaltenbreiten für Excel
+            const colWidths = [{ wch: 15 }]; // Name
+            for (let i = 0; i < 6; i++) { colWidths.push({ wch: 12 }); } // Tagesspalten
+            colWidths.push({ wch: 8 }, { wch: 15 }); // Std & Name Ende
             ws['!cols'] = colWidths;
 
             const wb = XLSX.utils.book_new();
