@@ -3,77 +3,50 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>PEPP - Admin Dashboard</title>
+    <title>PEPP — Planungs-Cockpit</title>
+    <meta name="theme-color" content="#EB7556" />
+
+    <!-- Fonts: Fraunces (headlines) + DM Sans (body) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="pepp.css" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23EB7556' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z'/%3E%3C/svg%3E" />
+
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
     <style>
-        body { font-family: -apple-system, sans-serif; background-color: #f4f4f9; padding: 20px; color: #333;}
-        .dashboard { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); max-width: 900px; margin: 0 auto; }
-        .login-box { max-width: 400px; text-align: center; }
-
-        h1 { color: #333; border-bottom: 2px solid #007AFF; padding-bottom: 10px; margin-top: 0;}
-        button { background-color: #007AFF; color: white; border: none; padding: 15px 25px; font-size: 15px; font-weight: bold; border-radius: 8px; cursor: pointer; margin: 10px 0; width: 100%; transition: 0.2s;}
-        button:hover { background-color: #0056b3; }
-
-        input { padding: 10px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; width: 100%; box-sizing: border-box; margin-bottom: 15px;}
-        .btn-logout { background-color: #dc3545; width: auto; float: right; margin-top: 5px; padding: 8px 15px; font-size: 14px;}
-        .btn-small { background-color: #f0f0f5; color: #333; width: auto; padding: 8px 15px; border-radius: 6px; border: 1px solid #ddd; font-size: 14px;}
-        .btn-publish { background-color: #28a745; }
-        .btn-publish:hover { background-color: #218838; }
-        .btn-cleanup { background-color: #ffc107; color: #333; }
-        .btn-cleanup:hover { background-color: #e0a800; }
-
-        /* Custom Modal */
-        #custom-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); z-index: 9999; align-items: center; justify-content: center; backdrop-filter: blur(3px); }
-        .modal-content { background: #fff; padding: 25px; border-radius: 12px; max-width: 420px; width: 90%; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
-        #custom-modal-text { font-size: 15px; margin-bottom: 20px; line-height: 1.5; white-space: pre-wrap; }
-        #custom-modal-buttons { display: flex; gap: 10px; justify-content: center; }
+        /* admin-specific overrides */
+        .dashboard.login-box h2 { color: var(--color-primary); border: none; }
+        .dashboard.login-box input { margin-bottom: var(--space-4); }
+        .dashboard h1 { border-bottom: 2px solid var(--color-border); padding-bottom: var(--space-3); margin-top: 0; }
+        .btn-logout { margin-top: -3.5rem; }
 
         /* Editor-Zellen (Dropdowns) */
-        .editor-select { padding: 4px 2px; font-size: 11px; border: 1px solid #d4d4d4; border-radius: 3px; background: #fff; cursor: pointer; width: 100%; box-sizing: border-box; }
+        .editor-select { padding: 4px 2px; font-size: 0.72rem; border: 1px solid var(--color-border); border-radius: 3px; background: var(--color-surface); cursor: pointer; width: 100%; box-sizing: border-box; color: var(--color-text); }
         .editor-select.changed { background-color: #fff3cd !important; border-color: #ffc107; }
-        .editor-select:disabled { background: #f9f9f9; color: #000; cursor: default; }
+        .editor-select:disabled { background: var(--color-surface-tint); color: var(--color-text-faint); cursor: default; }
+        #btn-download { background: var(--color-success); box-shadow: 0 6px 18px rgba(40, 167, 69, 0.28); }
 
-        #btn-download { background-color: #28a745; }
-        #btn-download:hover { background-color: #218838; }
-
-        .info-text { color: #666; font-size: 14px; margin-bottom: 20px; }
-        .status-msg { margin-top: 10px; font-weight: bold; font-size: 14px; text-align: center; }
-        .error { color: #dc3545; }
-        .success { color: #28a745; }
-
-        /* Styles für die Dienstplan-Tabelle */
-        .pep-tabelle { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 700px; }
-        .pep-tabelle th, .pep-tabelle td { border: 1px solid #e1e1e8; padding: 6px 2px; text-align: center; }
-        .pep-tabelle th { background-color: #f8f9fa; font-weight: bold; font-size: 11px;}
-        .pep-tabelle td:first-child, .pep-tabelle th:first-child { position: sticky; left: 0; background-color: #fff; z-index: 2; text-align: left; padding-left: 10px; box-shadow: 2px 0 4px rgba(0,0,0,0.05);}
-        .pep-tabelle th:first-child { z-index: 3; background-color: #f8f9fa; }
-        .wochenende { background-color: #fcfcfc; }
-        .empty-state { text-align: center; color: #999; font-style: italic; padding: 20px; }
-
-        /* --- EXCEL STYLE (wie in persoenlicher_plan.html) --- */
-        .excel-container { overflow-x: auto; background: white; margin-top: 15px; }
-        .excel-table { border-collapse: collapse; width: max-content; font-family: 'Calibri', 'Segoe UI', Arial, sans-serif; font-size: 12.5px; }
-        .excel-table td { border: 1px solid #d4d4d4; padding: 4px 6px; text-align: center; color: #000; }
-        .excel-title-row td { border: none; font-size: 18px; font-weight: bold; text-align: left; color: #107c41; padding: 5px 0; }
-        .excel-subtitle-row td { border: none; font-size: 14px; text-align: left; padding-bottom: 15px; color: #555; }
-        .excel-header-row td { background-color: #f3f2f1; font-weight: bold; border-top: 2px solid #000; border-bottom: 2px solid #000; }
-        .excel-name-col { text-align: left !important; font-weight: bold; background-color: #f9f9f9; position: sticky; left: 0; z-index: 2; border-right: 2px solid #000 !important; box-shadow: 2px 0 5px rgba(0,0,0,0.05); }
-        .excel-sum-col { font-weight: bold; background-color: #f9f9f9; border-left: 2px solid #000 !important; }
-        .excel-name-end { text-align: left !important; background-color: #f9f9f9; border-left: 2px solid #000 !important; }
-        /* Tab-Bar */
-        .tab-bar { margin-bottom: 12px; }
-        .tab-btn { background: #f0f0f5; color: #555; border: 1px solid #ddd; padding: 8px 16px; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; transition: 0.2s; }
-        .tab-btn:hover { background: #e8e8f0; }
-        .tab-btn.active { background: #007AFF; color: #fff; border-color: #007AFF; }
-        /* Legende */
-        .legende { margin-top: 14px; font-size: 12px; color: #555; display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
-        .legende .farb-feld { display: inline-block; width: 14px; height: 14px; border: 1px solid #999; border-radius: 3px; vertical-align: middle; margin-right: 4px; }
-        .legende-item { display: inline-flex; align-items: center; gap: 2px; }
+        /* Editor table wrapper */
+        #pep-table-container { margin-top: var(--space-8); overflow-x: auto; border: 1px solid var(--color-border); border-radius: var(--radius); padding: var(--space-4); background: var(--color-surface); }
     </style>
 </head>
-<body>
+<body class="has-header">
+
+    <!-- ============ HEADER / NAV ============ -->
+    <header class="site-header">
+        <div class="nav-inner">
+            <a href="index.html" class="wordmark" aria-label="PEPP — Portal">
+                <img class="logo" src="assets/logo.webp" alt="PEPP" width="1692" height="438" loading="eager" decoding="async">
+            </a>
+            <nav class="nav-links" aria-label="Hauptnavigation">
+                <a href="index.html">← Portal</a>
+            </nav>
+        </div>
+    </header>
 
     <!-- Custom Popups statt alert()/confirm() -->
     <div id="custom-modal">
@@ -85,7 +58,7 @@
 
     <!-- 🔒 LOGIN BEREICH -->
     <div id="login-view" class="dashboard login-box">
-        <h2>🔒 PEPP Login</h2>
+        <h2>PEPP Login</h2>
         <p class="info-text">Bitte melde dich an, um den Dienstplan zu generieren.</p>
         <input type="email" id="auth-email" placeholder="E-Mail Adresse">
         <input type="password" id="auth-password" placeholder="Passwort">
@@ -95,18 +68,18 @@
 
     <!-- 📊 DASHBOARD BEREICH -->
     <div id="dashboard-view" class="dashboard" style="display: none;">
-        <button class="btn-logout" onclick="logout()">Abmelden</button>
-        <h1>⚙️ PEPP - Chefin Cockpit</h1>
+        <button class="btn-logout btn" onclick="logout()">Abmelden</button>
+        <h1>Planungs-Cockpit</h1>
         <p class="info-text">Der Algorithmus berechnet den Monat unter Beachtung von Urlauben, Überstunden und flexiblen Event-Tagen.</p>
 
-        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-            <button onclick="generierePlan()">✨ Plan für nächsten Monat generieren</button>
-            <button class="btn-publish" id="btn-publish" onclick="veroeffentlichePlan()" style="display:none;">💾 Plan veröffentlichen</button>
+        <div class="row">
+            <button onclick="generierePlan()" style="width:auto;">✨ Plan für nächsten Monat generieren</button>
+            <button class="btn-publish" id="btn-publish" onclick="veroeffentlichePlan()" style="display:none; width:auto;">💾 Plan veröffentlichen</button>
         </div>
         <div id="status-container" class="status-msg"></div>
 
         <!-- Tab-Bar: Ansicht / Editor -->
-        <div class="tab-bar" style="display:flex; gap:6px; margin:12px 0;">
+        <div class="tab-bar">
             <button id="tab-ansicht" class="tab-btn active" onclick="switchAdminTab('ansicht')">📋 Plan-Ansicht</button>
             <button id="tab-editor" class="tab-btn" onclick="switchAdminTab('editor')">✏️ Bearbeiten</button>
         </div>
@@ -115,7 +88,7 @@
         <div id="plan-ansicht-container" style="overflow-x:auto;"></div>
 
         <!-- Der Container für die gerenderte PEP-Tabelle (Editor) -->
-        <div id="pep-table-container" style="margin-top: 30px; overflow-x: auto; border: 1px solid #eee; border-radius: 8px; padding: 15px; background: #fff; display:none;">
+        <div id="pep-table-container" style="display:none;">
             <!-- Monat-Navigation + Tabelle werden hier geladen -->
         </div>
     </div>
@@ -148,8 +121,8 @@
             document.getElementById('custom-modal').style.display = 'flex';
             document.getElementById('custom-modal-text').innerText = msg;
             document.getElementById('custom-modal-buttons').innerHTML = `
-                <button style="background:#6c757d; width:auto; padding:10px 20px;" onclick="closeModal()">Abbrechen</button>
-                <button style="width:auto; padding:10px 20px;" id="confirm-btn">Ja, weiter</button>
+                <button class="btn btn-ghost" style="width:auto;" onclick="closeModal()">Abbrechen</button>
+                <button class="btn btn-primary" style="width:auto;" id="confirm-btn">Ja, weiter</button>
             `;
             document.getElementById('confirm-btn').onclick = () => { closeModal(); onConfirm(); };
         }
@@ -861,7 +834,7 @@
 
             const navHtml = `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                 <button class="btn-small" onclick="monatWechseln(-1)">◀ Letzter</button>
-                <h3 id="plan-monat-titel" style="margin:0; font-size:16px; color:#007AFF;">${monateNamen[monat-1]} ${jahr}</h3>
+                <h3 id="plan-monat-titel" class="hl" style="margin:0; font-size:1.05rem;">${monateNamen[monat-1]} ${jahr}</h3>
                 <button class="btn-small" onclick="monatWechseln(1)">Nächster ▶</button>
             </div>`;
 
@@ -961,7 +934,7 @@
             });
 
             html += '</table></div>';
-            html += `<div style="margin-top: 12px; font-size: 12px; color: #666;">ℹ️ Gelb hinterlegte Zellen wurden manuell geändert und sind noch nicht gespeichert. Graue Tage gehören zum Vormonat/Folgemonat (volle Woche).</div>`;
+            html += `<div class="info-text" style="margin-top: var(--space-3); font-size: 0.78rem;">ℹ️ Gelb hinterlegte Zellen wurden manuell geändert und sind noch nicht gespeichert. Graue Tage gehören zum Vormonat/Folgemonat (volle Woche).</div>`;
             // Legende (Editor)
             html += `<div class="legende">
                 <span class="legende-item"><span class="farb-feld" style="background:#e6f7ff;"></span> VOLL</span>
@@ -1123,7 +1096,7 @@
             // Nav-Leiste
             const navHtml = `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                 <button class="btn-small" onclick="monatWechseln(-1)">◀ Letzter</button>
-                <h3 style="margin:0; font-size:16px; color:#007AFF;">${monateNamen[monat-1]} ${jahr}</h3>
+                <h3 class="hl" style="margin:0; font-size:1.05rem;">${monateNamen[monat-1]} ${jahr}</h3>
                 <button class="btn-small" onclick="monatWechseln(1)">Nächster ▶</button>
             </div>`;
 

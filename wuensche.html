@@ -3,54 +3,41 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>PEPP - Wünsche eintragen</title>
+    <title>PEPP — Wünsche eintragen</title>
+    <meta name="theme-color" content="#EB7556" />
+
+    <!-- Fonts: Fraunces (headlines) + DM Sans (body) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="pepp.css" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23EB7556' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z'/%3E%3C/svg%3E" />
+
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
     <style>
-        body { font-family: -apple-system, sans-serif; background-color: #f4f4f9; margin: 0; padding: 20px; color: #333; }
-        .app-container { background: white; padding: 25px; border-radius: 16px; box-shadow: 0 8px 20px rgba(0,0,0,0.08); max-width: 500px; margin: 0 auto; }
-
-        h1 { font-size: 24px; color: #007AFF; text-align: center; margin-top: 0; border-bottom: 2px solid #f0f0f5; padding-bottom: 15px;}
-
-        .form-group { margin-bottom: 15px; }
-        label { display: block; font-size: 14px; font-weight: bold; margin-bottom: 8px; color: #555; }
-        input, select, textarea { width: 100%; padding: 12px; border: 2px solid #e1e1e8; border-radius: 8px; font-size: 16px; background-color: #fafafa; box-sizing: border-box; font-family: inherit; }
-        textarea { resize: vertical; min-height: 80px; }
-
-        .date-range { display: flex; gap: 10px; align-items: center; }
-        .date-range > div { flex: 1; }
-        .date-range span { color: #999; font-weight: bold; }
-
-        button { background-color: #007AFF; color: white; border: none; padding: 15px; font-size: 16px; font-weight: bold; border-radius: 8px; cursor: pointer; width: 100%; transition: 0.2s; margin-top: 10px;}
-        button:hover { background-color: #0056b3; }
-        button:disabled { background-color: #ccc; cursor: not-allowed; }
-        .btn-logout { background-color: #f8f9fa; color: #dc3545; border: 1px solid #dc3545;}
-
-        .status-msg { margin-top: 10px; font-weight: bold; font-size: 14px; text-align: center; padding: 10px; border-radius: 8px; display: none; }
+        /* wuensche-specific overrides */
+        .status-msg { display: none; }
         .status-msg.show { display: block; }
-        .success { background-color: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
-        .error { background-color: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
-
-        h2 { font-size: 18px; margin-top: 30px; border-bottom: 1px solid #eee; padding-bottom: 5px; color: #333;}
-        .wunsch-liste { display: flex; flex-direction: column; gap: 10px; margin-top: 15px; max-height: 400px; overflow-y: auto; padding-right: 5px; }
-        .wunsch-card { background: #fffcf0; border-left: 5px solid #ffc107; padding: 15px; border-radius: 8px; display: flex; justify-content: space-between; align-items: flex-start; }
-        .wunsch-info { flex: 1; }
-        .wunsch-info .datum { font-weight: bold; font-size: 16px; margin-bottom: 4px; color: #333; }
-        .wunsch-info .typ { font-size: 13px; color: #666; background: #fff; padding: 3px 8px; border-radius: 4px; display: inline-block; margin-bottom: 4px; border: 1px solid #eee;}
-        .wunsch-info .grund { font-size: 13px; color: #555; margin-top: 4px; font-style: italic; }
-
-        .btn-delete { background-color: #fff; color: #ff3b30; border: 1px solid #ff3b30; padding: 6px 10px; width: auto; font-size: 12px; margin-top: 0; margin-left: 10px; border-radius: 6px; }
-        .btn-delete:hover { background-color: #ff3b30; color: #fff; }
-
-        .empty-state { text-align: center; color: #999; font-style: italic; font-size: 14px; padding: 20px 0; background: #fafafa; border-radius: 8px; border: 1px dashed #ddd;}
-
-        /* Custom Modal (kein natives alert/confirm) */
-        #custom-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); z-index: 9999; align-items: center; justify-content: center; backdrop-filter: blur(3px); }
-        .modal-content { background: #fff; padding: 25px; border-radius: 12px; max-width: 420px; width: 90%; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
-        #custom-modal-text { font-size: 15px; margin-bottom: 20px; line-height: 1.5; white-space: pre-wrap; }
-        #custom-modal-buttons { display: flex; gap: 10px; justify-content: center; }
+        .date-range { display: flex; gap: var(--space-3); align-items: center; }
+        .date-range > div { flex: 1; }
+        .date-range span { color: var(--color-text-faint); font-weight: 700; }
+        #pay-hint { margin-top: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); font-size: 0.85rem; }
     </style>
 </head>
-<body>
+<body class="has-header">
+
+    <!-- ============ HEADER / NAV ============ -->
+    <header class="site-header">
+        <div class="nav-inner">
+            <a href="index.html" class="wordmark" aria-label="PEPP — Portal">
+                <img class="logo" src="assets/logo.webp" alt="PEPP" width="1692" height="438" loading="eager" decoding="async">
+            </a>
+            <nav class="nav-links" aria-label="Hauptnavigation">
+                <a href="index.html">← Portal</a>
+            </nav>
+        </div>
+    </header>
 
     <!-- Custom Popups statt alert()/confirm() -->
     <div id="custom-modal">
@@ -61,11 +48,11 @@
     </div>
 
     <div class="app-container">
-        <h1>🏖️ Urlaub & Wünsche</h1>
+        <h1 class="text-center">Urlaub &amp; Wünsche</h1>
 
         <!-- LOGIN BEREICH -->
         <div id="login-view">
-            <p style="text-align: center; color: #666;">Bitte melde dich an.</p>
+            <p class="text-center muted">Bitte melde dich an.</p>
             <div class="form-group"><input type="email" id="auth-email" placeholder="E-Mail Adresse"></div>
             <div class="form-group"><input type="password" id="auth-password" placeholder="Passwort"></div>
             <button onclick="login()">Einloggen</button>
@@ -76,7 +63,7 @@
         <div id="app-view" style="display: none;">
             <div id="willkommen-text" style="text-align: center; font-weight: bold; margin-bottom: 20px; font-size: 18px;"></div>
 
-            <div style="background: #f8f9fa; padding: 20px; border-radius: 12px; border: 1px solid #eee;">
+            <div class="stat-card" style="padding: var(--space-6);">
                 <div class="form-group">
                     <label>Zeitraum</label>
                     <div class="date-range">
@@ -84,7 +71,7 @@
                         <span>bis</span>
                         <div><input type="date" id="wunsch-datum-ende" title="Optional: Leer lassen für einzelnen Tag"></div>
                     </div>
-                    <small style="color: #888; margin-top: 4px; display: block;">Lass das zweite Feld leer für einen einzelnen Tag.</small>
+                    <small class="faint" style="margin-top: var(--space-1); display: block;">Lass das zweite Feld leer für einen einzelnen Tag.</small>
                 </div>
 
                 <div class="form-group"><label>Art der Abwesenheit</label>
@@ -105,13 +92,13 @@
                 <div id="status-msg" class="status-msg"></div>
             </div>
 
-            <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-top: 30px;">
+            <div class="row between" style="margin-top: var(--space-8); align-items: flex-end;">
                 <h2 style="margin: 0; border: none; padding: 0;">Meine Einträge</h2>
             </div>
 
             <div id="wunsch-liste" class="wunsch-liste"></div>
 
-            <button class="btn-logout" style="margin-top: 30px;" onclick="logout()">Abmelden</button>
+            <button class="btn-logout" style="margin-top: var(--space-8);" onclick="logout()">Abmelden</button>
         </div>
     </div>
 
@@ -129,15 +116,15 @@
         function showAlert(msg) {
             document.getElementById('custom-modal').style.display = 'flex';
             document.getElementById('custom-modal-text').innerText = msg;
-            document.getElementById('custom-modal-buttons').innerHTML = '<button style="width:auto; padding:10px 20px;" onclick="closeModal()">OK</button>';
+            document.getElementById('custom-modal-buttons').innerHTML = '<button class="btn btn-primary" style="width:auto;" onclick="closeModal()">OK</button>';
         }
 
         function showConfirm(msg, onConfirm) {
             document.getElementById('custom-modal').style.display = 'flex';
             document.getElementById('custom-modal-text').innerText = msg;
             document.getElementById('custom-modal-buttons').innerHTML = `
-                <button style="background:#6c757d; width:auto; padding:10px 20px;" onclick="closeModal()">Abbrechen</button>
-                <button style="width:auto; padding:10px 20px;" id="confirm-btn">Ja, löschen</button>
+                <button class="btn btn-ghost" style="width:auto;" onclick="closeModal()">Abbrechen</button>
+                <button class="btn btn-danger" style="width:auto;" id="confirm-btn">Ja, löschen</button>
             `;
             document.getElementById('confirm-btn').onclick = () => { closeModal(); onConfirm(); };
         }
@@ -174,10 +161,12 @@
             if (!grund) { hint.style.display = 'none'; return; }
             hint.style.display = 'block';
             if (ergebnis.bezahlt) {
-                hint.style.background = '#e6f4ea'; hint.style.color = '#28a745';
+                hint.style.background = ''; hint.style.color = '';
+                hint.className = 'badge-ja';
                 hint.innerText = `✓ Wird als bezahlt erkannt (${ergebnis.kategorie}).`;
             } else {
-                hint.style.background = '#fff3cd'; hint.style.color = '#856404';
+                hint.style.background = ''; hint.style.color = '';
+                hint.className = 'badge-nein';
                 hint.innerText = `Wird als unbezahlt erkannt (Sonstiges). Bei Urlaub/Krank bitte entsprechend eintragen.`;
             }
         }
@@ -264,7 +253,7 @@
                 .gte('datum', startDesMonats)
                 .order('datum');
 
-            if (error) return liste.innerHTML = '<div class="empty-state error" style="border:none;">Fehler beim Laden der Daten.</div>';
+            if (error) return liste.innerHTML = '<div class="empty-state error" style="border:none; color: var(--color-error);">Fehler beim Laden der Daten.</div>';
             if (data.length === 0) return liste.innerHTML = '<div class="empty-state">Keine Einträge für diesen Monat oder später vorhanden.</div>';
 
             liste.innerHTML = '';
@@ -274,7 +263,7 @@
                 let d = new Date(wunsch.datum);
                 let datumDe = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth()+1).padStart(2, '0')}.${d.getFullYear()}`;
 
-                let badgeStyle = wunsch.typ === 'G' ? (wunsch.bezahlt ? 'background:#e6f4ea; color:#28a745; border-color:#c3e6cb;' : 'background:#fff3cd; color:#856404; border-color:#ffeeba;') : '';
+                let badgeClass = wunsch.typ === 'G' ? (wunsch.bezahlt ? 'badge-ja' : 'badge-nein') : 'badge';
                 let typText = typNamen[wunsch.typ];
                 if (wunsch.typ === 'G') typText += wunsch.bezahlt ? ' (Bezahlt)' : ' (Unbezahlt)';
 
@@ -286,10 +275,10 @@
                 let deleteBtn = isPast ? '' : `<button class="btn-delete" onclick="wunschLoeschen(${wunsch.id})">Löschen</button>`;
 
                 liste.innerHTML += `
-                    <div class="wunsch-card" style="${opacity} ${isPast ? 'border-left-color: #ccc;' : ''}">
+                    <div class="wunsch-card${isPast ? ' is-past' : ''}" style="${opacity}">
                         <div class="wunsch-info">
                             <div class="datum">${datumDe}</div>
-                            <div class="typ" style="${badgeStyle}">${typText}</div>
+                            <div class="typ"><span class="badge ${badgeClass}">${typText}</span></div>
                             ${grundHtml}
                         </div>
                         ${deleteBtn}

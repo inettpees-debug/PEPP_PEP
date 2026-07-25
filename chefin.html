@@ -3,59 +3,48 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>PEPP - Datenverwaltung</title>
+    <title>PEPP — Datenverwaltung</title>
+    <meta name="theme-color" content="#EB7556" />
+
+    <!-- Fonts: Fraunces (headlines) + DM Sans (body) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="pepp.css" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23EB7556' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z'/%3E%3C/svg%3E" />
+
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
     <style>
-        body { font-family: -apple-system, sans-serif; background-color: #f4f4f9; padding: 20px; color: #333; }
-        .dashboard { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); max-width: 900px; margin: 0 auto; }
-        .login-box { max-width: 400px; text-align: center; }
-        
-        h1 { border-bottom: 2px solid #007AFF; padding-bottom: 10px; margin-bottom: 5px; }
-        h2 { margin-top: 30px; color: #007AFF; font-size: 20px; border-bottom: 1px solid #eee; padding-bottom: 5px; }
-        .info-text { color: #666; font-size: 14px; margin-bottom: 20px; }
-        
-        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 15px; }
-        .form-group { display: flex; flex-direction: column; text-align: left; margin-bottom: 15px;}
-        label { font-size: 12px; font-weight: bold; margin-bottom: 5px; color: #555; }
-        input, select { padding: 10px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; width: 100%; box-sizing: border-box;}
-        
-        button { background-color: #007AFF; color: white; border: none; padding: 12px 20px; font-size: 14px; font-weight: bold; border-radius: 6px; cursor: pointer; transition: 0.2s; width: 100%;}
-        button:hover { background-color: #0056b3; }
-        
-        .btn-delete { background-color: #dc3545; padding: 6px 10px; font-size: 12px; width: auto; }
-        .btn-delete:hover { background-color: #c82333; }
-        .btn-logout { background-color: #dc3545; width: auto; float: right; margin-top: -55px; }
-        
-        /* Buttons für Genehmigungen */
-        .btn-success { background-color: #28a745; padding: 6px 10px; font-size: 12px; width: auto; }
-        .btn-success:hover { background-color: #218838; }
-        .btn-warning { background-color: #ffc107; color: #333; padding: 6px 10px; font-size: 12px; width: auto; }
-        .btn-warning:hover { background-color: #e0a800; }
-
-        table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 14px; }
-        th, td { text-align: left; padding: 10px; border-bottom: 1px solid #eee; vertical-align: middle;}
-        th { background-color: #f8f9fa; font-weight: bold; }
-        tr:hover { background-color: #f1f1f1; }
-        
-        .status-msg { margin-top: 10px; font-weight: bold; font-size: 14px; }
-        .success { color: #28a745; }
-        .error { color: #dc3545; }
-        
-        .alert-box { background-color: #fff3cd; border-left: 5px solid #ffc107; padding: 15px; border-radius: 6px; margin-bottom: 20px;}
-        .empty-state { text-align: center; color: #999; font-style: italic; padding: 20px; }
-
-        /* Custom Modal (kein natives alert/confirm) */
-        #custom-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); z-index: 9999; align-items: center; justify-content: center; backdrop-filter: blur(3px); }
-        .modal-content { background: #fff; padding: 25px; border-radius: 12px; max-width: 420px; width: 90%; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
-        #custom-modal-text { font-size: 15px; margin-bottom: 20px; line-height: 1.5; white-space: pre-wrap; }
-        #custom-modal-buttons { display: flex; gap: 10px; justify-content: center; }
+        /* chefin-specific overrides */
+        .dashboard.login-box h2 { color: var(--color-primary); border: none; }
+        .dashboard h1 { border-bottom: 2px solid var(--color-border); padding-bottom: var(--space-3); margin-bottom: var(--space-3); }
+        .dashboard h2 { margin-top: var(--space-8); color: var(--color-primary); border-bottom: 1px solid var(--color-border); padding-bottom: var(--space-2); }
+        .alert-box h2 { margin-top: 0; color: var(--color-warning); border-bottom: none; }
+        .btn-logout { margin-top: -3.5rem; }
 
         /* Extra-Bedarf Felder nur bei Kategorie EXTRA */
         .extra-fields { display: none; grid-column: 1 / -1; }
-        .extra-fields.visible { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
+        .extra-fields.visible { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-3); margin-top: var(--space-3); }
+
+        /* Wochenmuster mini-grid */
+        #muster-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-2); margin-top: var(--space-2); }
+        .ma-muster-tag { padding: 0.4em; }
     </style>
 </head>
-<body>
+<body class="has-header">
+
+    <!-- ============ HEADER / NAV ============ -->
+    <header class="site-header">
+        <div class="nav-inner">
+            <a href="index.html" class="wordmark" aria-label="PEPP — Portal">
+                <img class="logo" src="assets/logo.webp" alt="PEPP" width="1692" height="438" loading="eager" decoding="async">
+            </a>
+            <nav class="nav-links" aria-label="Hauptnavigation">
+                <a href="index.html">← Portal</a>
+            </nav>
+        </div>
+    </header>
 
     <!-- Custom Popups statt alert()/confirm() -->
     <div id="custom-modal">
@@ -67,7 +56,7 @@
 
     <!-- 🔒 LOGIN BEREICH -->
     <div id="login-view" class="dashboard login-box">
-        <h2>🔒 PEPP Login</h2>
+        <h2>PEPP Login</h2>
         <p class="info-text">Bitte melde dich an, um die Daten zu bearbeiten.</p>
         <div class="form-group">
             <input type="email" id="auth-email" placeholder="E-Mail Adresse">
@@ -81,20 +70,20 @@
 
     <!-- 📊 DASHBOARD BEREICH -->
     <div id="dashboard-view" class="dashboard" style="display: none;">
-        <button class="btn-logout" onclick="logout()">Abmelden</button>
-        <h1>👩‍💼 PEPP - Datenverwaltung</h1>
+        <button class="btn-logout btn" onclick="logout()">Abmelden</button>
+        <h1>Datenverwaltung</h1>
         <p class="info-text">Hier kannst du das Team und besondere Kalendertage (Feiertage, Events) pflegen.</p>
 
         <!-- BEREICH 0: GENEHMIGUNGS-ASSISTENT -->
         <div class="alert-box">
-            <h2 style="margin-top: 0; color: #856404; border-bottom: none;">🚨 Genehmigungs-Assistent</h2>
-            <p style="font-size: 13px; color: #666; margin-bottom: 10px;">Hier siehst du Krankmeldungen und Tauschanfragen aus dem Team.</p>
+            <h2>🚨 Genehmigungs-Assistent</h2>
+            <p class="info-text" style="margin-bottom: var(--space-3);">Hier siehst du Krankmeldungen und Tauschanfragen aus dem Team.</p>
             <div id="tausch-container"></div>
         </div>
 
         <!-- BEREICH 0.5: WÜNSCHE & URLAUBE -->
         <h2>📋 Wünsche & Urlaube</h2>
-        <p style="font-size: 13px; color: #666; margin-bottom: 10px;">Alle eingetragenen Abwesenheits-Wünsche ab diesem Monat. Rot markierte Tage kollidieren mit einer Urlaubssperre (Extra-Bedarf).</p>
+        <p class="info-text" style="margin-bottom: var(--space-3);">Alle eingetragenen Abwesenheits-Wünsche ab diesem Monat. Rot markierte Tage kollidieren mit einer Urlaubssperre (Extra-Bedarf).</p>
         <div id="wuensche-container"></div>
 
         <!-- BEREICH 1: MITARBEITER -->
@@ -131,12 +120,12 @@
                 <label for="ma-minijobber" style="margin:0; font-weight:normal; cursor:pointer;">Ist Minijobber (Limit: 41,5 h / Monat)</label>
             </div>
             <div class="form-group" style="grid-column: 1 / -1;">
-                <label>Wochenmuster <small style="color:#999; font-weight:normal;">(pro Wochentag die Standard-Schicht wählen; "–" = frei)</small></label>
+                <label>Wochenmuster <small class="faint" style="font-weight:normal;">(pro Wochentag die Standard-Schicht wählen; "–" = frei)</small></label>
                 <div id="muster-grid" style="display:grid; grid-template-columns: repeat(4, 1fr); gap:8px; margin-top:8px;"></div>
             </div>
-            <div class="form-group"><label>Soll-Stunden / Woche <small style="color:#999; font-weight:normal;">(Muster-Quelle)</small></label><input type="number" step="0.5" id="ma-soll" placeholder="z.B. 32"></div>
+            <div class="form-group"><label>Soll-Stunden / Woche <small class="faint" style="font-weight:normal;">(Muster-Quelle)</small></label><input type="number" step="0.5" id="ma-soll" placeholder="z.B. 32"></div>
             <div class="form-group"><label>Min. Samstage / Monat</label><input type="number" id="ma-sa-min" min="0" max="5" value="0"></div>
-            <div class="form-group"><label>Max. Samstage / Monat <small style="color:#999; font-weight:normal;">(0 = nie)</small></label><input type="number" id="ma-sa-max" min="0" max="5" value="5"></div>
+            <div class="form-group"><label>Max. Samstage / Monat <small class="faint" style="font-weight:normal;">(0 = nie)</small></label><input type="number" id="ma-sa-max" min="0" max="5" value="5"></div>
             <div class="form-group" style="display:flex; align-items:center; gap:8px;">
                 <input type="checkbox" id="ma-std-ignorieren" style="width:auto; transform:scale(1.3); margin:0;">
                 <label for="ma-std-ignorieren" style="margin:0; font-weight:normal; cursor:pointer;">Std. ignorieren (Büro/extern)</label>
@@ -201,8 +190,8 @@
             document.getElementById('custom-modal').style.display = 'flex';
             document.getElementById('custom-modal-text').innerText = msg;
             document.getElementById('custom-modal-buttons').innerHTML = `
-                <button style="background:#6c757d; width:auto; padding:10px 20px;" onclick="closeModal()">Abbrechen</button>
-                <button style="width:auto; padding:10px 20px;" id="confirm-btn">Ja, weiter</button>
+                <button class="btn btn-ghost" style="width:auto;" onclick="closeModal()">Abbrechen</button>
+                <button class="btn btn-primary" style="width:auto;" id="confirm-btn">Ja, weiter</button>
             `;
             document.getElementById('confirm-btn').onclick = () => { closeModal(); onConfirm(); };
         }
@@ -258,7 +247,7 @@
                 .order('datum', { ascending: true });
 
             const container = document.getElementById('tausch-container');
-            if (error) return container.innerHTML = `<div class="empty-state" style="color:#dc3545;">⚠️ Die Anfragen konnten nicht geladen werden. Bitte später erneut versuchen.</div>`;
+            if (error) return container.innerHTML = `<div class="empty-state" style="color: var(--color-error);">⚠️ Die Anfragen konnten nicht geladen werden. Bitte später erneut versuchen.</div>`;
             if (!data || data.length === 0) return container.innerHTML = '<div class="empty-state">🎉 Gerade gibt es nichts zum Bearbeiten!</div>';
 
             let html = `<table style="margin-top:0;"><thead><tr>
@@ -275,11 +264,11 @@
                 // Status-Badge: Gleitzeit bekommt eigene Farbe
                 let statusBadge;
                 if (isGleitzeit) {
-                    statusBadge = '<span style="background:#e2d9f3; color:#5b3e9e; padding:3px 8px; border-radius:4px; font-size:12px;">🏖️ Gleitzeit</span>';
+                    statusBadge = '<span class="badge badge-gleitzeit">🏖️ Gleitzeit</span>';
                 } else if (a.status === 'OFFEN') {
-                    statusBadge = '<span style="background:#fff3cd; color:#856404; padding:3px 8px; border-radius:4px; font-size:12px;">Auf Börse</span>';
+                    statusBadge = '<span class="badge badge-aufboerse">Auf Börse</span>';
                 } else {
-                    statusBadge = '<span style="background:#cce5ff; color:#004085; padding:3px 8px; border-radius:4px; font-size:12px;">Angefragt</span>';
+                    statusBadge = '<span class="badge badge-angefragt">Angefragt</span>';
                 }
 
                 let aktionHtml = '';
@@ -461,7 +450,7 @@
             ]);
 
             const container = document.getElementById('wuensche-container');
-            if (resWuensche.error) return container.innerHTML = '<div class="empty-state" style="color:#dc3545;">⚠️ Die Wünsche konnten nicht geladen werden. Bitte später erneut versuchen.</div>';
+            if (resWuensche.error) return container.innerHTML = '<div class="empty-state" style="color: var(--color-error);">⚠️ Die Wünsche konnten nicht geladen werden. Bitte später erneut versuchen.</div>';
 
             const wuensche = resWuensche.data || [];
             const sperren = (resEvents.data || []).map(e => e.datum); // ISO-Daten mit Urlaubssperre
@@ -478,15 +467,15 @@
                 const name = w.Mitarbeiter ? w.Mitarbeiter.name : 'Unbekannt';
                 const typTxt = typNamen[w.typ] || w.typ;
                 const grundTxt = w.grund || '–';
-                const bezahltTxt = w.bezahlt ? '<span style="color:#28a745;">Ja</span>' : '<span style="color:#856404;">Nein</span>';
+                const bezahltTxt = w.bezahlt ? '<span class="badge badge-ja">Ja</span>' : '<span class="badge badge-nein">Nein</span>';
 
                 // Rot markieren, wenn ganztägig (G) und Datum hat eine Urlaubssperre (EXTRA)
                 let hinweis = '–';
                 let rowStyle = '';
                 if (w.typ === 'G' && sperren.includes(w.datum)) {
                     const ev = (resEvents.data || []).find(e => e.datum === w.datum);
-                    hinweis = `<span style="background:#f8d7da; color:#721c24; padding:3px 8px; border-radius:4px; font-size:12px;">⚠️ Sperre: ${ev ? ev.titel : 'Extra-Bedarf'}</span>`;
-                    rowStyle = 'style="background:#fff5f5;"';
+                    hinweis = `<span class="badge badge-sperre">⚠️ Sperre: ${ev ? ev.titel : 'Extra-Bedarf'}</span>`;
+                    rowStyle = 'class="row-sperre"';
                 }
 
                 html += `<tr ${rowStyle}>
@@ -578,7 +567,7 @@
                 const opts = MUSTER_CODES.map(o => `<option value="${o.v}" ${o.v === cur ? 'selected' : ''}>${o.label}</option>`).join('');
                 const kurz = t.substring(0,2);
                 return `<div style="display:flex; flex-direction:column; gap:3px;">
-                    <label style="font-size:11px; color:#666; font-weight:normal; margin:0;">${kurz}</label>
+                    <label class="muted" style="font-size:0.72rem; font-weight:normal; margin:0;">${kurz}</label>
                     <select class="ma-muster-tag" data-tag="${t}" style="padding:6px; border:1px solid #ddd; border-radius:6px; font-size:13px;">${opts}</select>
                 </div>`;
             }).join('');

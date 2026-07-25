@@ -3,76 +3,44 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>PEPP - Mein Dienstplan</title>
+    <title>PEPP — Mein Dienstplan</title>
+    <meta name="theme-color" content="#EB7556" />
+
+    <!-- Fonts: Fraunces (headlines) + DM Sans (body) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="pepp.css" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23EB7556' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z'/%3E%3C/svg%3E" />
+
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <!-- Native Tabellen-Exporter (kein html2canvas/Screenshot!) -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
     <style>
-        body { font-family: -apple-system, sans-serif; background-color: #f4f4f9; margin: 0; padding: 20px; color: #333; }
-        .app-container { background: white; padding: 25px; border-radius: 16px; box-shadow: 0 8px 20px rgba(0,0,0,0.08); max-width: 750px; margin: 0 auto; }
-
-        h1 { font-size: 24px; color: #007AFF; text-align: center; margin-top: 0; padding-bottom: 10px;}
-
-        /* Das neue Zeitkonto Dashboard */
-        .dashboard-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 25px; }
-        .stat-card { background: #f8f9fa; padding: 15px; border-radius: 12px; text-align: center; border: 1px solid #eee; }
-        .stat-label { font-size: 11px; color: #888; text-transform: uppercase; letter-spacing: 0.5px; }
-        .stat-value { font-size: 20px; font-weight: bold; color: #007AFF; margin-top: 5px; }
-        .stat-value.negative { color: #dc3545; }
-        .stat-value.positive { color: #28a745; }
-
-        /* Tab Navigation */
-        .tabs { display: flex; border-bottom: 2px solid #eee; margin-bottom: 20px; }
-        .tab { flex: 1; text-align: center; padding: 10px; cursor: pointer; font-weight: bold; color: #999; border-bottom: 3px solid transparent; transition: 0.2s; font-size: 14px;}
-        .tab.active { color: #007AFF; border-bottom-color: #007AFF; }
-
-        .form-group { margin-bottom: 15px; }
-        input { width: 100%; padding: 12px; border: 2px solid #e1e1e8; border-radius: 8px; font-size: 16px; background-color: #fafafa; box-sizing: border-box; }
-
-        button { background-color: #007AFF; color: white; border: none; padding: 15px; font-size: 16px; font-weight: bold; border-radius: 8px; cursor: pointer; width: 100%; transition: 0.2s; }
-        button:hover { background-color: #0056b3; }
-        .btn-logout { background-color: #f8f9fa; color: #dc3545; border: 1px solid #dc3545; margin-top: 15px;}
-        .btn-action { padding: 8px 12px; font-size: 13px; margin-top: 10px; background-color: #ff3b30; color: white; border: none; border-radius: 6px; cursor: pointer; width: 100%; }
-        .btn-action.take { background-color: #28a745; }
-        .btn-small { background-color: #f0f0f5; color: #333; width: auto; padding: 8px 15px; border-radius: 6px; border: 1px solid #ddd; font-size: 14px;}
-
-        .schicht-liste { display: flex; flex-direction: column; gap: 12px; }
-        .schicht-card { background: #f8f9fa; border-left: 5px solid #007AFF; padding: 15px; border-radius: 8px; display: flex; flex-direction: column; }
-        .schicht-header { display: flex; justify-content: space-between; align-items: center; }
-
-        .datum { font-weight: bold; font-size: 16px; }
-        .wochentag { font-size: 12px; color: #666; text-transform: uppercase; letter-spacing: 1px; }
-        .zeit { font-size: 16px; font-weight: bold; background: white; padding: 5px 10px; border-radius: 6px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
-        .status-badge { font-size: 11px; padding: 3px 6px; border-radius: 4px; background: #ffeeba; color: #856404; font-weight: bold; margin-top: 8px; display: inline-block;}
-
-        .lade-text { text-align: center; color: #666; font-style: italic; margin-top: 20px;}
-        .status-msg { margin-top: 10px; font-weight: bold; font-size: 14px; text-align: center; color: #dc3545; }
-
-        /* --- EXCEL STYLE --- */
-        .excel-container { overflow-x: auto; background: white; margin-top: 15px; }
-        .excel-table { border-collapse: collapse; width: max-content; font-family: 'Calibri', 'Segoe UI', Arial, sans-serif; font-size: 12.5px; }
-        .excel-table td { border: 1px solid #d4d4d4; padding: 4px 6px; text-align: center; color: #000; }
-        .excel-title-row td { border: none; font-size: 18px; font-weight: bold; text-align: left; color: #107c41; padding: 5px 0; }
-        .excel-subtitle-row td { border: none; font-size: 14px; text-align: left; padding-bottom: 15px; color: #555; }
-        .excel-header-row td { background-color: #f3f2f1; font-weight: bold; border-top: 2px solid #000; border-bottom: 2px solid #000; }
-
-        .excel-name-col { text-align: left !important; font-weight: bold; background-color: #f9f9f9; position: sticky; left: 0; z-index: 2; border-right: 2px solid #000 !important; box-shadow: 2px 0 5px rgba(0,0,0,0.05); }
-        .excel-highlight-row td { background-color: #e6f2ff !important; }
-        .excel-sum-col { font-weight: bold; background-color: #f9f9f9; border-left: 2px solid #000 !important; }
-        .excel-name-end { text-align: left !important; background-color: #f9f9f9; border-left: 2px solid #000 !important; }
-
-        .empty-state { text-align: center; color: #999; font-style: italic; padding: 20px; }
-
-        /* Custom Modal */
-        #custom-modal { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:9999; align-items:center; justify-content:center; backdrop-filter: blur(3px); }
-        .modal-content { background:#fff; padding:25px; border-radius:12px; max-width:400px; width:90%; text-align:center; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
-        #custom-modal-text { font-size: 16px; margin-bottom: 20px; line-height: 1.5; }
-        #custom-modal-buttons { display: flex; gap: 10px; justify-content: center; }
+        /* persoenlicher_plan-specific overrides */
+        .status-badge { font-size: 0.75rem; padding: 0.3em 0.6em; border-radius: var(--radius-sm); font-weight: 700; margin-top: var(--space-2); display: inline-block; }
+        .lade-text { text-align: center; color: var(--color-text-muted); font-style: italic; margin-top: var(--space-5); }
+        .login-tabs { display: flex; gap: var(--space-2); margin-bottom: var(--space-5); }
+        .login-tab { flex: 1; text-align: center; padding: 0.7em; cursor: pointer; font-weight: 600; font-size: 0.9rem; color: var(--color-text-muted); border: 0; background: transparent; border-bottom: 3px solid transparent; margin-bottom: -1px; width: auto; box-shadow: none; }
+        .login-tab.active { color: var(--color-primary); border-bottom-color: var(--color-primary); }
     </style>
 </head>
-<body>
+<body class="has-header">
+
+    <!-- ============ HEADER / NAV ============ -->
+    <header class="site-header">
+        <div class="nav-inner">
+            <a href="index.html" class="wordmark" aria-label="PEPP — Portal">
+                <img class="logo" src="assets/logo.webp" alt="PEPP" width="1692" height="438" loading="eager" decoding="async">
+            </a>
+            <nav class="nav-links" aria-label="Hauptnavigation">
+                <a href="index.html">← Portal</a>
+            </nav>
+        </div>
+    </header>
 
     <!-- Custom Popups statt alert() -->
     <div id="custom-modal">
@@ -83,7 +51,7 @@
     </div>
 
     <div class="app-container">
-        <h1>👟 PEPP</h1>
+        <h1 class="text-center">Mein Dienstplan</h1>
 
         <!-- LOGIN BEREICH -->
         <div id="login-view">
@@ -141,7 +109,7 @@
             <div id="view-team">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
                     <button class="btn-small" onclick="monatWechseln(-1)">◀ Letzter</button>
-                    <h3 id="team-plan-monat" style="margin: 0; font-size: 16px; color: #007AFF;">Lade...</h3>
+                    <h3 id="team-plan-monat" class="hl" style="margin: 0; font-size: 1.05rem;">Lade...</h3>
                     <div style="display:flex; gap:6px;">
                         <button class="btn-small" onclick="downloadTeamPDF()">📄 PDF</button>
                         <button class="btn-small" onclick="downloadTeamExcel()">📊 Excel</button>
@@ -158,7 +126,7 @@
 
             <!-- VIEW: TAUSCHBÖRSE -->
             <div id="view-boerse" style="display: none;">
-                <p style="font-size: 13px; color: #666; margin-bottom: 15px;">Hier siehst du offene Schichten. Wenn du eine übernimmst, muss die Chefin dies final bestätigen.</p>
+                <p class="info-text">Hier siehst du offene Schichten. Wenn du eine übernimmst, muss die Chefin dies final bestätigen.</p>
                 <div id="boerse-container" class="schicht-liste"></div>
             </div>
 
@@ -194,8 +162,8 @@
             document.getElementById('custom-modal').style.display = 'flex';
             document.getElementById('custom-modal-text').innerText = msg;
             document.getElementById('custom-modal-buttons').innerHTML = `
-                <button style="background:#6c757d; width:auto;" onclick="closeModal()">Abbrechen</button>
-                <button style="background:#007AFF; width:auto;" id="confirm-btn">Ja, weiter</button>
+                <button class="btn btn-ghost" style="width:auto;" onclick="closeModal()">Abbrechen</button>
+                <button class="btn btn-primary" style="width:auto;" id="confirm-btn">Ja, weiter</button>
             `;
             document.getElementById('confirm-btn').onclick = () => { closeModal(); onConfirm(); };
         }
@@ -755,7 +723,7 @@
                 dbClient.from('Schicht_Anfragen').select('*').eq('von_mitarbeiter_id', aktuellerMitarbeiterId).neq('status', 'GENEHMIGT')
             ]);
 
-            if (resPlan.error) return container.innerHTML = '<div class="lade-text" style="color: red;">Fehler beim Laden.</div>';
+            if (resPlan.error) return container.innerHTML = '<div class="lade-text" style="color: var(--color-error);">Fehler beim Laden.</div>';
 
             const meinPlan = resPlan.data;
             const meineAnfragen = resAnfragen.data || [];
@@ -775,13 +743,13 @@
                 if (anfrage) {
                     if (anfrage.typ === 'GLEITZEIT' && anfrage.status === 'ANGEFRAGT') {
                         // Eigene Gleitzeit-Anfrage (kein Tauschpartner)
-                        statusHtml = '<span class="status-badge" style="background:#e2d9f3; color:#5b3e9e;">🏖️ Gleitzeit beantragt (Warte auf Chefin)</span>';
-                        buttonHtml = `<button class="btn-action" style="background-color: #6c757d;" onclick="schichtZuruecknehmen(${anfrage.id})">Anfrage zurücknehmen</button>`;
+                        statusHtml = '<span class="badge badge-gleitzeit">🏖️ Gleitzeit beantragt (Warte auf Chefin)</span>';
+                        buttonHtml = `<button class="btn-action btn-ghost" style="width:100%;" onclick="schichtZuruecknehmen(${anfrage.id})">Anfrage zurücknehmen</button>`;
                     } else if (anfrage.status === 'OFFEN') {
-                        statusHtml = '<span class="status-badge">Auf Marktplatz (Warte auf Kollegen)</span>';
-                        buttonHtml = `<button class="btn-action" style="background-color: #6c757d;" onclick="schichtZuruecknehmen(${anfrage.id})">Rückgängig (Zurücknehmen)</button>`;
+                        statusHtml = '<span class="badge badge-aufboerse">Auf Marktplatz (Warte auf Kollegen)</span>';
+                        buttonHtml = `<button class="btn-action btn-ghost" style="width:100%;" onclick="schichtZuruecknehmen(${anfrage.id})">Rückgängig (Zurücknehmen)</button>`;
                     } else if (anfrage.status === 'ANGEFRAGT') {
-                        statusHtml = '<span class="status-badge" style="background:#cce5ff; color:#004085;">Kollege gefunden! (Warte auf Chefin)</span>';
+                        statusHtml = '<span class="badge badge-angefragt">Kollege gefunden! (Warte auf Chefin)</span>';
                     }
                 } else if (schicht.schicht_code !== "FEIERTAG") {
                     // Nur noch "Krank / Tauschen" – Gleitzeit vorerst ausgebaut (Scope-Cut Paket 3).
@@ -808,7 +776,7 @@
 
             const { data, error } = await dbClient.from('Schicht_Anfragen').select('*, Mitarbeiter:von_mitarbeiter_id(name)').eq('status', 'OFFEN').eq('typ', 'TAUSCH').gte('datum', heuteDatum).order('datum');
 
-            if (error) return container.innerHTML = '<div class="lade-text" style="color: red;">Fehler beim Laden.</div>';
+            if (error) return container.innerHTML = '<div class="lade-text" style="color: var(--color-error);">Fehler beim Laden.</div>';
             if (data.length === 0) return container.innerHTML = '<div class="lade-text">Aktuell gibt es keine offenen Schichten.</div>';
 
             container.innerHTML = '';
@@ -820,13 +788,13 @@
 
                 let actionButton = '';
                 if (anfrage.von_mitarbeiter_id === aktuellerMitarbeiterId) {
-                    actionButton = `<button class="btn-action" style="background-color: #6c757d;" onclick="schichtZuruecknehmen(${anfrage.id})">Meine Schicht: Zurücknehmen</button>`;
+                    actionButton = `<button class="btn-action btn-ghost" style="width:100%;" onclick="schichtZuruecknehmen(${anfrage.id})">Meine Schicht: Zurücknehmen</button>`;
                 } else {
                     actionButton = `<button class="btn-action take" onclick="schichtUebernehmen(${anfrage.id})">Ich übernehme!</button>`;
                 }
 
                 container.innerHTML += `
-                    <div class="schicht-card" style="border-left-color: #ffc107;">
+                    <div class="schicht-card is-pending">
                         <div class="schicht-header">
                             <div><div class="wochentag">${tagName}</div><div class="datum">${datumDe}</div>
                             <div style="font-size: 12px; margin-top: 5px;">Von: <b>${kollege}</b></div>

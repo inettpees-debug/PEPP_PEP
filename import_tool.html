@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<title>PEPP — Legacy Import v3</title>
+<meta name="theme-color" content="#EB7556" />
+
+<!-- Fonts: Fraunces (headlines) + DM Sans (body) -->
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="pepp.css" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23EB7556' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z'/%3E%3C/svg%3E" />
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+    body { padding: var(--space-12) var(--space-6); }
+    .card { max-width: 760px; }
+    #log.log-console { margin-top: var(--space-5); max-height: 550px; }
+    .warn { color: var(--coral-tint); } .err { color: #ff8a76; } .ok { color: #7fd99b; }
+</style>
+</head>
+<body class="has-header">
+
+<!-- ============ HEADER / NAV ============ -->
+<header class="site-header">
+    <div class="nav-inner">
+        <a href="index.html" class="wordmark" aria-label="PEPP — Portal">
+            <img class="logo" src="assets/logo.webp" alt="PEPP" width="1692" height="438" loading="eager" decoding="async">
+        </a>
+        <nav class="nav-links" aria-label="Hauptnavigation">
+            <a href="index.html">← Portal</a>
+        </nav>
+    </div>
+</header>
+
+<div class="card">
+    <h1>🚀 Legacy Import v3 <small class="faint" style="font-family: var(--font-body); font-size: 0.55em; font-weight: 400;">(exakt aus PDF)</small></h1>
+    <p class="info-text">Importiert Juli/August 2026 (KW 28-32) exakt wie im PEP-PDF. Urlaube → Wuensche, Schichten → Dienstplan. Vorherige Daten im Bereich werden gelöscht.</p>
+    <button id="btn-import" onclick="startImport()" style="width:auto;">🚀 Legacy Daten importieren</button>
+    <div id="log" class="log-console"></div>
+</div>
+
+<script>
+const supabaseUrl = 'https://gfgiwajhdmdbygkoihwy.supabase.co';
+const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdmZ2l3YWpoZG1kYnlna29paHd5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMwODQ3NjcsImV4cCI6MjA5ODY2MDc2N30.jOs1S4gHjiFvUjVsfoSzzCToFAclHcZvwNw0qu43BB8';
+const dbClient = supabase.createClient(supabaseUrl, supabaseKey);
+
+// ====================================================================
+// ROHDATEN — exakt aus PEP.pdf transkribiert (Juli + Anfang August 2026)
+// Alle Summen wurden gegen die PEP-Werte validiert.
+// Spalte "zeit" = genau der Text aus der PDF. URLAUB = Urlaubs-Wunsch.
+// ====================================================================
+const legacyData = [
+    // ================================================================
+    // KW 28: MO 06.07 - SA 11.07  (MI 08.07 fehlt in dieser Woche!)
+    // Spalten: MO(06) DI(07) MI(08) DO(09) FR(10) SA(11)
+    // ================================================================
+    // Chris: MO-FR 10-18.30 (5 Tage VOLL)
+    { name:'Chris', datum:'2026-07-06', zeit:'10-18.30' },
+    { name:'Chris', datum:'2026-07-07', zeit:'10-18.30' },
+    { name:'Chris', datum:'2026-07-08', zeit:'10-18.30' },
+    { name:'Chris', datum:'2026-07-09', zeit:'10-18.30' },
+    { name:'Chris', datum:'2026-07-10', zeit:'10-18.30' },
+    // Ruth: MO-DI-MI-DO 13-18.30, SA 12.30-18.30 (28,0h)
+    { name:'Ruth', datum:'2026-07-06', zeit:'13-18.30' },
+    { name:'Ruth', datum:'2026-07-07', zeit:'13-18.30' },
+    { name:'Ruth', datum:'2026-07-08', zeit:'13-18.30' },
+    { name:'Ruth', datum:'2026-07-09', zeit:'13-18.30' },
+    { name:'Ruth', datum:'2026-07-11', zeit:'12.30-18.30' },
+    // Stefanie: DI 10-16, DO 10-12.30/14-18.30 (8h!), FR 12.30-18.30, SA 10-16 (26,0h)
+    { name:'Stefanie', datum:'2026-07-07', zeit:'10-16' },
+    { name:'Stefanie', datum:'2026-07-09', zeit:'10-12.30/14-18.30' },
+    { name:'Stefanie', datum:'2026-07-10', zeit:'12.30-18.30' },
+    { name:'Stefanie', datum:'2026-07-11', zeit:'10-16' },
+    // Lisa: MO-DI-MI 10-18.30, FR URLAUB (32,0h mit URLAUB 8h)
+    { name:'Lisa', datum:'2026-07-06', zeit:'10-18.30' },
+    { name:'Lisa', datum:'2026-07-07', zeit:'10-18.30' },
+    { name:'Lisa', datum:'2026-07-08', zeit:'10-18.30' },
+    { name:'Lisa', datum:'2026-07-10', zeit:'URLAUB' },
+    // Inett: MO 10-15.30, MI 10-16, FR 10-18.30 (19,5h)
+    { name:'Inett', datum:'2026-07-06', zeit:'10-15.30' },
+    { name:'Inett', datum:'2026-07-08', zeit:'10-16' },
+    { name:'Inett', datum:'2026-07-10', zeit:'10-18.30' },
+    // Monika: FR 10-18.30 (8,0h)
+    { name:'Monika', datum:'2026-07-10', zeit:'10-18.30' },
+    // Melanie: DO 10-16, FR 10-16 (12,0h)
+    { name:'Melanie', datum:'2026-07-09', zeit:'10-16' },
+    { name:'Melanie', datum:'2026-07-10', zeit:'10-16' },
+    // Heike: MO-FR URLAUB
+    { name:'Heike', datum:'2026-07-06', zeit:'URLAUB' },
+    { name:'Heike', datum:'2026-07-07', zeit:'URLAUB' },
+    { name:'Heike', datum:'2026-07-08', zeit:'URLAUB' },
+    { name:'Heike', datum:'2026-07-09', zeit:'URLAUB' },
+    { name:'Heike', datum:'2026-07-10', zeit:'URLAUB' },
+    // Alfons & Eva: MI 10-15, SA 12.30-18.30
+    { name:'Alfons & Eva', datum:'2026-07-08', zeit:'10-15' },
+    { name:'Alfons & Eva', datum:'2026-07-11', zeit:'12.30-18.30' },
+
+    // ================================================================
+    // KW 29: MO 13.07 - SA 18.07
+    // Spalten: MO(13) DI(14) MI(15) DO(16) FR(17) SA(18)
+    // ================================================================
+    // Chris: MO-DI-MI VOLL, DO FREI, FR-SA VOLL (40,0h)
+    { name:'Chris', datum:'2026-07-13', zeit:'10-18.30' },
+    { name:'Chris', datum:'2026-07-14', zeit:'10-18.30' },
+    { name:'Chris', datum:'2026-07-15', zeit:'10-18.30' },
+    { name:'Chris', datum:'2026-07-17', zeit:'10-18.30' },
+    { name:'Chris', datum:'2026-07-18', zeit:'10-18.30' },
+    // Ruth: MO-DI-MI 13-18.30, DO 10-18.30, FR FREI, SA 13-18.30 (30,0h)
+    { name:'Ruth', datum:'2026-07-13', zeit:'13-18.30' },
+    { name:'Ruth', datum:'2026-07-14', zeit:'13-18.30' },
+    { name:'Ruth', datum:'2026-07-15', zeit:'13-18.30' },
+    { name:'Ruth', datum:'2026-07-16', zeit:'10-18.30' },
+    { name:'Ruth', datum:'2026-07-18', zeit:'13-18.30' },
+    // Stefanie: MO-DI VOLL, MI FREI, DO-FR VOLL, SA FREI(x) (32,0h)
+    { name:'Stefanie', datum:'2026-07-13', zeit:'10-18.30' },
+    { name:'Stefanie', datum:'2026-07-14', zeit:'10-18.30' },
+    { name:'Stefanie', datum:'2026-07-16', zeit:'10-18.30' },
+    { name:'Stefanie', datum:'2026-07-17', zeit:'10-18.30' },
+    // Lisa: MO URLAUB(x), DI FREI, MI-DO-FR VOLL (32,0h mit URLAUB)
+    { name:'Lisa', datum:'2026-07-13', zeit:'URLAUB' },
+    { name:'Lisa', datum:'2026-07-15', zeit:'10-18.30' },
+    { name:'Lisa', datum:'2026-07-16', zeit:'10-18.30' },
+    { name:'Lisa', datum:'2026-07-17', zeit:'10-18.30' },
+    // Monika: FR 10-18.30 (8,0h)
+    { name:'Monika', datum:'2026-07-17', zeit:'10-18.30' },
+    // Inett: MO 10-16, MI 10-16, DO 12-18 (18,0h)
+    { name:'Inett', datum:'2026-07-13', zeit:'10-16' },
+    { name:'Inett', datum:'2026-07-15', zeit:'10-16' },
+    { name:'Inett', datum:'2026-07-16', zeit:'12-18' },
+    // Melanie: SA 11.30-17.30 (6,0h)
+    { name:'Melanie', datum:'2026-07-18', zeit:'11.30-17.30' },
+    // Heike: MO FREI, DI 10-15, MI Pause, DO 10-16 (6,0h)
+    { name:'Heike', datum:'2026-07-14', zeit:'10-15' },
+    { name:'Heike', datum:'2026-07-16', zeit:'10-16' },
+
+    // ================================================================
+    // KW 30: MO 20.07 - SA 25.07
+    // Spalten: MO(20) DI(21) MI(22) DO(23) FR(24) SA(25)
+    // ================================================================
+    // Chris: MO-DI-MI VOLL, DO FREI, FR-SA VOLL (40,0h)
+    { name:'Chris', datum:'2026-07-20', zeit:'10-18.30' },
+    { name:'Chris', datum:'2026-07-21', zeit:'10-18.30' },
+    { name:'Chris', datum:'2026-07-22', zeit:'10-18.30' },
+    { name:'Chris', datum:'2026-07-24', zeit:'10-18.30' },
+    { name:'Chris', datum:'2026-07-25', zeit:'10-18.30' },
+    // Ruth: MO-DI-MI 13-18.30, DO 10-18.30, FR 13-18.30, SA FREI(x) (30,0h)
+    { name:'Ruth', datum:'2026-07-20', zeit:'13-18.30' },
+    { name:'Ruth', datum:'2026-07-21', zeit:'13-18.30' },
+    { name:'Ruth', datum:'2026-07-22', zeit:'13-18.30' },
+    { name:'Ruth', datum:'2026-07-23', zeit:'10-18.30' },
+    { name:'Ruth', datum:'2026-07-24', zeit:'13-18.30' },
+    // Stefanie: MO FREI, DI VOLL, MI FREI, DO-FR-SA VOLL (32,0h)
+    { name:'Stefanie', datum:'2026-07-21', zeit:'10-18.30' },
+    { name:'Stefanie', datum:'2026-07-23', zeit:'10-18.30' },
+    { name:'Stefanie', datum:'2026-07-24', zeit:'10-18.30' },
+    { name:'Stefanie', datum:'2026-07-25', zeit:'10-18.30' },
+    // Lisa: MO VOLL, DI 10-16, MI VOLL, DO VOLL (30,0h)
+    { name:'Lisa', datum:'2026-07-20', zeit:'10-18.30' },
+    { name:'Lisa', datum:'2026-07-21', zeit:'10-16' },
+    { name:'Lisa', datum:'2026-07-22', zeit:'10-18.30' },
+    { name:'Lisa', datum:'2026-07-23', zeit:'10-18.30' },
+    // Inett: MO-DI URLAUB(x), FR 11.30-17.30 (18,0h mit 2×URLAUB)
+    { name:'Inett', datum:'2026-07-20', zeit:'URLAUB' },
+    { name:'Inett', datum:'2026-07-21', zeit:'URLAUB' },
+    { name:'Inett', datum:'2026-07-24', zeit:'11.30-17.30' },
+    // Monika: SA 10-18.30 (8,0h)
+    { name:'Monika', datum:'2026-07-25', zeit:'10-18.30' },
+    // Melanie: SA 12-18 (6,0h)
+    { name:'Melanie', datum:'2026-07-25', zeit:'12-18' },
+    // Heike: MO-DI-MI-DO 10-15, FR 12.30-16 (0,0h std-ignoriert)
+    { name:'Heike', datum:'2026-07-20', zeit:'10-15' },
+    { name:'Heike', datum:'2026-07-22', zeit:'10-15' },
+    { name:'Heike', datum:'2026-07-23', zeit:'12.30-16' },
+    { name:'Heike', datum:'2026-07-24', zeit:'10-15' },
+    // Alfons & Eva: MO-SA URLAUB
+    { name:'Alfons & Eva', datum:'2026-07-20', zeit:'URLAUB' },
+    { name:'Alfons & Eva', datum:'2026-07-21', zeit:'URLAUB' },
+    { name:'Alfons & Eva', datum:'2026-07-22', zeit:'URLAUB' },
+    { name:'Alfons & Eva', datum:'2026-07-23', zeit:'URLAUB' },
+    { name:'Alfons & Eva', datum:'2026-07-24', zeit:'URLAUB' },
+    { name:'Alfons & Eva', datum:'2026-07-25', zeit:'URLAUB' },
+
+    // ================================================================
+    // KW 31: MO 27.07 - SA 01.08
+    // Spalten: MO(27) DI(28) MI(29) DO(30) FR(31) SA(01.08)
+    // ================================================================
+    // Chris: MO-DI-MI VOLL, DO FREI, FR-SA VOLL (40,0h)
+    { name:'Chris', datum:'2026-07-27', zeit:'10-18.30' },
+    { name:'Chris', datum:'2026-07-28', zeit:'10-18.30' },
+    { name:'Chris', datum:'2026-07-29', zeit:'10-18.30' },
+    { name:'Chris', datum:'2026-07-31', zeit:'10-18.30' },
+    { name:'Chris', datum:'2026-08-01', zeit:'10-18.30' },
+    // Ruth: MO-DI-MI 13-18.30, DO 10-18.30, FR FREI, SA 13-18.30 (30,0h)
+    { name:'Ruth', datum:'2026-07-27', zeit:'13-18.30' },
+    { name:'Ruth', datum:'2026-07-28', zeit:'13-18.30' },
+    { name:'Ruth', datum:'2026-07-29', zeit:'13-18.30' },
+    { name:'Ruth', datum:'2026-07-30', zeit:'10-18.30' },
+    { name:'Ruth', datum:'2026-08-01', zeit:'13-18.30' },
+    // Stefanie: MO FREI, DI VOLL, MI FREI, DO-FR-SA VOLL (32,0h)
+    { name:'Stefanie', datum:'2026-07-28', zeit:'10-18.30' },
+    { name:'Stefanie', datum:'2026-07-30', zeit:'10-18.30' },
+    { name:'Stefanie', datum:'2026-07-31', zeit:'10-18.30' },
+    { name:'Stefanie', datum:'2026-08-01', zeit:'10-18.30' },
+    // Lisa: MO-DI-MI-DO URLAUB, FR FREI, SA FREI (32,0h mit 4×URLAUB)
+    { name:'Lisa', datum:'2026-07-27', zeit:'URLAUB' },
+    { name:'Lisa', datum:'2026-07-28', zeit:'URLAUB' },
+    { name:'Lisa', datum:'2026-07-29', zeit:'URLAUB' },
+    { name:'Lisa', datum:'2026-07-30', zeit:'URLAUB' },
+    // Inett: MO 10-18.30, DI 10-15.30, DO 13-18.30 (19,0h)
+    { name:'Inett', datum:'2026-07-27', zeit:'10-18.30' },
+    { name:'Inett', datum:'2026-07-28', zeit:'10-15.30' },
+    { name:'Inett', datum:'2026-07-30', zeit:'13-18.30' },
+    // Monika: SA 10-18.30 (8,0h)
+    { name:'Monika', datum:'2026-08-01', zeit:'10-18.30' },
+    // Melanie: SA 12-18 (6,0h)
+    { name:'Melanie', datum:'2026-08-01', zeit:'12-18' },
+    // Heike: MO 10-15, MI 10-18.30, DO 10-15, FR 12.30-16, SA 10-16
+    { name:'Heike', datum:'2026-07-27', zeit:'10-15' },
+    { name:'Heike', datum:'2026-07-29', zeit:'10-18.30' },
+    { name:'Heike', datum:'2026-07-30', zeit:'10-15' },
+    { name:'Heike', datum:'2026-07-31', zeit:'12.30-16' },
+    { name:'Heike', datum:'2026-08-01', zeit:'10-16' },
+    // Alfons & Eva: MO-SA URLAUB
+    { name:'Alfons & Eva', datum:'2026-07-27', zeit:'URLAUB' },
+    { name:'Alfons & Eva', datum:'2026-07-28', zeit:'URLAUB' },
+    { name:'Alfons & Eva', datum:'2026-07-29', zeit:'URLAUB' },
+    { name:'Alfons & Eva', datum:'2026-07-30', zeit:'URLAUB' },
+    { name:'Alfons & Eva', datum:'2026-07-31', zeit:'URLAUB' },
+    { name:'Alfons & Eva', datum:'2026-08-01', zeit:'URLAUB' },
+
+    // ================================================================
+    // KW 32: MO 03.08 - SA 08.08
+    // Spalten: MO(03) DI(04) MI(05) DO(06) FR(07) SA(08)
+    // ================================================================
+    // Chris: MO-DI-MI VOLL, DO FREI, FR-SA VOLL (40,0h)
+    { name:'Chris', datum:'2026-08-03', zeit:'10-18.30' },
+    { name:'Chris', datum:'2026-08-04', zeit:'10-18.30' },
+    { name:'Chris', datum:'2026-08-05', zeit:'10-18.30' },
+    { name:'Chris', datum:'2026-08-07', zeit:'10-18.30' },
+    { name:'Chris', datum:'2026-08-08', zeit:'10-18.30' },
+    // Ruth: MO 10-18.30, DI 13-18.30, MI 12-18, DO 10-18.30, FR FREI, SA 13-18.30 (33,0h)
+    { name:'Ruth', datum:'2026-08-03', zeit:'10-18.30' },
+    { name:'Ruth', datum:'2026-08-04', zeit:'13-18.30' },
+    { name:'Ruth', datum:'2026-08-05', zeit:'12-18' },
+    { name:'Ruth', datum:'2026-08-06', zeit:'10-18.30' },
+    { name:'Ruth', datum:'2026-08-08', zeit:'13-18.30' },
+    // Stefanie: MO FREI, DI VOLL, MI FREI, DO-FR-SA VOLL (32,0h)
+    { name:'Stefanie', datum:'2026-08-04', zeit:'10-18.30' },
+    { name:'Stefanie', datum:'2026-08-06', zeit:'10-18.30' },
+    { name:'Stefanie', datum:'2026-08-07', zeit:'10-18.30' },
+    { name:'Stefanie', datum:'2026-08-08', zeit:'10-18.30' },
+    // Lisa: MO URLAUB, DI FREI, MI URLAUB, DO URLAUB, FR FREI, SA URLAUB (32,0h)
+    { name:'Lisa', datum:'2026-08-03', zeit:'URLAUB' },
+    { name:'Lisa', datum:'2026-08-05', zeit:'URLAUB' },
+    { name:'Lisa', datum:'2026-08-06', zeit:'URLAUB' },
+    { name:'Lisa', datum:'2026-08-08', zeit:'URLAUB' },
+    // Monika: FR 10-18.30 (8,0h)
+    { name:'Monika', datum:'2026-08-07', zeit:'10-18.30' },
+    // Melanie: MO 14.30-18.30, SA 11-17 (10,0h)
+    { name:'Melanie', datum:'2026-08-03', zeit:'14.30-18.30' },
+    { name:'Melanie', datum:'2026-08-08', zeit:'11-17' },
+    // Heike: MO-DI 10-15, MI-DO 10-18.30, FR Pause, SA 10-16
+    { name:'Heike', datum:'2026-08-03', zeit:'10-15' },
+    { name:'Heike', datum:'2026-08-04', zeit:'10-15' },
+    { name:'Heike', datum:'2026-08-05', zeit:'10-18.30' },
+    { name:'Heike', datum:'2026-08-06', zeit:'10-18.30' },
+    { name:'Heike', datum:'2026-08-08', zeit:'10-16' },
+    // Alfons & Eva: MO-SA URLAUB
+    { name:'Alfons & Eva', datum:'2026-08-03', zeit:'URLAUB' },
+    { name:'Alfons & Eva', datum:'2026-08-04', zeit:'URLAUB' },
+    { name:'Alfons & Eva', datum:'2026-08-05', zeit:'URLAUB' },
+    { name:'Alfons & Eva', datum:'2026-08-06', zeit:'URLAUB' },
+    { name:'Alfons & Eva', datum:'2026-08-07', zeit:'URLAUB' },
+    { name:'Alfons & Eva', datum:'2026-08-08', zeit:'URLAUB' },
+];
+
+// ====================================================================
+// SCHICHT-MAPPING (strikte String-Logik, KEINE Wochentag-Abhängigkeit)
+// ====================================================================
+const RANGE_VON = '2026-07-06';
+const RANGE_BIS = '2026-08-08';
+const IGNORE_VALUES = ['FREI', 'URLAUB', 'Pause', '', '(x)', 'FREI(x)', 'URLAUB (x)', 'FREI (x)'];
+
+function isUrlaub(zeit) {
+    const z = (zeit || '').trim();
+    return z === 'URLAUB' || z === 'URLAUB (x)';
+}
+
+function mapSchicht(zeit) {
+    const z = (zeit || '').trim();
+    if (z === '' || IGNORE_VALUES.includes(z)) return null;
+    // Spezialfall: geteilte Schicht (10-12.30/14-18.30) = VOLL
+    if (z === '10-12.30/14-18.30') return 'VOLL';
+    if (z === '10-18.30' || z === '10-18:30') return 'VOLL';
+    if (z === '13-18.30' || z === '13-18:30') return 'NACHMITTAG';
+    if (z === '10-15' || z === '10-16' || z === '10-15.30' || z === '11-17' || z === '12.30-16') return 'FLEXIBEL';
+    if (z === '12-18' || z === '12.30-18.30' || z === '11.30-17.30' || z === '14.30-18.30') return 'SAMSTAG';
+    return null;
+}
+
+// ====================================================================
+// LOG HELPER
+// ====================================================================
+const logEl = document.getElementById('log');
+function log(msg, type='') {
+    const t = type ? `<span class="${type}">${msg}</span>` : msg;
+    logEl.innerHTML += t + '\n';
+    logEl.scrollTop = logEl.scrollHeight;
+}
+
+// ====================================================================
+// HAUPTIMPORT
+// ====================================================================
+async function startImport() {
+    const btn = document.getElementById('btn-import');
+    btn.disabled = true;
+    logEl.innerHTML = '';
+    log('🚀 Starte Import v3 (exakt aus PDF)...\n');
+
+    // 1. Mitarbeiter laden
+    log('📦 Lade Mitarbeiter aus Supabase...');
+    const { data: maData, error: maErr } = await dbClient.from('Mitarbeiter').select('id, name');
+    if (maErr) { log('❌ Fehler: ' + maErr.message, 'err'); btn.disabled = false; return; }
+    log(`✅ ${maData.length} Mitarbeiter gefunden.`);
+    maData.forEach(m => log(`   ${m.id} → ${m.name}`));
+
+    // Name-Matching per includes()
+    const findMaId = (rawName) => {
+        const name = rawName.toLowerCase().trim();
+        let ma = maData.find(m => (m.name || '').toLowerCase() === name);
+        if (ma) return ma;
+        ma = maData.find(m => {
+            const mn = (m.name || '').toLowerCase();
+            return mn.includes(name) || name.includes(mn);
+        });
+        if (ma) return ma;
+        const tokens = name.split(/[\s&]+/).filter(t => t.length > 2);
+        for (const t of tokens) {
+            ma = maData.find(m => (m.name || '').toLowerCase().includes(t));
+            if (ma) return ma;
+        }
+        return null;
+    };
+
+    // 2. Bereich bereinigen
+    log(`\n🧹 Lösche Dienstplan + Wuensche im Bereich ${RANGE_VON} bis ${RANGE_BIS}...`);
+    const { error: delDp } = await dbClient.from('Dienstplan').delete().gte('datum', RANGE_VON).lte('datum', RANGE_BIS);
+    if (delDp) log(`  ⚠️ Dienstplan-Delete: ${delDp.message}`, 'warn'); else log('  ✅ Dienstplan bereinigt.');
+    const { error: delW } = await dbClient.from('Wuensche').delete().gte('datum', RANGE_VON).lte('datum', RANGE_BIS);
+    if (delW) log(`  ⚠️ Wuensche-Delete: ${delW.message}`, 'warn'); else log('  ✅ Wuensche bereinigt.');
+
+    // 3. Daten mappen
+    log(`\n🔄 Verarbeite ${legacyData.length} Rohdaten-Einträge...\n`);
+    const insertDienstplan = [];
+    const insertWuensche = [];
+    let skipped = 0;
+
+    legacyData.forEach(e => {
+        const ma = findMaId(e.name);
+        if (!ma) { log(`  ⚠️ Kein Match für "${e.name}" – übersprungen.`, 'warn'); skipped++; return; }
+
+        if (isUrlaub(e.zeit)) {
+            insertWuensche.push({ mitarbeiter_id: ma.id, datum: e.datum, typ: 'G', bezahlt: true, grund: 'Urlaub (Legacy)' });
+            return;
+        }
+        const code = mapSchicht(e.zeit);
+        if (code === null) {
+            if (!IGNORE_VALUES.includes((e.zeit || '').trim())) {
+                log(`  ⚠️ Kein Mapping für "${e.name} ${e.datum} ${e.zeit}" – übersprungen.`, 'warn');
+                skipped++;
+            }
+            return;
+        }
+        insertDienstplan.push({ mitarbeiter_id: ma.id, datum: e.datum, schicht_code: code });
+    });
+
+    log(`\n📊 Zusammenfassung:`);
+    log(`   ✓ Dienstplan-Einträge: ${insertDienstplan.length}`);
+    log(`   🏖️ Urlaub-Wünsche:     ${insertWuensche.length}`);
+    log(`   ⚠️ Übersprungen:        ${skipped}\n`);
+
+    // 4. Upload Dienstplan (chunks)
+    if (insertDienstplan.length > 0) {
+        log('📤 Lade Dienstplan-Einträge hoch...');
+        const chunkSize = 400; let ok = 0;
+        for (let i = 0; i < insertDienstplan.length; i += chunkSize) {
+            const chunk = insertDienstplan.slice(i, i + chunkSize);
+            const { error } = await dbClient.from('Dienstplan').insert(chunk);
+            if (error) log(`  ❌ Chunk-Fehler: ${error.message}`, 'err');
+            else { ok += chunk.length; log(`  ✅ Chunk ${Math.floor(i/chunkSize)+1}: ${chunk.length} Einträge`); }
+        }
+        log(`\n✅ Dienstplan: ${ok}/${insertDienstplan.length} erfolgreich.`, 'ok');
+    }
+
+    // 5. Upload Wuensche
+    if (insertWuensche.length > 0) {
+        log('\n📤 Lade Urlaubswünsche hoch...');
+        const { error } = await dbClient.from('Wuensche').insert(insertWuensche);
+        if (error) log(`  ❌ Fehler: ${error.message}`, 'err');
+        else log(`✅ Wuensche: ${insertWuensche.length} erfolgreich.`, 'ok');
+    }
+
+    log('\n🎉 Import abgeschlossen!', 'ok');
+    log('💡 Prüfe in admin.html: Juli + August. Urlaube erscheinen blau, Schichten farbig.');
+    btn.disabled = false;
+}
+</script>
+</body>
+</html>

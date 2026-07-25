@@ -3,27 +3,44 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>PEPP - Admin Dashboard</title>
+    <title>PEPP — Cockpit (Legacy)</title>
+    <meta name="theme-color" content="#EB7556" />
+
+    <!-- Fonts: Fraunces (headlines) + DM Sans (body) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="pepp.css" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23EB7556' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z'/%3E%3C/svg%3E" />
+
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <style>
-        body { font-family: -apple-system, sans-serif; background-color: #f4f4f9; padding: 20px; }
-        .dashboard { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); max-width: 800px; margin: 0 auto; }
-        h1 { color: #333; border-bottom: 2px solid #007AFF; padding-bottom: 10px; }
-        button { background-color: #007AFF; color: white; border: none; padding: 15px 25px; font-size: 16px; font-weight: bold; border-radius: 8px; cursor: pointer; margin: 20px 0; width: 100%;}
-        button:hover { background-color: #0056b3; }
-        .log-fenster { background: #1e1e1e; color: #00ff00; font-family: monospace; padding: 15px; border-radius: 8px; height: 400px; overflow-y: auto; white-space: pre-wrap; font-size: 13px; line-height: 1.4; }
-        .info-text { color: #666; font-size: 14px; margin-bottom: 20px; }
+        .dashboard h1 { border-bottom: 2px solid var(--color-border); padding-bottom: var(--space-3); }
+        #log.log-console { margin-top: var(--space-4); }
     </style>
 </head>
-<body>
+<body class="has-header">
+
+    <!-- ============ HEADER / NAV ============ -->
+    <header class="site-header">
+        <div class="nav-inner">
+            <a href="index.html" class="wordmark" aria-label="PEPP — Portal">
+                <img class="logo" src="assets/logo.webp" alt="PEPP" width="1692" height="438" loading="eager" decoding="async">
+            </a>
+            <nav class="nav-links" aria-label="Hauptnavigation">
+                <a href="index.html">← Portal</a>
+            </nav>
+        </div>
+    </header>
+
     <div class="dashboard">
-        <h1>⚙️ PEPP - Chefin Cockpit</h1>
-        <p class="info-text">Der Algorithmus plant den nächsten Monat in 4 Runden: Regulär -> Joker -> Überstunden (+8h) -> Chef-Notfall.</p>
-        
-        <button onclick="generierePlan()">✨ Dienstplan generieren & speichern</button>
-        
+        <h1>Chefin Cockpit <small class="faint" style="font-family: var(--font-body); font-size: 0.6em; font-weight: 400;">(Legacy)</small></h1>
+        <p class="info-text">Der Algorithmus plant den nächsten Monat in 4 Runden: Regulär -&gt; Joker -&gt; Überstunden (+8h) -&gt; Chef-Notfall.</p>
+
+        <button onclick="generierePlan()">✨ Dienstplan generieren &amp; speichern</button>
+
         <h3>System-Protokoll:</h3>
-        <div id="log" class="log-fenster">Warte auf Startbefehl...</div>
+        <div id="log" class="log-console">Warte auf Startbefehl...</div>
     </div>
 
     <script>
