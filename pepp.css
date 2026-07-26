@@ -177,8 +177,7 @@ small { font-size: var(--text-small); }
 /* Coral highlight used inline in headings */
 .hl {
   color: var(--color-highlight);
-  font-style: italic;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 /* Eyebrow label above section titles */
@@ -297,10 +296,10 @@ body.has-header { padding-top: 0; }
   justify-content: center;
   gap: 0.5em;
   font-family: var(--font-body);
-  font-weight: 700;
+  font-weight: 600;
   font-size: 1rem;
   line-height: 1;
-  padding: 0.85em 1.4em;
+  padding: 0.6em 1.25em;
   border-radius: var(--radius-pill);
   border: 2px solid transparent;
   cursor: pointer;
@@ -322,7 +321,7 @@ body.has-header { padding-top: 0; }
   transform: none;
 }
 .btn-block { width: 100%; }
-.btn-lg { font-size: var(--text-sub); padding: 1em 1.7em; }
+.btn-lg { font-size: var(--text-sub); padding: 0.75em 1.5em; }
 .btn-sm { font-size: 0.85rem; padding: 0.6em 1em; }
 
 .btn-primary {
@@ -356,20 +355,22 @@ body.has-header { padding-top: 0; }
 
 /* Legacy button class names used throughout the app JS.
    These map onto the brand button system so markup/JS is untouched. */
-button.btn-primary,
-button:not(.btn):not(.tab):not(.tab-btn):not(.nav-toggle):not(.feature-card):not(.editor-select) {
+button:not([class]) {
   /* default <button> (no class) → brand primary, full-width block.
-     Keeps every existing onclick="..." working. */
+     Keeps every existing onclick="..." working.
+     NOTE: a plain `button` selector would clobber .tab-btn/.btn-success/etc.
+     `:not([class])` matches only truly classless buttons (login, generierePlan…)
+     so every variant button renders by its own rule. */
   display: flex;
   width: 100%;
   align-items: center;
   justify-content: center;
   gap: 0.5em;
   font-family: var(--font-body);
-  font-weight: 700;
+  font-weight: 600;
   font-size: 0.97rem;
   line-height: 1.1;
-  padding: 0.85em 1.4em;
+  padding: 0.6em 1.25em;
   border-radius: var(--radius-pill);
   border: 2px solid transparent;
   cursor: pointer;
@@ -380,11 +381,11 @@ button:not(.btn):not(.tab):not(.tab-btn):not(.nav-toggle):not(.feature-card):not
   transition: transform var(--dur) var(--ease),
               background-color var(--dur-fast) var(--ease);
 }
-button:not(.btn):not(.tab):not(.tab-btn):not(.nav-toggle):not(.feature-card):not(.editor-select):hover {
+button:not([class]):hover {
   transform: translateY(-2px);
   background: var(--color-primary-hover);
 }
-button:not(.btn):not(.tab):not(.tab-btn):not(.nav-toggle):not(.feature-card):not(.editor-select):disabled {
+button:not([class]):disabled {
   background: var(--color-border);
   color: var(--color-text-faint);
   cursor: not-allowed;
