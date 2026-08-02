@@ -56,16 +56,22 @@
 
     <!-- 🔒 LOGIN BEREICH -->
     <div id="login-view" class="dashboard login-box">
-        <h2>PEPP Login</h2>
-        <p class="info-text">Bitte melde dich an, um die Daten zu bearbeiten.</p>
+        <h2 id="auth-title">PEPP Login</h2>
+        <p class="info-text" id="auth-sub">Bitte melde dich an, um die Daten zu bearbeiten.</p>
         <div class="form-group">
             <input type="email" id="auth-email" placeholder="E-Mail Adresse">
         </div>
         <div class="form-group">
             <input type="password" id="auth-password" placeholder="Passwort">
         </div>
-        <button onclick="login()">Einloggen</button>
+        <div class="form-group" id="auth-password2-wrap" style="display:none;">
+            <input type="password" id="auth-password2" placeholder="Passwort wiederholen">
+        </div>
+        <button onclick="authSubmit()" id="auth-submit">Einloggen</button>
         <div id="auth-error" class="status-msg error"></div>
+        <p class="info-text" style="margin-top: var(--space-3); margin-bottom:0;">
+            <a href="#" onclick="toggleAuthMode(); return false;" id="auth-toggle">Noch kein Konto? Jetzt registrieren →</a>
+        </p>
     </div>
 
     <!-- 📊 DASHBOARD BEREICH -->
@@ -84,6 +90,31 @@
         <!-- BEREICH 0.5: WÜNSCHE & URLAUBE -->
         <h2>📋 Wünsche & Urlaube</h2>
         <p class="info-text" style="margin-bottom: var(--space-3);">Alle eingetragenen Abwesenheits-Wünsche ab diesem Monat. Rot markierte Tage kollidieren mit einer Urlaubssperre (Extra-Bedarf).</p>
+
+        <!-- GF kann Wünsche/Urlaube eintragen (z.B. Urlaub, Krankschreibung) -->
+        <div class="form-grid" style="background: var(--color-surface-tint); padding: var(--space-4); border-radius: var(--radius); margin-bottom: var(--space-4);">
+            <div class="form-group" style="margin:0;">
+                <label>Mitarbeiter/in</label>
+                <select id="w-ma"><option value="">Lade Team…</option></select>
+            </div>
+            <div class="form-group" style="margin:0;"><label>Datum</label><input type="date" id="w-datum"></div>
+            <div class="form-group" style="margin:0;">
+                <label>Art</label>
+                <select id="w-typ">
+                    <option value="G">Ganzer Tag frei</option>
+                    <option value="V">Vormittags frei</option>
+                    <option value="N">Nachmittags frei</option>
+                </select>
+            </div>
+            <div class="form-group" style="margin:0;"><label>Grund (optional, „[KRANK]" = Krank)</label><input type="text" id="w-grund" placeholder="z.B. Urlaub"></div>
+            <div class="form-group" style="margin:0; display:flex; align-items:center; gap:8px;">
+                <input type="checkbox" id="w-bezahlt" style="width:auto; transform:scale(1.3); margin:0;" checked>
+                <label for="w-bezahlt" style="margin:0; font-weight:normal; cursor:pointer;">Bezahlt</label>
+            </div>
+        </div>
+        <button onclick="gfWunschEintragen()" style="width:auto; display:inline-flex;">➕ Für Team eintragen</button>
+        <div id="w-status" class="status-msg"></div>
+
         <div id="wuensche-container"></div>
 
         <!-- BEREICH 1: MITARBEITER -->
@@ -212,6 +243,45 @@
             const { error } = await dbClient.auth.signInWithPassword({ email, password });
             if (error) document.getElementById('auth-error').innerText = error.message;
             else zeigeDashboard();
+        }
+
+        // ---------- Login / Sign-up Toggle ----------
+        let authMode = 'login'; // 'login' | 'signup'
+        function toggleAuthMode() {
+            authMode = authMode === 'login' ? 'signup' : 'login';
+            const isSignup = authMode === 'signup';
+            document.getElementById('auth-title').innerText = isSignup ? 'Konto erstellen' : 'PEPP Login';
+            document.getElementById('auth-sub').innerText = isSignup
+                ? 'Registriere dich, um PEPP für dein Team zu nutzen.' : 'Bitte melde dich an, um die Daten zu bearbeiten.';
+            document.getElementById('auth-password2-wrap').style.display = isSignup ? '' : 'none';
+            document.getElementById('auth-submit').innerText = isSignup ? 'Registrieren' : 'Einloggen';
+            document.getElementById('auth-toggle').innerText = isSignup
+                ? 'Schon ein Konto? Zum Login →' : 'Noch kein Konto? Jetzt registrieren →';
+            document.getElementById('auth-error').innerText = '';
+        }
+
+        async function signup() {
+            const email = document.getElementById('auth-email').value.trim();
+            const password = document.getElementById('auth-password').value;
+            const password2 = document.getElementById('auth-password2').value;
+            const errEl = document.getElementById('auth-error');
+            if (!email || !password) { errEl.innerText = 'Bitte E-Mail und Passwort eingeben.'; return; }
+            if (password.length < 6) { errEl.innerText = 'Passwort muss mindestens 6 Zeichen lang sein.'; return; }
+            if (password !== password2) { errEl.innerText = 'Die Passwörter stimmen nicht überein.'; return; }
+            const { data, error } = await dbClient.auth.signUp({ email, password });
+            if (error) { errEl.innerText = error.message; return; }
+            // E-Mail-Bestätigung erforderlich? Supabase sendet i.d.R. einen Link.
+            if (data && data.user && data.session === null) {
+                errEl.className = 'status-msg success';
+                errEl.innerText = '✅ Konto erstellt! Bitte per Bestätigungslink in der E-Mail freischalten, dann einloggen.';
+            } else {
+                zeigeDashboard();
+            }
+        }
+
+        async function authSubmit() {
+            if (authMode === 'signup') return signup();
+            return login();
         }
 
         async function logout() { await dbClient.auth.signOut(); location.reload(); }
@@ -434,8 +504,28 @@
         }
 
         // ===========================================
-        // BEREICH 0.5: WÜNSCHE & URLAUBE (Übersicht, nur lesend)
+        // BEREICH 0.5: WÜNSCHE & URLAUBE (GF kann eintragen + Übersicht)
         // ===========================================
+        async function gfWunschEintragen() {
+            const maId = document.getElementById('w-ma').value;
+            const datum = document.getElementById('w-datum').value;
+            const typ = document.getElementById('w-typ').value;
+            const grund = document.getElementById('w-grund').value.trim();
+            const bezahlt = document.getElementById('w-bezahlt').checked;
+            const statusEl = document.getElementById('w-status');
+            if (!maId) return zeigeStatus('w-status', 'Bitte eine/n Mitarbeiter/in wählen.', false);
+            if (!datum) return zeigeStatus('w-status', 'Bitte ein Datum wählen.', false);
+            const { error } = await dbClient.from('Wuensche').insert([{
+                mitarbeiter_id: maId, datum, typ, grund: grund || null, bezahlt
+            }]);
+            if (error) return zeigeStatus('w-status', 'Fehler: ' + error.message, false);
+            zeigeStatus('w-status', '✅ Eingetragen!', true);
+            // Formular zurücksetzen
+            document.getElementById('w-datum').value = '';
+            document.getElementById('w-grund').value = '';
+            ladeWuensche();
+        }
+
         async function ladeWuensche() {
             // Ab ersten des aktuellen Monats laden
             const heute = new Date();
@@ -500,6 +590,10 @@
             if (error) return console.error(error);
             const tbody = document.querySelector('#ma-tabelle tbody');
             tbody.innerHTML = '';
+            // GF-Wunsch-Dropdown: Team-Liste befüllen
+            const wSel = document.getElementById('w-ma');
+            if (wSel) wSel.innerHTML = '<option value="">— Mitarbeiter/in wählen —</option>' +
+                data.map(ma => `<option value="${ma.id}">${ma.name}</option>`).join('');
             const prioLabel = { 1: "Vollzeit", 2: "Teilzeit", 3: "Minijob", 4: "Puffer" };
             data.forEach((ma, idx) => {
                 let emailTxt = ma.email ? ma.email : (ma.login_pin ? `PIN: ${ma.login_pin}` : "Fehlt");
@@ -520,7 +614,7 @@
                 const isLast = idx === data.length - 1;
                 const upBtn = `<button class="btn-small" style="padding:2px 6px; font-size:11px;${isFirst?'opacity:0.3;pointer-events:none;':''}" onclick="mitarbeiterVerschieben('${ma.id}', -1)">▲</button>`;
                 const downBtn = `<button class="btn-small" style="padding:2px 6px; font-size:11px;${isLast?'opacity:0.3;pointer-events:none;':''}" onclick="mitarbeiterVerschieben('${ma.id}', 1)">▼</button>`;
-                tbody.innerHTML += `<tr><td><strong>${ma.name}</strong></td><td>${emailTxt}</td><td>${stundenTxt}</td><td>${ma.anzeige_prio || 2} (${prioTxt})</td><td>${ma.schicht_profil}</td><td style="font-size:12px;">${tageTxt}</td><td>${miniTxt}</td><td style="white-space:nowrap;">${upBtn} ${downBtn}</td><td><button class="btn-delete" onclick="mitarbeiterLoeschen('${ma.id}')">Löschen</button></td></tr>`;
+                tbody.innerHTML += `<tr><td><strong>${ma.name}</strong></td><td>${emailTxt}</td><td>${stundenTxt}</td><td>${ma.anzeige_prio || 2} (${prioTxt})</td><td>${ma.schicht_profil}</td><td style="font-size:12px;">${tageTxt}</td><td>${miniTxt}</td><td style="white-space:nowrap;">${upBtn} ${downBtn}</td><td style="white-space:nowrap;"><button class="btn-small" style="margin:0;" onclick="mitarbeiterBearbeiten('${ma.id}')">Bearb.</button> <button class="btn-delete" onclick="mitarbeiterLoeschen('${ma.id}')">Löschen</button></td></tr>`;
             });
         }
 
@@ -588,6 +682,44 @@
             };
         }
 
+        // Bearbeiten-Modus: null = neuer MA (Anlegen), sonst die zu ändernde ID.
+        let bearbeiteMA = null;
+        const maSpeichernBtn = () => document.querySelector('button[onclick="mitarbeiterSpeichern()"]');
+
+        function setzeSpeichernButton() {
+            const b = maSpeichernBtn();
+            if (b) b.innerText = bearbeiteMA ? '💾 Änderungen speichern' : '➕ Mitarbeiter anlegen';
+        }
+
+        async function mitarbeiterBearbeiten(id) {
+            const { data: ma, error } = await dbClient.from('Mitarbeiter').select('*').eq('id', id).single();
+            if (error || !ma) return showAlert('Mitarbeiter konnte nicht geladen werden.');
+            bearbeiteMA = id;
+            document.getElementById('ma-name').value = ma.name || '';
+            document.getElementById('ma-email').value = ma.email || '';
+            document.getElementById('ma-stunden').value = ma.soll_stunden ?? '';
+            document.getElementById('ma-tage').value = ma.tage_pro_woche ?? '';
+            document.getElementById('ma-profil').value = ma.schicht_profil || 'VOLL';
+            document.getElementById('ma-darf-ueberstunden').value = (ma.darf_ueberstunden === false) ? 'false' : 'true';
+            document.getElementById('ma-minijobber').checked = !!ma.ist_minijobber;
+            document.getElementById('ma-prio').value = ma.anzeige_prio || 2;
+            document.getElementById('ma-pin').value = ma.login_pin || '';
+            // Muster + Optionen
+            let mu = ma.arbeitsmuster;
+            if (mu && typeof mu === 'string') { try { mu = JSON.parse(mu); } catch (e) { mu = {}; } }
+            mu = mu || {};
+            document.getElementById('ma-soll').value = mu.soll_stunden ?? '';
+            document.getElementById('ma-sa-min').value = mu.samstage_min ?? 0;
+            document.getElementById('ma-sa-max').value = (mu.samstage_max !== undefined ? mu.samstage_max : 5);
+            document.getElementById('ma-std-ignorieren').checked = !!mu.std_ignorieren;
+            document.getElementById('ma-springer').checked = !!mu.springer;
+            renderMusterGrid(mu.schichten || {});
+            setzeSpeichernButton();
+            // Zum Formular scrollen
+            document.getElementById('ma-name').scrollIntoView({ behavior: 'smooth', block: 'center' });
+            zeigeStatus('ma-status', `✏️ Bearbeite „${ma.name}". Speichern nicht vergessen.`, true);
+        }
+
         async function mitarbeiterSpeichern() {
             const name = document.getElementById('ma-name').value.trim();
             const email = document.getElementById('ma-email').value.trim();
@@ -602,11 +734,7 @@
 
             if (!name) return zeigeStatus('ma-status', 'Bitte Name ausfüllen!', false);
 
-            // Auto-Position: höchste bestehende Position + 1
-            const { data: posData } = await dbClient.from('Mitarbeiter').select('position').order('position', { ascending: false, nullsFirst: false }).limit(1);
-            const neuePosition = (posData && posData[0] && posData[0].position != null) ? posData[0].position + 1 : 1;
-
-            const { error } = await dbClient.from('Mitarbeiter').insert([{
+            const feldwerte = {
                 name,
                 email: email || null,
                 soll_stunden: parseInt(stunden) || muster.soll_stunden || 0,
@@ -617,28 +745,39 @@
                 anzeige_prio: prio,
                 feste_arbeitstage: Object.keys(muster.schichten).length > 0 ? Object.keys(muster.schichten) : null,
                 login_pin: pin || null,
-                arbeitsmuster: muster,
-                position: neuePosition
-            }]);
+                arbeitsmuster: muster
+            };
 
-            if (error) zeigeStatus('ma-status', 'Fehler: ' + error.message, false);
-            else {
+            if (bearbeiteMA) {
+                // UPDATE-Pfad (Mitarbeiter ändern)
+                const { error } = await dbClient.from('Mitarbeiter').update(feldwerte).eq('id', bearbeiteMA);
+                if (error) return zeigeStatus('ma-status', 'Fehler: ' + error.message, false);
+                zeigeStatus('ma-status', '✅ Gespeichert!', true);
+            } else {
+                // INSERT-Pfad (Mitarbeiter anlegen)
+                const { data: posData } = await dbClient.from('Mitarbeiter').select('position').order('position', { ascending: false, nullsFirst: false }).limit(1);
+                const neuePosition = (posData && posData[0] && posData[0].position != null) ? posData[0].position + 1 : 1;
+                const { error } = await dbClient.from('Mitarbeiter').insert([{ ...feldwerte, position: neuePosition }]);
+                if (error) return zeigeStatus('ma-status', 'Fehler: ' + error.message, false);
                 zeigeStatus('ma-status', '✅ Angelegt!', true);
-                // Formular zurücksetzen
-                document.getElementById('ma-name').value = '';
-                document.getElementById('ma-email').value = '';
-                document.getElementById('ma-stunden').value = '';
-                document.getElementById('ma-tage').value = '';
-                document.getElementById('ma-pin').value = '';
-                document.getElementById('ma-soll').value = '';
-                document.getElementById('ma-sa-min').value = '0';
-                document.getElementById('ma-sa-max').value = '5';
-                document.getElementById('ma-minijobber').checked = false;
-                document.getElementById('ma-std-ignorieren').checked = false;
-                document.getElementById('ma-springer').checked = false;
-                renderMusterGrid({});
-                ladeMitarbeiter();
             }
+
+            // Formular zurücksetzen + Bearbeiten-Modus verlassen
+            bearbeiteMA = null;
+            document.getElementById('ma-name').value = '';
+            document.getElementById('ma-email').value = '';
+            document.getElementById('ma-stunden').value = '';
+            document.getElementById('ma-tage').value = '';
+            document.getElementById('ma-pin').value = '';
+            document.getElementById('ma-soll').value = '';
+            document.getElementById('ma-sa-min').value = '0';
+            document.getElementById('ma-sa-max').value = '5';
+            document.getElementById('ma-minijobber').checked = false;
+            document.getElementById('ma-std-ignorieren').checked = false;
+            document.getElementById('ma-springer').checked = false;
+            renderMusterGrid({});
+            setzeSpeichernButton();
+            ladeMitarbeiter();
         }
 
         async function mitarbeiterLoeschen(id) {

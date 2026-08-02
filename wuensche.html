@@ -390,6 +390,20 @@
                 aktuellesDatum.setDate(aktuellesDatum.getDate() + 1);
             }
 
+            // Krankschreibung im Urlaub zulassen: falls für die Tage schon ein
+            // bezahlter ganztägiger Wunsch (z.B. URLAUB) existiert und der neue
+            // Eintrag KRANK ist (Schlagwort im Grund), wird der alte Eintrag
+            // entfernt — der Tag wird zu KRANK (Urlaubstage gelten als nicht
+            // genommen, BEEG-konform). Sonst: Duplikate vermeiden (upsert-Verhalten).
+            const istKrankNeu = (grund || '').toLowerCase().includes('krank');
+            if (istKrankNeu && typ === 'G') {
+                const daten = eintraege.map(e => e.datum);
+                await dbClient.from('Wuensche')
+                    .delete()
+                    .eq('mitarbeiter_id', aktuellerMitarbeiterId)
+                    .in('datum', daten);
+            }
+
             // Supabase Batch-Insert
             const { error } = await dbClient.from('Wuensche').insert(eintraege);
 

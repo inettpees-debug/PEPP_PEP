@@ -250,6 +250,16 @@
                 6: ["VOLL", "VOLL", "SAMSTAG", "NACHMITTAG"]
             };
             const schichtStunden = { "VOLL": 8.0, "NACHMITTAG": 5.5, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "FLEXIBEL": 5.0, "NOTFALL": 5.0 };
+
+            // ---------- Planungs-Konfiguration (GF einstellbar) ----------
+            // Max. Arbeitstage am Stück. §3 ArbZG: Werktag = Mo–Sa, d.h. gesetzlich
+            // sind bis zu 6 Werktage zulässig, danach ein Ruhetag. GF kann hier
+            // strenger regulieren (z.B. 5 für Teamfreundlichkeit). Später pro Filiale
+            // konfigurierbar; bis dahin aus Einstellungen (window.PEPP_EINSTELLUNGEN)
+            // oder Default 6.
+            const MAX_TAGE_AM_STUECK =
+                (window.PEPP_EINSTELLUNGEN && window.PEPP_EINSTELLUNGEN.max_tage_am_stueck)
+                || 6;
             const wochentageNamen = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
 
             // ---------- arbeitsmuster-Parser ----------
@@ -417,8 +427,8 @@
                             if (wunschHeute.typ === "V" && (code === "VOLL" || code === "FLEXIBEL" || code === "SAMSTAG" || code === "SAMSTAG_KURZ")) return;
                             if (wunschHeute.typ === "N" && (code === "VOLL" || code === "NACHMITTAG" || code === "SAMSTAG" || code === "SAMSTAG_KURZ")) return;
                         }
-                        // 6-Tage-Regel
-                        if (aufeinanderfolgend[ma.id] >= 6) return;
+                        // Max-Tage-am-Stück-Regel (ArbZG-konform, GF-konfigurierbar)
+                        if (aufeinanderfolgend[ma.id] >= MAX_TAGE_AM_STUECK) return;
                         fertigerPlan.push({ datum: datumStr, schicht_code: code, mitarbeiter_id: ma.id });
                         const stdz = mu.std_ignorieren ? 0 : (schichtStunden[code] || 0);
                         istStundenKW[kw][ma.id] += stdz; istTageKW[kw][ma.id] += 1;
@@ -520,8 +530,14 @@
             const darfEingeteiltWerden = (ma, datumStr, wochentagZahl, code, kw, imZielmonat) => {
                 const mu = musterVon[ma.id];
                 if (diensteProTag[`${ma.id}-${datumStr}`]) return false;
-                if (aufeinanderfolgend[ma.id] >= 6) return false;
-                // Muster-MA arbeitet nur an seinen Tagen? -> hier nicht relevant, Lückenfüllung darf überschreiten
+                if (aufeinanderfolgend[ma.id] >= MAX_TAGE_AM_STUECK) return false;
+                // Wochenmuster respektieren: ein MA wird nur an Tagen eingeteilt, an denen
+                // sein Muster vorsieht, dass er arbeitet. Ausnahme: Springer/std_ignorieren-
+                // Reserve (Heike, Eva & Alfons) dürfen gerade außerhalb ihres Musters
+                // einspringen. Sonst verliert das Team seine gewohnten freien Tage.
+                const wtName = wochentageNamen[wochentagZahl];
+                const istReserve = mu.springer || mu.std_ignorieren;
+                if (!istReserve && mu.schichten[wtName] === undefined) return false;
                 // samstage_max respektieren (für MAs mit cap)
                 if (wochentagZahl === 6 && imZielmonat && samstageImMonat[ma.id] >= mu.samstage_max) return false;
                 // Minijob-Limit 41,5h/Monat
@@ -535,6 +551,12 @@
                 }
                 // KW-Stunden-Cap (außer std_ignorieren)
                 if (!mu.std_ignorieren && mu.soll_stunden > 0 && (istStundenKW[kw][ma.id] + (schichtStunden[code] || 0)) > mu.soll_stunden) return false;
+                // darf_ueberstunden: wer keine Überstunden machen darf, wird streng am
+                // Wochen-Soll gehalten — kein Überschreiten, auch wenn der weiche Cap oben
+                // wegen Rundung/Minijob-Sonderfall durchging. (ma.darf_ueberstunden liegt
+                // direkt auf dem Mitarbeiter-Datensatz, nicht im geparsten Muster.)
+                if (ma.darf_ueberstunden === false && !mu.std_ignorieren && mu.soll_stunden > 0 &&
+                    (istStundenKW[kw][ma.id] + (schichtStunden[code] || 0)) > mu.soll_stunden) return false;
                 return true;
             };
             const vergebeLuecke = (ma, datumStr, wochentagZahl, code, kw, imZielmonat) => {
@@ -630,6 +652,23 @@
                     }
                 }
 
+                // Nach Reserve-Runde: immer noch offene Lücken = echte Unterdeckung erfassen.
+                // (Vorher war das still — der Plan wirkte "voll", obwohl Schichten fehlten.)
+                const besetztCount3 = {};
+                fertigerPlan.filter(e => e.datum === datumStr).forEach(e => {
+                    if (e.schicht_code !== "URLAUB" && e.schicht_code !== "KRANK" && e.schicht_code !== "FEIERTAG") {
+                        besetztCount3[e.schicht_code] = (besetztCount3[e.schicht_code] || 0) + 1;
+                    }
+                });
+                const offeneLuecken3 = [];
+                bedarf.forEach(code => {
+                    if (!besetztCount3[code] || besetztCount3[code] === 0) offeneLuecken3.push(code);
+                    else besetztCount3[code]--;
+                });
+                if (offeneLuecken3.length > 0) {
+                    unbesetzteSchichten.push({ datum: datumStr, codes: offeneLuecken3 });
+                }
+
                 // End-of-Day: aufeinanderfolgend reset für MAs ohne Dienst heute
                 mitarbeiter.forEach(ma => {
                     if (!diensteProTag[`${ma.id}-${datumStr}`]) aufeinanderfolgend[ma.id] = 0;
@@ -689,8 +728,23 @@
 
             console.log("Algorithmus fertig. Plan wird als Draft geladen (nicht gespeichert).");
 
-            // NICHT mehr automatisch in die DB speichern – der Plan geht als editierbarer Draft.
-            zeigeStatus("✅ Plan entworfen. Bitte überprüfen und '💾 Plan veröffentlichen' klicken.", true);
+            // Unterdeckung melden: wenn Schichten unbesetzt blieben, warnt das die Chefin
+            // konkret (Datum + fehlender Code), statt den Plan als "voll" erscheinen zu lassen.
+            let statusMsg = "✅ Plan entworfen. Bitte überprüfen und '💾 Plan veröffentlichen' klicken.";
+            let statusOk = true;
+            if (unbesetzteSchichten.length > 0) {
+                const codeNamen = { "VOLL": "Vollzeit (10–18:30)", "NACHMITTAG": "Nachmittag", "FLEXIBEL": "Flexibel", "SAMSTAG": "Samstag", "SAMSTAG_KURZ": "Samstag-Kurz" };
+                const details = unbesetzteSchichten.slice(0, 12).map(u => {
+                    const iso = u.datum.split('-');
+                    const codes = [...new Set(u.codes)].map(c => codeNamen[c] || c).join(", ");
+                    return `${iso[2]}.${iso[1]}.: ${codes}`;
+                }).join("\n");
+                const mehr = unbesetzteSchichten.length > 12 ? `\n…(${unbesetzteSchichten.length - 12} weitere)` : "";
+                statusMsg = `⚠️ Plan entworfen, aber ${unbesetzteSchichten.length} Tag(e) mit unbesetzten Schichten:\n\n${details}${mehr}\n\nBitte im Editor manuell prüfen.`;
+                statusOk = false;
+                console.warn("Unbesetzte Schichten:", unbesetzteSchichten);
+            }
+            zeigeStatus(statusMsg, statusOk);
 
             // Sortierung: anzeige_prio (Vollzeit zuerst), dann soll_stunden absteigend
             mitarbeiter.sort((a, b) => (a.anzeige_prio||2) - (b.anzeige_prio||2) || b.soll_stunden - a.soll_stunden);
@@ -846,9 +900,16 @@
             const farben = { "VOLL": "#e6f7ff", "SAMSTAG": "#fffbe6", "SAMSTAG_KURZ": "#ffe8cc", "NACHMITTAG": "#f6ffed", "FLEXIBEL": "#f9f0ff", "FEIERTAG": "#e6f7ff", "NOTFALL": "#fff0f6", "URLAUB": "#e6f7ff", "KRANK": "#e6f7ff", "GLEITZEIT": "#e2d9f3" };
             const stundenMap = { "VOLL": 8.0, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "NACHMITTAG": 5.5, "FLEXIBEL": 5.0, "NOTFALL": 5.0, "URLAUB": 8.0, "KRANK": 8.0, "FEIERTAG": 8.0, "GLEITZEIT": 0 };
             const schichtOptionen = [
-                { v: "", label: "–" }, { v: "VOLL", label: "VOLL" }, { v: "NACHMITTAG", label: "NACHMITTAG" },
-                { v: "SAMSTAG", label: "SAMSTAG" }, { v: "SAMSTAG_KURZ", label: "SAMSTAG_KURZ" }, { v: "FLEXIBEL", label: "FLEXIBEL" }, { v: "NOTFALL", label: "NOTFALL" },
-                { v: "FEIERTAG", label: "FEIERTAG" }, { v: "URLAUB", label: "URLAUB" }, { v: "KRANK", label: "KRANK" }
+                { v: "", label: "–" },
+                { v: "VOLL", label: "10:00–18:30 (8,0h)" },
+                { v: "NACHMITTAG", label: "13:00–18:30 (5,5h)" },
+                { v: "SAMSTAG", label: "Sa 10:00–18:30 (8,0h)" },
+                { v: "SAMSTAG_KURZ", label: "Sa 12:00–18:00 (6,0h)" },
+                { v: "FLEXIBEL", label: "10:00–15:00 (5,0h)" },
+                { v: "NOTFALL", label: "Joker" },
+                { v: "FEIERTAG", label: "Frei (Feiertag, bezahlt)" },
+                { v: "URLAUB", label: "Urlaub (bezahlt)" },
+                { v: "KRANK", label: "Krank (bezahlt)" }
             ];
 
             // --- Monats-Summen & Samstag-Zählung pro MA (nur Zielmonat, keine Grenztage) ---

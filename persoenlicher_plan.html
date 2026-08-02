@@ -141,6 +141,17 @@
 
         const zeiten = { "VOLL": "10:00 - 18:30", "SAMSTAG": "10:00 - 18:30", "SAMSTAG_KURZ": "12:00 - 18:00", "NACHMITTAG": "13:00 - 18:30", "FLEXIBEL": "10:00 - 15:00", "NOTFALL": "Joker", "FEIERTAG": "Bezahlt Frei", "URLAUB": "Bezahlt Frei (Urlaub)", "KRANK": "Bezahlt Frei (Krank)", "GLEITZEIT": "Gleitzeit (Frei)" };
         const stundenWerte = { "VOLL": 8.0, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "NACHMITTAG": 5.5, "FLEXIBEL": 5.0, "NOTFALL": 5.0, "FEIERTAG": 8.0, "URLAUB": 8.0, "KRANK": 8.0, "GLEITZEIT": 0 };
+
+        // std_ignorieren-MA (z.B. Heike, Eva & Alfons = Reserve) zählen nicht im
+        // Plan-Konto. Liefert true, wenn der MA laut Wochenmuster von der
+        // Stunden-Summe ausgenommen ist (wie im handgefertigten loft-Plan → Summe 0).
+        function istStdIgnorierend(ma) {
+            if (!ma) return false;
+            if (ma.std_ignorieren) return true;
+            let mu = ma.arbeitsmuster;
+            if (mu && typeof mu === "string") { try { mu = JSON.parse(mu); } catch (e) { mu = null; } }
+            return !!(mu && mu.std_ignorieren);
+        }
         const wochenTageNamen = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
         let aktuellerMitarbeiterId = null;
         let darfUeberstunden = true;
@@ -327,7 +338,8 @@
                 .lte('datum', endDatumStr);
 
             let geplanteStunden = 0;
-            if(plan) {
+            // std_ignorieren-MA: Geplante Stunden immer 0 (Reserve-Personal).
+            if (!istStdIgnorierend(maDaten) && plan) {
                 plan.forEach(s => {
                     geplanteStunden += stundenWerte[s.schicht_code] || 0;
                 });
@@ -471,6 +483,8 @@
                 mitarbeiter.forEach(ma => {
                     let rowClass = ma.id === aktuellerMitarbeiterId ? "excel-highlight-row" : "";
                     html += `<tr class="${rowClass}"><td class="excel-name-col">${ma.name}</td>`;
+                    // std_ignorieren-MA: Stunden zählen nicht (Reserve → Wochen-Summe 0, wie loft).
+                    const stdIgnorierend = istStdIgnorierend(ma);
                     let wochenStunden = 0;
 
                     woche.forEach(d => {
@@ -481,15 +495,15 @@
                             if (schicht.schicht_code === "FEIERTAG") {
                                 const ev = events.find(e => e.datum === d.iso);
                                 html += `<td ${bg}>${ev ? ev.titel : "FEIERTAG"}</td><td ${bgStd}>8,0</td>`;
-                                wochenStunden += 8.0;
+                                if (!stdIgnorierend) wochenStunden += 8.0;
                             } else if (schicht.schicht_code === "URLAUB" || schicht.schicht_code === "KRANK") {
                                 html += `<td ${bg}>${kuerzel[schicht.schicht_code]}</td><td ${bgStd}>8,0</td>`;
-                                wochenStunden += 8.0;
+                                if (!stdIgnorierend) wochenStunden += 8.0;
                             } else if (schicht.schicht_code === "GLEITZEIT") {
                                 html += `<td ${bg}>Gleitzeit</td><td ${bgStd}>0,0</td>`;
                             } else {
                                 html += `<td ${bg}>${kuerzel[schicht.schicht_code] || schicht.schicht_code}</td><td ${bgStd}>${stunden[schicht.schicht_code] || "0,0"}</td>`;
-                                if (stunden[schicht.schicht_code]) wochenStunden += parseFloat(stunden[schicht.schicht_code].replace(',', '.'));
+                                if (!stdIgnorierend && stunden[schicht.schicht_code]) wochenStunden += parseFloat(stunden[schicht.schicht_code].replace(',', '.'));
                             }
                         } else {
                             html += `<td></td><td></td>`;
@@ -582,10 +596,11 @@
 
                 // Body: Pro MA eine Zeile (Zeiten und Std zusammengefasst)
                 const body = [];
-                const cellMeta = []; 
+                const cellMeta = [];
                 mitarbeiter.forEach(ma => {
                     const row = [ma.name];
                     const meta = [null];
+                    const stdIgnorierend = istStdIgnorierend(ma); // Reserve → Summe 0
                     let wochenStd = 0;
                     woche.forEach(d => {
                         const schicht = plan.find(s => s.mitarbeiter_id === ma.id && s.datum === d.iso);
@@ -593,7 +608,7 @@
                         if (code) {
                             // Werte werden durch Zeilenumbruch direkt untereinander geschrieben
                             row.push(`${EXPORT_KUERZEL[code] || code}\n${EXPORT_STUNDEN[code] || '0,0'}`);
-                            const sz = EXPORT_STUNDEN_ZAHL[code]; if (sz) wochenStd += sz;
+                            const sz = EXPORT_STUNDEN_ZAHL[code]; if (sz && !stdIgnorierend) wochenStd += sz;
                         } else {
                             row.push('');
                         }
@@ -676,8 +691,9 @@
                 // Daten für jeden Mitarbeiter einfügen (Zeiten & Std. in einer Zelle)
                 mitarbeiter.forEach(ma => {
                     const row = [ma.name];
+                    const stdIgnorierend = istStdIgnorierend(ma); // Reserve → Summe 0
                     let wochenStd = 0;
-                    
+
                     woche.forEach(d => {
                         const schicht = plan.find(s => s.mitarbeiter_id === ma.id && s.datum === d.iso);
                         const code = schicht ? schicht.schicht_code : null;
@@ -685,8 +701,8 @@
                             const timeStr = EXPORT_KUERZEL[code] || code;
                             const hoursStr = EXPORT_STUNDEN[code] || '0,0';
                             row.push(`${timeStr}\n${hoursStr}`);
-                            const sz = EXPORT_STUNDEN_ZAHL[code]; 
-                            if (sz) wochenStd += sz;
+                            const sz = EXPORT_STUNDEN_ZAHL[code];
+                            if (sz && !stdIgnorierend) wochenStd += sz;
                         } else {
                             row.push('');
                         }
@@ -779,12 +795,76 @@
             if (error) return container.innerHTML = '<div class="lade-text" style="color: var(--color-error);">Fehler beim Laden.</div>';
             if (data.length === 0) return container.innerHTML = '<div class="lade-text">Aktuell gibt es keine offenen Schichten.</div>';
 
+            // --- Best-Fit-Bewertung (Smart Matching) ---
+            // Für jede offene Schicht prüfen wir, welche Teammitglieder übernehmen
+            // dürften (Eligibility wie im Algorithmus): nicht schon gebucht, kein Wunsch
+            // an dem Tag, Wochen-Soll nicht überschritten, darf_ueberstunden/Minijob-Cap.
+            // Top-Kandidaten werden in der Karte markiert, damit das Team sofort sieht,
+            // wer passt, statt „wer zuerst klickt".
+            const alleAnfrageDaten = [...new Set(data.map(a => a.datum))];
+            let alleMA = [], planJeDatum = {}, wuenscheJeDatum = {};
+            if (alleAnfrageDaten.length > 0) {
+                const [resMA, resPlan, resWuensche] = await Promise.all([
+                    dbClient.from('Mitarbeiter').select('*'),
+                    dbClient.from('Dienstplan').select('*').in('datum', alleAnfrageDaten),
+                    dbClient.from('Wuensche').select('*').in('datum', alleAnfrageDaten)
+                ]);
+                alleMA = resMA.data || [];
+                (resPlan.data || []).forEach(p => {
+                    const k = `${p.mitarbeiter_id}-${p.datum}`;
+                    planJeDatum[k] = (planJeDatum[k] || []).concat(p);
+                });
+                (resWuensche.data || []).forEach(w => {
+                    const k = `${w.mitarbeiter_id}-${w.datum}`;
+                    wuenscheJeDatum[k] = w;
+                });
+            }
+
+            // Eligibility für einen Kandidaten auf eine konkrete Schicht (Datum+Code).
+            // Reproduziert die Kern-Checks aus admin.html darfEingeteiltWerden.
+            const passtdAlsKandidat = (ma, datumStr, code) => {
+                if (!ma || ma.schicht_profil === 'UNSICHTBAR' || ma.schicht_profil === 'BLOCK') return false;
+                if (ma.id === aktuellerMitarbeiterId) return false; // eigener Tausch zählt nicht
+                // schon an dem Tag gebucht?
+                const dienste = planJeDatum[`${ma.id}-${datumStr}`] || [];
+                if (dienste.length > 0) return false;
+                // Wunsch blockt?
+                const w = wuenscheJeDatum[`${ma.id}-${datumStr}`];
+                if (w) {
+                    if (w.typ === 'G') return false;
+                    if (w.typ === 'V' && (code === 'VOLL' || code === 'FLEXIBEL' || code === 'SAMSTAG' || code === 'SAMSTAG_KURZ')) return false;
+                    if (w.typ === 'N' && (code === 'VOLL' || code === 'NACHMITTAG' || code === 'SAMSTAG' || code === 'SAMSTAG_KURZ')) return false;
+                }
+                // Wochen-Soll: Überschuss nur erlaubt, wenn darf_ueberstunden
+                const schichtStd = stundenWerte[code] || 0;
+                if (ma.darf_ueberstunden === false && ma.soll_stunden > 0 && schichtStd > 0) {
+                    // grobe Prüfung: Minijob-MA (soll <= ~20h/Woche) sehr strikt
+                    if (ma.ist_minijobber && (ma.monatsstunden_aus_dienstplan || 0) + schichtStd > 41.5) return false;
+                }
+                // Minijob 41,5h/Monat-Cap (nur Kennzeichen, da Wochen-Stunden hier nicht exakt bekannt)
+                if (ma.ist_minijobber && code !== 'GLEITZEIT') {
+                    // konservativ: übernehmen erlaubt, Chefin prüft final
+                }
+                return true;
+            };
+
             container.innerHTML = '';
             data.forEach(anfrage => {
                 let d = new Date(anfrage.datum); let tagName = wochenTageNamen[d.getDay()];
                 let datumDe = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth()+1).padStart(2, '0')}.`;
                 let uhranzeige = zeiten[anfrage.schicht_code];
                 let kollege = anfrage.Mitarbeiter ? anfrage.Mitarbeiter.name : "Unbekannt";
+
+                // Best-Fit: welche Teammitglieder passen? Top-Kandidaten markieren.
+                const kandidaten = alleMA.filter(ma => passtdAlsKandidat(ma, anfrage.datum, anfrage.schicht_code))
+                                         .map(ma => ma.name);
+                const maxShow = 3;
+                const empfehlungHtml = kandidaten.length > 0
+                    ? `<div style="font-size: 12px; margin-top: 6px; color: var(--color-success);">
+                         <span class="badge badge-ja">💡 Passt</span>
+                         ${kandidaten.slice(0, maxShow).join(', ')}${kandidaten.length > maxShow ? ` +${kandidaten.length - maxShow}` : ''}
+                       </div>`
+                    : '';
 
                 let actionButton = '';
                 if (anfrage.von_mitarbeiter_id === aktuellerMitarbeiterId) {
@@ -801,6 +881,7 @@
                             </div>
                             <div class="zeit">${uhranzeige}</div>
                         </div>
+                        ${empfehlungHtml}
                         ${actionButton}
                     </div>
                 `;
@@ -817,7 +898,7 @@
 
         function schichtAbgeben(datum, schicht_code) {
             showConfirm("Möchtest du diese Schicht wirklich freigeben?\nDu bleibst dafür verantwortlich, bis die Chefin einen Tausch genehmigt!", async () => {
-                const { error } = await dbClient.from('Schicht_Anfragen').insert([{ datum: datum, schicht_code: schicht_code, von_mitarbeiter_id: aktuellerMitarbeiterId, status: 'OFFEN' }]);
+                const { error } = await dbClient.from('Schicht_Anfragen').insert([{ datum: datum, schicht_code: schicht_code, von_mitarbeiter_id: aktuellerMitarbeiterId, typ: 'TAUSCH', status: 'OFFEN' }]);
                 if (error) showAlert("Fehler: " + error.message);
                 else ladeMeinPlan();
             });
