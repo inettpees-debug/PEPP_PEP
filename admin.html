@@ -572,13 +572,9 @@
                 if (wochentagZahl === 6 && imZielmonat && samstageImMonat[ma.id] >= mu.samstage_max) return false;
                 // Minijob-Limit 41,5h/Monat
                 if (ma.ist_minijobber && imZielmonat && (monatsStunden[ma.id] + (schichtStunden[code] || 0)) > 41.5) return false;
-                // Wünsche respektieren
+                // Wünsche respektieren (feine Uhrzeit-Überlappung, Fallback G/V/N)
                 const wunschHeute = hatWunsch(ma.id, datumStr);
-                if (wunschHeute) {
-                    if (wunschHeute.typ === "G") return false;
-                    if (wunschHeute.typ === "V" && (code === "VOLL" || code === "FLEXIBEL" || code === "SAMSTAG" || code === "SAMSTAG_KURZ")) return false;
-                    if (wunschHeute.typ === "N" && (code === "VOLL" || code === "NACHMITTAG" || code === "SAMSTAG" || code === "SAMSTAG_KURZ")) return false;
-                }
+                if (wunschHeute && wunschBlockiert(wunschHeute, code)) return false;
                 // KW-Stunden-Cap (außer std_ignorieren)
                 if (!mu.std_ignorieren && mu.soll_stunden > 0 && (istStundenKW[kw][ma.id] + (schichtStunden[code] || 0)) > mu.soll_stunden) return false;
                 // darf_ueberstunden: wer keine Überstunden machen darf, wird streng am

@@ -565,12 +565,18 @@
             const typNamen = { "G": "Ganzer Tag frei", "V": "Vormittags frei", "N": "Nachmittags frei" };
 
             let html = `<table><thead><tr>
-                <th>Datum</th><th>Mitarbeitende</th><th>Typ</th><th>Grund</th><th>Bezahlt</th><th>Hinweis</th>
+                <th>Datum</th><th>Mitarbeitende</th><th>Abwesenheit</th><th>Grund</th><th>Bezahlt</th><th>Hinweis</th>
             </tr></thead><tbody>`;
 
             wuensche.forEach(w => {
                 const name = w.Mitarbeiter ? w.Mitarbeiter.name : 'Unbekannt';
-                const typTxt = typNamen[w.typ] || w.typ;
+                let typTxt = typNamen[w.typ] || w.typ;
+                // Uhrzeit-Präzisierung anzeigen, falls gesetzt
+                if (w.uhrzeit_von || w.uhrzeit_bis) {
+                    const von = w.uhrzeit_von || '–';
+                    const bis = w.uhrzeit_bis || '–';
+                    typTxt += `<br><small class="faint">${von}–${bis}</small>`;
+                }
                 const grundTxt = w.grund || '–';
                 const bezahltTxt = w.bezahlt ? '<span class="badge badge-ja">Ja</span>' : '<span class="badge badge-nein">Nein</span>';
 
