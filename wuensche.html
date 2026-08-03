@@ -31,7 +31,7 @@
     <header class="site-header">
         <div class="nav-inner">
             <a href="index.html" class="wordmark" aria-label="PEPP — Portal">
-                <img class="logo" src="assets/logo.webp" alt="PEPP" width="1692" height="438" loading="eager" decoding="async">
+                <img class="logo" src="assets/logo.webp" alt="PEPP" loading="eager" decoding="async">
             </a>
             <nav class="nav-links" aria-label="Hauptnavigation">
                 <a href="index.html">← Portal</a>
@@ -74,12 +74,14 @@
                     <small class="faint" style="margin-top: var(--space-1); display: block;">Lass das zweite Feld leer für einen einzelnen Tag.</small>
                 </div>
 
-                <div class="form-group"><label>Art der Abwesenheit</label>
-                    <select id="wunsch-typ" onchange="toggleGrund()">
-                        <option value="G">Ganzer Tag frei (z.B. Urlaub, Krank)</option>
-                        <option value="V">Nur Vormittags frei (Spätschicht möglich)</option>
-                        <option value="N">Nur Nachmittags frei (Frühschicht möglich)</option>
-                    </select>
+                <div class="form-group"><label>Uhrzeit der Abwesenheit (optional)</label>
+                    <div class="row" style="gap: var(--space-2);">
+                        <input type="time" id="wunsch-uhrzeit-von" style="flex:1;" placeholder="z.B. 10:00">
+                        <span class="faint">bis</span>
+                        <input type="time" id="wunsch-uhrzeit-bis" style="flex:1;" placeholder="z.B. 14:00">
+                        <button type="button" class="btn-small" onclick="document.getElementById('wunsch-uhrzeit-von').value=''; document.getElementById('wunsch-uhrzeit-bis').value='';">Ganzer Tag</button>
+                    </div>
+                    <small class="faint" style="margin-top: var(--space-1); display: block;">Beide Felder leer = ganzer Tag frei. Nur „von" oder „bis" = entsprechend halber Tag.</small>
                 </div>
 
                 <div class="form-group" id="grund-container">
@@ -135,9 +137,9 @@
 
         // --- Bezahl-Erkennung aus dem Grund-Text (EFZG-konform) ---
         // Liefert { bezahlt, kategorie } anhand von Schlagwörtern im Freitext.
-        // Nur relevant für typ === 'G'; V/N bleiben unbezahlt (andere Schichthälfte wird gearbeitet).
-        function bestimmeBezahlt(grund, typ) {
-            if (typ !== 'G') return { bezahlt: false, kategorie: 'SONSTIG' };
+        // Nur relevant für ganztägige Abwesenheit; Teilzeit bleibt unbezahlt.
+        function bestimmeBezahlt(grund, ganzerTag) {
+            if (!ganzerTag) return { bezahlt: false, kategorie: 'SONSTIG' };
             const g = (grund || '').toLowerCase();
             if (!g) return { bezahlt: false, kategorie: 'SONSTIG' };
 
@@ -151,13 +153,35 @@
             return { bezahlt: false, kategorie: 'SONSTIG' };
         }
 
+        // --- typ aus Uhrzeiten ableiten (Rückwärtskompatibel zum Algorithmus) ---
+        // G = ganzer Tag, V = vormittags (bis ~12:00 frei), N = nachmittags (ab ~13:00 frei).
+        // Zusätzlich uhrzeit_von/bis als Präzisierung für den Algorithmus.
+        function leseUhrzeitWunsch() {
+            const von = document.getElementById('wunsch-uhrzeit-von').value;
+            const bis = document.getElementById('wunsch-uhrzeit-bis').value;
+            let typ = 'G';
+            // Heuristik: nur „bis" gesetzt → vormittags frei; nur „von" gesetzt → nachmittags frei
+            if (!von && bis) typ = 'V';
+            else if (von && !bis) typ = 'N';
+            else if (von && bis) {
+                // beide gesetzt: je nach Mitte entscheiden; ab 13:00 → nachmittagsfrei
+                const bisStd = parseInt(bis.split(':')[0], 10);
+                const vonStd = parseInt(von.split(':')[0], 10);
+                if (vonStd >= 12) typ = 'N';
+                else if (bisStd <= 13) typ = 'V';
+                else typ = 'G';
+            }
+            return { typ, uhrzeit_von: von || null, uhrzeit_bis: bis || null };
+        }
+
         // Live-Hinweis unter dem Grund-Feld zeigen
         function updatePayHint() {
-            const typ = document.getElementById('wunsch-typ').value;
+            const { typ } = leseUhrzeitWunsch();
+            const ganzerTag = (typ === 'G');
             const grund = document.getElementById('wunsch-grund').value.trim();
             const hint = document.getElementById('pay-hint');
-            if (typ !== 'G') { hint.style.display = 'none'; return; }
-            const ergebnis = bestimmeBezahlt(grund, 'G');
+            if (!ganzerTag) { hint.style.display = 'none'; return; }
+            const ergebnis = bestimmeBezahlt(grund, true);
             if (!grund) { hint.style.display = 'none'; return; }
             hint.style.display = 'block';
             if (ergebnis.bezahlt) {
@@ -172,7 +196,6 @@
         }
 
         function toggleGrund() {
-            // Behalten für evtl. spätere UI-Logik; Bezahlt wird jetzt automatisch erkannt.
             updatePayHint();
         }
 
@@ -266,6 +289,12 @@
                 let badgeClass = wunsch.typ === 'G' ? (wunsch.bezahlt ? 'badge-ja' : 'badge-nein') : 'badge';
                 let typText = typNamen[wunsch.typ];
                 if (wunsch.typ === 'G') typText += wunsch.bezahlt ? ' (Bezahlt)' : ' (Unbezahlt)';
+                // Uhrzeit-Präzisierung anzeigen, falls gesetzt
+                if (wunsch.uhrzeit_von || wunsch.uhrzeit_bis) {
+                    const von = wunsch.uhrzeit_von || '–';
+                    const bis = wunsch.uhrzeit_bis || '–';
+                    typText += ` · ${von}–${bis}`;
+                }
 
                 let grundHtml = wunsch.grund ? `<div class="grund">📝 ${wunsch.grund}</div>` : '';
 
@@ -290,7 +319,8 @@
         async function wuenscheSpeichern() {
             const startDatumStr = document.getElementById('wunsch-datum-start').value;
             const endeDatumStr = document.getElementById('wunsch-datum-ende').value;
-            const typ = document.getElementById('wunsch-typ').value;
+            const { typ, uhrzeit_von, uhrzeit_bis } = leseUhrzeitWunsch();
+            const ganzerTag = (typ === 'G');
             const grundInput = document.getElementById('wunsch-grund').value.trim();
 
             const btn = document.getElementById('btn-speichern');
@@ -306,14 +336,14 @@
                 return zeigeStatus('Das Enddatum darf nicht vor dem Startdatum liegen!', false);
             }
 
-            // --- Bezahl-Status aus dem Grund ableiten (statt Selbstauskunft per Checkbox) ---
-            const ergebnis = bestimmeBezahlt(grundInput, typ);
+            // --- Bezahl-Status aus dem Grund ableiten (nur ganztägig relevant) ---
+            const ergebnis = bestimmeBezahlt(grundInput, ganzerTag);
             const bezahlt = ergebnis.bezahlt;
             // Kategorie im Grund hinterlegen, damit die Entscheidung später nachvollziehbar ist.
             const grund = grundInput ? `[${ergebnis.kategorie}] ${grundInput}` : `[${ergebnis.kategorie}]`;
 
-            // Transparenz: erkannten Bezahl-Status anzeigen
-            if (typ === 'G') {
+            // Transparenz: erkannten Bezahl-Status anzeigen (nur ganztägig relevant)
+            if (ganzerTag) {
                 const txt = bezahlt ? `Erkannt: bezahlt (${ergebnis.kategorie}).` : `Erkannt: unbezahlt (Sonstiges) – bei Urlaub/Krank bitte entsprechend eintragen.`;
                 zeigeStatus(txt, bezahlt);
             }
@@ -321,8 +351,8 @@
             btn.disabled = true;
             btn.innerText = "Prüfe...";
 
-            // --- URLAUBSSPERRE: EXTRA-Tage prüfen, nur bei ganztägiger Abwesenheit (G) ---
-            if (typ === 'G') {
+            // --- URLAUBSSPERRE: EXTRA-Tage prüfen, nur bei ganztägiger Abwesenheit ---
+            if (ganzerTag) {
                 // ISO-Strings der gesamten Spanne ermitteln (vermeidet JS-Zeitzonen-Fallen)
                 const spanneIso = [];
                 const cursor = new Date(startDatum);
@@ -382,6 +412,8 @@
                     mitarbeiter_id: aktuellerMitarbeiterId,
                     datum: datumString,
                     typ: typ,
+                    uhrzeit_von: uhrzeit_von,
+                    uhrzeit_bis: uhrzeit_bis,
                     grund: grund,
                     bezahlt: bezahlt
                 });
@@ -396,7 +428,7 @@
             // entfernt — der Tag wird zu KRANK (Urlaubstage gelten als nicht
             // genommen, BEEG-konform). Sonst: Duplikate vermeiden (upsert-Verhalten).
             const istKrankNeu = (grund || '').toLowerCase().includes('krank');
-            if (istKrankNeu && typ === 'G') {
+            if (istKrankNeu && ganzerTag) {
                 const daten = eintraege.map(e => e.datum);
                 await dbClient.from('Wuensche')
                     .delete()

@@ -231,6 +231,11 @@ small { font-size: var(--text-small); }
   width: auto;
   max-width: 100%;
   display: block;
+  /* Stabiles Seitenverhältnis verhindert Layout-Shift beim Laden
+     (Bild ist 1692x438 ≈ 3.86:1). Verzerrung/Flackern durch das
+     ursprüngliche width/height-Attribut wird so ausgeglichen. */
+  aspect-ratio: 1692 / 438;
+  object-fit: contain;
 }
 .nav-links {
   display: flex;

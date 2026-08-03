@@ -38,7 +38,7 @@
     <header class="site-header">
         <div class="nav-inner">
             <a href="index.html" class="wordmark" aria-label="PEPP — Portal">
-                <img class="logo" src="assets/logo.webp" alt="PEPP" width="1692" height="438" loading="eager" decoding="async">
+                <img class="logo" src="assets/logo.webp" alt="PEPP" loading="eager" decoding="async">
             </a>
             <nav class="nav-links" aria-label="Hauptnavigation">
                 <a href="index.html">← Portal</a>
@@ -99,12 +99,13 @@
             </div>
             <div class="form-group" style="margin:0;"><label>Datum</label><input type="date" id="w-datum"></div>
             <div class="form-group" style="margin:0;">
-                <label>Art</label>
-                <select id="w-typ">
-                    <option value="G">Ganzer Tag frei</option>
-                    <option value="V">Vormittags frei</option>
-                    <option value="N">Nachmittags frei</option>
-                </select>
+                <label>Uhrzeit (optional)</label>
+                <div class="row" style="gap: var(--space-2); margin:0;">
+                    <input type="time" id="w-uhrzeit-von" style="flex:1;" placeholder="von">
+                    <span class="faint" style="align-self:center;">bis</span>
+                    <input type="time" id="w-uhrzeit-bis" style="flex:1;" placeholder="bis">
+                </div>
+                <small class="faint" style="display:block; margin-top:2px;">Leer = ganzer Tag frei.</small>
             </div>
             <div class="form-group" style="margin:0;"><label>Grund (optional, „[KRANK]" = Krank)</label><input type="text" id="w-grund" placeholder="z.B. Urlaub"></div>
             <div class="form-group" style="margin:0; display:flex; align-items:center; gap:8px;">
@@ -509,19 +510,33 @@
         async function gfWunschEintragen() {
             const maId = document.getElementById('w-ma').value;
             const datum = document.getElementById('w-datum').value;
-            const typ = document.getElementById('w-typ').value;
+            const uhrzeit_von = document.getElementById('w-uhrzeit-von').value || null;
+            const uhrzeit_bis = document.getElementById('w-uhrzeit-bis').value || null;
             const grund = document.getElementById('w-grund').value.trim();
             const bezahlt = document.getElementById('w-bezahlt').checked;
             const statusEl = document.getElementById('w-status');
             if (!maId) return zeigeStatus('w-status', 'Bitte eine/n Mitarbeiter/in wählen.', false);
             if (!datum) return zeigeStatus('w-status', 'Bitte ein Datum wählen.', false);
+            // typ aus Uhrzeiten ableiten (kompatibel zum Algorithmus)
+            let typ = 'G';
+            if (!uhrzeit_von && uhrzeit_bis) typ = 'V';
+            else if (uhrzeit_von && !uhrzeit_bis) typ = 'N';
+            else if (uhrzeit_von && uhrzeit_bis) {
+                const bisStd = parseInt(uhrzeit_bis.split(':')[0], 10);
+                const vonStd = parseInt(uhrzeit_von.split(':')[0], 10);
+                if (vonStd >= 12) typ = 'N';
+                else if (bisStd <= 13) typ = 'V';
+                else typ = 'G';
+            }
             const { error } = await dbClient.from('Wuensche').insert([{
-                mitarbeiter_id: maId, datum, typ, grund: grund || null, bezahlt
+                mitarbeiter_id: maId, datum, typ, uhrzeit_von, uhrzeit_bis, grund: grund || null, bezahlt
             }]);
             if (error) return zeigeStatus('w-status', 'Fehler: ' + error.message, false);
             zeigeStatus('w-status', '✅ Eingetragen!', true);
             // Formular zurücksetzen
             document.getElementById('w-datum').value = '';
+            document.getElementById('w-uhrzeit-von').value = '';
+            document.getElementById('w-uhrzeit-bis').value = '';
             document.getElementById('w-grund').value = '';
             ladeWuensche();
         }

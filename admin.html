@@ -40,7 +40,7 @@
     <header class="site-header">
         <div class="nav-inner">
             <a href="index.html" class="wordmark" aria-label="PEPP — Portal">
-                <img class="logo" src="assets/logo.webp" alt="PEPP" width="1692" height="438" loading="eager" decoding="async">
+                <img class="logo" src="assets/logo.webp" alt="PEPP" loading="eager" decoding="async">
             </a>
             <nav class="nav-links" aria-label="Hauptnavigation">
                 <a href="index.html">← Portal</a>
@@ -251,6 +251,40 @@
             };
             const schichtStunden = { "VOLL": 8.0, "NACHMITTAG": 5.5, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "FLEXIBEL": 5.0, "NOTFALL": 5.0 };
 
+            // Schicht-Zeit-Spannen (Minuten seit Mitternacht) für die feine
+            // Wunsch-Überlappung. Wenn ein Wunsch uhrzeit_von/bis gesetzt hat,
+            // wird nur blockiert, wenn die Schicht-Spanne mit der Wunsch-Spanne
+            // überlappt (statt grob nach typ G/V/N).
+            const schichtSpanne = {
+                "VOLL": [600, 1110],        // 10:00–18:30
+                "SAMSTAG": [600, 1110],     // 10:00–18:30
+                "SAMSTAG_KURZ": [720, 1080],// 12:00–18:00
+                "NACHMITTAG": [780, 1110],  // 13:00–18:30
+                "FLEXIBEL": [600, 900]      // 10:00–15:00
+            };
+            const hm2min = (hm) => { if (!hm) return null; const [h,m] = hm.split(':').map(Number); return h*60 + (m||0); };
+            // Blockiert der Wunsch diese Schicht? (fein per Uhrzeit-Überlappung, Fallback G/V/N)
+            const wunschBlockiert = (wunschHeute, code) => {
+                if (!wunschHeute) return false;
+                // Feine Uhrzeit-Überlappung, falls Wunsch-Zeiten gesetzt
+                const wVon = hm2min(wunschHeute.uhrzeit_von);
+                const wBis = hm2min(wunschHeute.uhrzeit_bis);
+                const span = schichtSpanne[code];
+                if ((wVon !== null || wBis !== null) && span) {
+                    const sVon = span[0], sBis = span[1];
+                    // Wunsch-Spanne: nur „von" = ab da frei; nur „bis" = bis dahin frei; beide = genau diese Spanne
+                    let aVon = (wVon !== null) ? wVon : 0;
+                    let aBis = (wBis !== null) ? wBis : 24*60;
+                    // Überlappung?
+                    return aVon < sBis && aBis > sVon;
+                }
+                // Fallback: grobe G/V/N-Logik (alte Daten ohne Uhrzeiten)
+                if (wunschHeute.typ === "G") return true;
+                if (wunschHeute.typ === "V" && (code === "VOLL" || code === "FLEXIBEL" || code === "SAMSTAG" || code === "SAMSTAG_KURZ")) return true;
+                if (wunschHeute.typ === "N" && (code === "VOLL" || code === "NACHMITTAG" || code === "SAMSTAG" || code === "SAMSTAG_KURZ")) return true;
+                return false;
+            };
+
             // ---------- Planungs-Konfiguration (GF einstellbar) ----------
             // Max. Arbeitstage am Stück. §3 ArbZG: Werktag = Mo–Sa, d.h. gesetzlich
             // sind bis zu 6 Werktage zulässig, danach ein Ruhetag. GF kann hier
@@ -422,11 +456,7 @@
                             return;
                         }
                         // Wunsch blockt diese Schicht? → gar nicht eintragen
-                        if (wunschHeute) {
-                            if (wunschHeute.typ === "G") return;
-                            if (wunschHeute.typ === "V" && (code === "VOLL" || code === "FLEXIBEL" || code === "SAMSTAG" || code === "SAMSTAG_KURZ")) return;
-                            if (wunschHeute.typ === "N" && (code === "VOLL" || code === "NACHMITTAG" || code === "SAMSTAG" || code === "SAMSTAG_KURZ")) return;
-                        }
+                        if (wunschHeute && wunschBlockiert(wunschHeute, code)) return;
                         // Max-Tage-am-Stück-Regel (ArbZG-konform, GF-konfigurierbar)
                         if (aufeinanderfolgend[ma.id] >= MAX_TAGE_AM_STUECK) return;
                         fertigerPlan.push({ datum: datumStr, schicht_code: code, mitarbeiter_id: ma.id });
