@@ -139,8 +139,8 @@
         const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdmZ2l3YWpoZG1kYnlna29paHd5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMwODQ3NjcsImV4cCI6MjA5ODY2MDc2N30.jOs1S4gHjiFvUjVsfoSzzCToFAclHcZvwNw0qu43BB8';
         const dbClient = supabase.createClient(supabaseUrl, supabaseKey);
 
-        const zeiten = { "VOLL": "10:00 - 18:30", "SAMSTAG": "10:00 - 18:30", "SAMSTAG_KURZ": "12:00 - 18:00", "NACHMITTAG": "13:00 - 18:30", "FLEXIBEL": "10:00 - 15:00", "NOTFALL": "Joker", "FEIERTAG": "Bezahlt Frei", "URLAUB": "Bezahlt Frei (Urlaub)", "KRANK": "Bezahlt Frei (Krank)", "GLEITZEIT": "Gleitzeit (Frei)" };
-        const stundenWerte = { "VOLL": 8.0, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "NACHMITTAG": 5.5, "FLEXIBEL": 5.0, "NOTFALL": 5.0, "FEIERTAG": 8.0, "URLAUB": 8.0, "KRANK": 8.0, "GLEITZEIT": 0 };
+        const zeiten = { "VOLL": "10:00 - 18:30", "SAMSTAG": "10:00 - 18:30", "SAMSTAG_KURZ": "12:00 - 18:00", "NACHMITTAG": "13:00 - 18:30", "FLEXIBEL": "10:00 - 15:00", "NOTFALL": "Joker", "FEIERTAG": "Bezahlt Frei", "URLAUB": "Bezahlt Frei (Urlaub)", "KRANK": "Bezahlt Frei (Krank)", "GLEITZEIT": "Gleitzeit (Frei)", "SONDER": "Sonderaufgabe" };
+        const stundenWerte = { "VOLL": 8.0, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "NACHMITTAG": 5.5, "FLEXIBEL": 5.0, "NOTFALL": 5.0, "FEIERTAG": 8.0, "URLAUB": 8.0, "KRANK": 8.0, "GLEITZEIT": 0, "SONDER": 0 };
 
         // std_ignorieren-MA (z.B. Heike, Eva & Alfons = Reserve) zählen nicht im
         // Plan-Konto. Liefert true, wenn der MA laut Wochenmuster von der
@@ -154,8 +154,40 @@
         }
         const wochenTageNamen = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
         let aktuellerMitarbeiterId = null;
+        let aktuelleMandantId = null;     // RLS: Mandant des eingeloggten MAs
+        let aktuelleFilialeId = null;     // RLS: Filiale des eingeloggten MAs
         let darfUeberstunden = true;
         let meinUeberstundenKonto = 0; // Aktuelles Gleitzeitkonto (für Guard bei Gleitzeit-Antrag)
+
+        // ---------- Brand-Design-Profil (mandantenfähige Kalenderfarben) ----------
+        // Fällt zurück auf den PEPP-Standard, falls kein Profil in Supabase liegt.
+        const PEPP_STANDARD_DESIGN = {
+            farb_arbeit: "#9bc2e6", farb_urlaub_krank: "#a9d08e",
+            farb_gleitzeit: "#d0cece", farb_feiertag: "#a9d08e",
+            farb_titelzeile: "#107c41", farb_header: "#f3f2f1",
+            firmenname: null, logo_url: null, legende_sichtbar: true
+        };
+        let brandDesign = { ...PEPP_STANDARD_DESIGN };
+        async function ladeBrandDesign() {
+            if (!aktuelleMandantId) return;
+            try {
+                const { data } = await dbClient.from('BrandProfile')
+                    .select('*').eq('mandant_id', aktuelleMandantId).maybeSingle();
+                if (data) {
+                    brandDesign = {
+                        farb_arbeit:       data.farb_arbeit       || PEPP_STANDARD_DESIGN.farb_arbeit,
+                        farb_urlaub_krank: data.farb_urlaub_krank || PEPP_STANDARD_DESIGN.farb_urlaub_krank,
+                        farb_gleitzeit:    data.farb_gleitzeit    || PEPP_STANDARD_DESIGN.farb_gleitzeit,
+                        farb_feiertag:     data.farb_feiertag     || PEPP_STANDARD_DESIGN.farb_feiertag,
+                        farb_titelzeile:   data.farb_titelzeile   || PEPP_STANDARD_DESIGN.farb_titelzeile,
+                        farb_header:       data.farb_header       || PEPP_STANDARD_DESIGN.farb_header,
+                        firmenname:        data.firmenname        || null,
+                        logo_url:          data.logo_url          || null,
+                        legende_sichtbar:  data.legende_sichtbar !== false
+                    };
+                }
+            } catch (e) { /* Tabelle noch nicht angelegt → Standard greift */ }
+        }
 
         let anzeigeMonat = new Date().getMonth() + 1;
         let anzeigeJahr = new Date().getFullYear();
@@ -309,7 +341,12 @@
             if (!maRecord) { showAlert('Login-Fehler: Keine Daten gefunden.'); return; }
 
             aktuellerMitarbeiterId = maRecord.id;
-            // Falls darf_ueberstunden in der DB noch nicht existiert, gehen wir von true aus
+            // Mandant/Filiale aus dem MA-Datensatz (für RLS-konforme Inserts)
+            aktuelleMandantId = maRecord.mandant_id || null;
+            aktuelleFilialeId = maRecord.filiale_id || null;
+            // Brand-Design des Mandanten laden (Fallback: PEPP-Standard)
+            await ladeBrandDesign();
+            // Falls darf_ueberstunden in der DB noch nicht existiert, gehen wir von true als Fallback aus
             darfUeberstunden = maRecord.darf_ueberstunden !== undefined ? maRecord.darf_ueberstunden : true;
 
             document.getElementById('willkommen-text').innerText = `Hallo, ${maRecord.name}! 👋`;
@@ -440,14 +477,15 @@
             }
 
             const wochen = berechneWochen(anzeigeJahr, anzeigeMonat, events);
-            const kuerzel = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "SAMSTAG_KURZ": "12-18", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)", "URLAUB": "Urlaub", "KRANK": "Krank", "GLEITZEIT": "Gleitzeit" };
-            const stunden = { "VOLL": "8,0", "SAMSTAG": "8,0", "SAMSTAG_KURZ": "6,0", "NACHMITTAG": "5,5", "FLEXIBEL": "5,0", "NOTFALL": "5,0", "URLAUB": null, "KRANK": null, "GLEITZEIT": null };
+            const kuerzel = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "SAMSTAG_KURZ": "12-18", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)", "URLAUB": "Urlaub", "KRANK": "Krank", "GLEITZEIT": "Gleitzeit", "SONDER": "Sonder" };
+            const stunden = { "VOLL": "8,0", "SAMSTAG": "8,0", "SAMSTAG_KURZ": "6,0", "NACHMITTAG": "5,5", "FLEXIBEL": "5,0", "NOTFALL": "5,0", "URLAUB": null, "KRANK": null, "GLEITZEIT": null, "SONDER": null };
             // Farben passend zur PEP-Vorlage (aus PDF extrahiert)
             const farben = {
-                "URLAUB": "#9bc2e6",          // blau
-                "KRANK": "#a9d08e",           // grün
-                "FEIERTAG": "#a9d08e",        // grün
-                "GLEITZEIT": "#d0cece"        // grau
+                "URLAUB": brandDesign.farb_urlaub_krank,   // grün (oder Mandanten-Farbe)
+                "KRANK": brandDesign.farb_urlaub_krank,    // grün
+                "FEIERTAG": brandDesign.farb_feiertag,     // grün
+                "GLEITZEIT": brandDesign.farb_gleitzeit,   // grau
+                "SONDER": "#ece8e5"                        // hellgrau (zählt nicht)
             };
 
             let html = '<div class="excel-container"><table class="excel-table">';
@@ -556,10 +594,10 @@
         }
 
         // Gemeinsame Maps für beide Exporte
-        const EXPORT_KUERZEL = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "SAMSTAG_KURZ": "12-18", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)", "URLAUB": "U", "KRANK": "K", "FEIERTAG": "F", "GLEITZEIT": "GL" };
-        const EXPORT_STUNDEN = { "VOLL": "8,0", "SAMSTAG": "8,0", "SAMSTAG_KURZ": "6,0", "NACHMITTAG": "5,5", "FLEXIBEL": "5,0", "NOTFALL": "5,0", "URLAUB": "8,0", "KRANK": "8,0", "FEIERTAG": "8,0", "GLEITZEIT": "0,0" };
-        const EXPORT_STUNDEN_ZAHL = { "VOLL": 8.0, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "NACHMITTAG": 5.5, "FLEXIBEL": 5.0, "NOTFALL": 5.0, "URLAUB": 8.0, "KRANK": 8.0, "FEIERTAG": 8.0, "GLEITZEIT": 0 };
-        const EXPORT_FARBEN = { "VOLL": "#9bc2e6", "SAMSTAG": "#9bc2e6", "SAMSTAG_KURZ": "#9bc2e6", "NACHMITTAG": "#9bc2e6", "FLEXIBEL": "#9bc2e6", "NOTFALL": "#9bc2e6", "URLAUB": "#a9d08e", "KRANK": "#a9d08e", "FEIERTAG": "#a9d08e", "GLEITZEIT": "#d0cece" };
+        const EXPORT_KUERZEL = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "SAMSTAG_KURZ": "12-18", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)", "URLAUB": "U", "KRANK": "K", "FEIERTAG": "F", "GLEITZEIT": "GL", "SONDER": "SO" };
+        const EXPORT_STUNDEN = { "VOLL": "8,0", "SAMSTAG": "8,0", "SAMSTAG_KURZ": "6,0", "NACHMITTAG": "5,5", "FLEXIBEL": "5,0", "NOTFALL": "5,0", "URLAUB": "8,0", "KRANK": "8,0", "FEIERTAG": "8,0", "GLEITZEIT": "0,0", "SONDER": "0,0" };
+        const EXPORT_STUNDEN_ZAHL = { "VOLL": 8.0, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "NACHMITTAG": 5.5, "FLEXIBEL": 5.0, "NOTFALL": 5.0, "URLAUB": 8.0, "KRANK": 8.0, "FEIERTAG": 8.0, "GLEITZEIT": 0, "SONDER": 0 };
+        const EXPORT_FARBEN = { "VOLL": "#9bc2e6", "SAMSTAG": "#9bc2e6", "SAMSTAG_KURZ": "#9bc2e6", "NACHMITTAG": "#9bc2e6", "FLEXIBEL": "#9bc2e6", "NOTFALL": "#9bc2e6", "URLAUB": "#a9d08e", "KRANK": "#a9d08e", "FEIERTAG": "#a9d08e", "GLEITZEIT": "#d0cece", "SONDER": "#d0cece" };
         const EXPORT_WT = ["SO", "MO", "DI", "MI", "DO", "FR", "SA"];
         const EXPORT_MONATE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
         const EXPORT_MONATE_KURZ = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
@@ -898,7 +936,7 @@
 
         function schichtAbgeben(datum, schicht_code) {
             showConfirm("Möchtest du diese Schicht wirklich freigeben?\nDu bleibst dafür verantwortlich, bis die Chefin einen Tausch genehmigt!", async () => {
-                const { error } = await dbClient.from('Schicht_Anfragen').insert([{ datum: datum, schicht_code: schicht_code, von_mitarbeiter_id: aktuellerMitarbeiterId, typ: 'TAUSCH', status: 'OFFEN' }]);
+                const { error } = await dbClient.from('Schicht_Anfragen').insert([{ datum: datum, schicht_code: schicht_code, von_mitarbeiter_id: aktuellerMitarbeiterId, typ: 'TAUSCH', status: 'OFFEN', mandant_id: aktuelleMandantId }]);
                 if (error) showAlert("Fehler: " + error.message);
                 else ladeMeinPlan();
             });

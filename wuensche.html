@@ -111,6 +111,7 @@
 
         const typNamen = { "G": "Ganzer Tag frei", "V": "Vormittags frei", "N": "Nachmittags frei" };
         let aktuellerMitarbeiterId = null;
+        let aktuelleMandantId = null;   // RLS: Mandant des eingeloggten MAs
 
         document.addEventListener("DOMContentLoaded", checkSession);
 
@@ -249,6 +250,7 @@
                 return;
             }
             aktuellerMitarbeiterId = resMa.data.id;
+            aktuelleMandantId = resMa.data.mandant_id || null;
             document.getElementById('willkommen-text').innerText = `Hallo, ${resMa.data.name}!`;
 
             // Setze Startdatum auf heute
@@ -415,7 +417,8 @@
                     uhrzeit_von: uhrzeit_von,
                     uhrzeit_bis: uhrzeit_bis,
                     grund: grund,
-                    bezahlt: bezahlt
+                    bezahlt: bezahlt,
+                    mandant_id: aktuelleMandantId
                 });
 
                 // Gehe zum nächsten Tag

@@ -10,6 +10,60 @@
 
 ---
 
+## Block 0 — Wunsch-Uhrzeiten (unabhängig, als Erstes ausführen)
+
+Der Code schreibt seit dem Umbau auf freie Uhrzeiten die Spalten
+`uhrzeit_von` / `uhrzeit_bis` in die Tabelle `Wuensche`. Diese müssen in
+Supabase angelegt werden, sonst schlägt das Eintragen fehl.
+
+```sql
+ALTER TABLE "Wuensche" ADD COLUMN uhrzeit_von time;
+ALTER TABLE "Wuensche" ADD COLUMN uhrzeit_bis   time;
+```
+
+Beide optional (nullable). Alte Wünsche ohne Uhrzeiten bleiben funktional — der
+Algorithmus fällt darauf auf die `typ`-Logik (G/V/N) zurück.
+
+---
+
+## Block 0b — Brand-Design-Profil (für mandantenfähige Kalender-Farben)
+
+Das Brand-Design-Profil steuert, wie der Kalender pro Firma aussieht (Farben,
+Legende, Firmenname/Logo). Hat eine Firma kein Profil, greift der PEPP-Standard.
+
+```sql
+CREATE TABLE "BrandProfile" (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  mandant_id    uuid UNIQUE REFERENCES "Mandanten"(id) ON DELETE CASCADE,
+  -- Farbpalette (HEX). NULL = PEPP-Standard greift.
+  farb_arbeit       text,
+  farb_urlaub_krank text,
+  farb_gleitzeit    text,
+  farb_feiertag     text,
+  farb_titelzeile   text,
+  farb_header       text,
+  -- Branding (optional)
+  logo_url          text,
+  firmenname        text,
+  legende_sichtbar  boolean DEFAULT true,
+  created_at        timestamptz DEFAULT now()
+);
+
+-- Optional: RLS für BrandProfile (nur der eigene Mandant sichtbar)
+ALTER TABLE "BrandProfile" ENABLE ROW LEVEL SECURITY;
+CREATE POLICY iso_brand ON "BrandProfile" FOR ALL
+  USING (mandant_id = public.mandant_id())
+  WITH CHECK (mandant_id = public.mandant_id());
+```
+
+PEPP-Standard-Fallback (vom Code geliefert, muss NICHT in der DB stehen):
+Arbeit `#9bc2e6`, Urlaub/Krank `#a9d08e`, Gleitzeit `#d0cece`, Feiertag `#a9d08e`,
+Titelzeile `#107c41`, Header `#f3f2f1`.
+
+
+
+---
+
 ## Block 1 — Neue Tabellen anlegen (Schema erweitern)
 
 ```sql

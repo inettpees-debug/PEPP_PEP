@@ -100,6 +100,17 @@
 
         const gutschriftBeiFeiertag = true;
 
+        // Mandant/Filiale des eingeloggten GF-Users (für RLS-konforme Inserts)
+        let aktuelleMandantId = null;
+        let aktuelleFilialeId = null;
+        async function ladeMandantContext() {
+            const { data: { session } } = await dbClient.auth.getSession();
+            if (!session) return;
+            const { data } = await dbClient.from('user_mandant')
+                .select('mandant_id, filiale_id').eq('user_id', session.user.id).single();
+            if (data) { aktuelleMandantId = data.mandant_id; aktuelleFilialeId = data.filiale_id; }
+        }
+
         // Aktuell angezeigter Monat (für Prev/Next-Navigation)
         let anzeigeMonat = new Date().getMonth() + 1;
         let anzeigeJahr = new Date().getFullYear();
@@ -136,6 +147,7 @@
         async function checkSession() {
             const { data, error } = await dbClient.auth.getSession();
             if (data.session) {
+                await ladeMandantContext(); // RLS: Mandant/Filiale für Inserts holen
                 zeigeDashboard();
             } else {
                 document.getElementById('login-view').style.display = 'block';
@@ -377,7 +389,7 @@
             // Diese Slots gelten als belegt: Phase 0 überspringt sie, Phase 2 sieht sie als abgedeckt.
             // Seed-Stunden zählen toward KW-/Monats-Tracker, damit das Soll-Stunden-Limit stimmt.
             const gesperrteTage = new Set(); // "mid-iso" für Tage, die der MA schon eingetragen hat
-            const seedStunden = { "VOLL": 8.0, "NACHMITTAG": 5.5, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "FLEXIBEL": 5.0, "NOTFALL": 5.0, "URLAUB": 8.0, "KRANK": 8.0, "FEIERTAG": 8.0, "GLEITZEIT": 0 };
+            const seedStunden = { "VOLL": 8.0, "NACHMITTAG": 5.5, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "FLEXIBEL": 5.0, "NOTFALL": 5.0, "URLAUB": 8.0, "KRANK": 8.0, "FEIERTAG": 8.0, "GLEITZEIT": 0, "SONDER": 0 };
             bestehendeEintraege.forEach(e => {
                 fertigerPlan.push({ datum: e.datum, schicht_code: e.schicht_code, mitarbeiter_id: e.mitarbeiter_id });
                 gesperrteTage.add(`${e.mitarbeiter_id}-${e.datum}`);
@@ -568,6 +580,22 @@
                 const wtName = wochentageNamen[wochentagZahl];
                 const istReserve = mu.springer || mu.std_ignorieren;
                 if (!istReserve && mu.schichten[wtName] === undefined) return false;
+                // Profil-Eligibility: ein MA bekommt nur Schichten, die zu seinem
+                // schicht_profil passen (VOLL-MA bekommt keine NACHMITTAG, etc.).
+                // Reserve (Springer/std_ignorieren) darf alles übernehmen — sie sind
+                // genau dafür da, flexible Lücken zu füllen.
+                if (!istReserve && ma.schicht_profil) {
+                    const p = ma.schicht_profil;
+                    const erlaubtFuerProfil = {
+                        "VOLL":        ["VOLL", "SAMSTAG", "SAMSTAG_KURZ", "FLEXIBEL", "NOTFALL"],
+                        "NACHMITTAG":  ["NACHMITTAG", "SAMSTAG_KURZ", "NOTFALL"],
+                        "FLEXIBEL":    ["FLEXIBEL", "VOLL", "SAMSTAG", "SAMSTAG_KURZ", "NOTFALL"],
+                        "SAMSTAG":     ["SAMSTAG", "SAMSTAG_KURZ", "VOLL", "NOTFALL"],
+                        "SAMSTAG_KURZ":["SAMSTAG_KURZ", "SAMSTAG", "NOTFALL"]
+                    };
+                    const erlaubt = erlaubtFuerProfil[p];
+                    if (erlaubt && !erlaubt.includes(code)) return false;
+                }
                 // samstage_max respektieren (für MAs mit cap)
                 if (wochentagZahl === 6 && imZielmonat && samstageImMonat[ma.id] >= mu.samstage_max) return false;
                 // Minijob-Limit 41,5h/Monat
@@ -923,8 +951,8 @@
                 return;
             }
 
-            const farben = { "VOLL": "#e6f7ff", "SAMSTAG": "#fffbe6", "SAMSTAG_KURZ": "#ffe8cc", "NACHMITTAG": "#f6ffed", "FLEXIBEL": "#f9f0ff", "FEIERTAG": "#e6f7ff", "NOTFALL": "#fff0f6", "URLAUB": "#e6f7ff", "KRANK": "#e6f7ff", "GLEITZEIT": "#e2d9f3" };
-            const stundenMap = { "VOLL": 8.0, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "NACHMITTAG": 5.5, "FLEXIBEL": 5.0, "NOTFALL": 5.0, "URLAUB": 8.0, "KRANK": 8.0, "FEIERTAG": 8.0, "GLEITZEIT": 0 };
+            const farben = { "VOLL": "#e6f7ff", "SAMSTAG": "#fffbe6", "SAMSTAG_KURZ": "#ffe8cc", "NACHMITTAG": "#f6ffed", "FLEXIBEL": "#f9f0ff", "FEIERTAG": "#e6f7ff", "NOTFALL": "#fff0f6", "URLAUB": "#e6f7ff", "KRANK": "#e6f7ff", "GLEITZEIT": "#e2d9f3", "SONDER": "#ece8e5" };
+            const stundenMap = { "VOLL": 8.0, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "NACHMITTAG": 5.5, "FLEXIBEL": 5.0, "NOTFALL": 5.0, "URLAUB": 8.0, "KRANK": 8.0, "FEIERTAG": 8.0, "GLEITZEIT": 0, "SONDER": 0 };
             const schichtOptionen = [
                 { v: "", label: "–" },
                 { v: "VOLL", label: "10:00–18:30 (8,0h)" },
@@ -933,6 +961,7 @@
                 { v: "SAMSTAG_KURZ", label: "Sa 12:00–18:00 (6,0h)" },
                 { v: "FLEXIBEL", label: "10:00–15:00 (5,0h)" },
                 { v: "NOTFALL", label: "Joker" },
+                { v: "SONDER", label: "Sonderaufgabe (Pause/ORDER, zählt nicht)" },
                 { v: "FEIERTAG", label: "Frei (Feiertag, bezahlt)" },
                 { v: "URLAUB", label: "Urlaub (bezahlt)" },
                 { v: "KRANK", label: "Krank (bezahlt)" }
@@ -1076,7 +1105,7 @@
                     // MA-ID (UUID) enthält Bindestriche → nicht über indexOf splitten!
                     const datumStr = key.slice(-10);
                     const mid = key.slice(0, key.length - 11);
-                    return { mitarbeiter_id: mid, datum: datumStr, schicht_code: code };
+                    return { mitarbeiter_id: mid, datum: datumStr, schicht_code: code, mandant_id: aktuelleMandantId, filiale_id: aktuelleFilialeId };
                 });
 
                 // DIFF-BASIERTER MERGE: bestehende Einträge laden und nur Abweichungen schreiben.
@@ -1177,8 +1206,8 @@
             exportMitarbeiter = mitarbeiter; exportEvents = events;
             exportMonat = monat; exportJahr = jahr;
 
-            const kuerzel = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "SAMSTAG_KURZ": "12-18", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)", "URLAUB": "Urlaub", "KRANK": "Krank", "GLEITZEIT": "Gleitzeit" };
-            const stunden = { "VOLL": "8,0", "SAMSTAG": "8,0", "SAMSTAG_KURZ": "6,0", "NACHMITTAG": "5,5", "FLEXIBEL": "5,0", "NOTFALL": "5,0", "URLAUB": "8,0", "KRANK": "8,0", "GLEITZEIT": "0,0" };
+            const kuerzel = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "SAMSTAG_KURZ": "12-18", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)", "URLAUB": "Urlaub", "KRANK": "Krank", "GLEITZEIT": "Gleitzeit", "SONDER": "Sonder" };
+            const stunden = { "VOLL": "8,0", "SAMSTAG": "8,0", "SAMSTAG_KURZ": "6,0", "NACHMITTAG": "5,5", "FLEXIBEL": "5,0", "NOTFALL": "5,0", "URLAUB": "8,0", "KRANK": "8,0", "GLEITZEIT": "0,0", "SONDER": "0,0" };
 
             // Nav-Leiste
             const navHtml = `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">

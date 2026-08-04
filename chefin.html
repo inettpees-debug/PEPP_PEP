@@ -107,11 +107,7 @@
                 </div>
                 <small class="faint" style="display:block; margin-top:2px;">Leer = ganzer Tag frei.</small>
             </div>
-            <div class="form-group" style="margin:0;"><label>Grund (optional, „[KRANK]" = Krank)</label><input type="text" id="w-grund" placeholder="z.B. Urlaub"></div>
-            <div class="form-group" style="margin:0; display:flex; align-items:center; gap:8px;">
-                <input type="checkbox" id="w-bezahlt" style="width:auto; transform:scale(1.3); margin:0;" checked>
-                <label for="w-bezahlt" style="margin:0; font-weight:normal; cursor:pointer;">Bezahlt</label>
-            </div>
+            <div class="form-group" style="margin:0;"><label>Grund <small class="faint" style="font-weight:normal;">(„Urlaub", „Krank", „Arzttermin" wird automatisch erkannt)</small></label><input type="text" id="w-grund" placeholder="z.B. Urlaub"></div>
         </div>
         <button onclick="gfWunschEintragen()" style="width:auto; display:inline-flex;">➕ Für Team eintragen</button>
         <div id="w-status" class="status-msg"></div>
@@ -166,6 +162,10 @@
                 <input type="checkbox" id="ma-springer" style="width:auto; transform:scale(1.3); margin:0;">
                 <label for="ma-springer" style="margin:0; font-weight:normal; cursor:pointer;">Springer (füllt Lücken)</label>
             </div>
+            <div class="form-group" style="grid-column: 1 / -1;">
+                <label>Räume / Bereiche <small class="faint" style="font-weight:normal;">(in welchen Bereichen arbeitet diese Person?)</small></label>
+                <div id="ma-bereiche" style="display:flex; flex-wrap:wrap; gap:8px; margin-top:8px;"></div>
+            </div>
         </div>
         <button onclick="mitarbeiterSpeichern()">➕ Mitarbeiter anlegen</button>
         <div id="ma-status" class="status-msg"></div>
@@ -206,7 +206,7 @@
         const dbClient = supabase.createClient(supabaseUrl, supabaseKey);
 
         // Lookup-Listen für die Anzeige
-        const schichtNamen = { "VOLL": "Voll (10-18:30)", "NACHMITTAG": "Nachmittag (13-18:30)", "SAMSTAG": "Samstag (10-18:30)", "SAMSTAG_KURZ": "Samstag-Kurz (12-18)", "FLEXIBEL": "Flexibel (10-15)", "NOTFALL": "Joker", "FEIERTAG": "Frei/Feiertag" };
+        const schichtNamen = { "VOLL": "Voll (10-18:30)", "NACHMITTAG": "Nachmittag (13-18:30)", "SAMSTAG": "Samstag (10-18:30)", "SAMSTAG_KURZ": "Samstag-Kurz (12-18)", "FLEXIBEL": "Flexibel (10-15)", "NOTFALL": "Joker", "FEIERTAG": "Frei/Feiertag", "SONDER": "Sonderaufgabe" };
         const kategorieNamen = { "GESCHLOSSEN": "Geschlossen", "OFFEN_SO": "Offen (Sonntag)", "INFO": "Info", "EXTRA": "Extra Bedarf" };
 
         document.addEventListener("DOMContentLoaded", checkSession);
@@ -287,11 +287,62 @@
 
         async function logout() { await dbClient.auth.signOut(); location.reload(); }
 
-        function zeigeDashboard() {
+        // Mandant/Filiale des eingeloggten GF-Users (für RLS-konforme Inserts)
+        let aktuelleMandantId = null;
+        let aktuelleFilialeId = null;
+
+        async function ladeMandantContext() {
+            const { data: { session } } = await dbClient.auth.getSession();
+            if (!session) return;
+            const { data } = await dbClient.from('user_mandant')
+                .select('mandant_id, filiale_id').eq('user_id', session.user.id).single();
+            if (data) { aktuelleMandantId = data.mandant_id; aktuelleFilialeId = data.filiale_id; }
+        }
+
+        async function zeigeDashboard() {
             document.getElementById('login-view').style.display = 'none';
             document.getElementById('dashboard-view').style.display = 'block';
+            await ladeMandantContext(); // RLS: Mandant/Filiale für alle Inserts holen
+            await ladeBereiche();       // Räume für MA-Zuweisung laden
             renderMusterGrid({});
             ladeMitarbeiter(); ladeEvents(); ladeAnfragen(); ladeWuensche();
+        }
+
+        // ---------- Räume / Bereiche ----------
+        let alleBereiche = []; // [{id, name, farbe}]
+        async function ladeBereiche() {
+            const { data } = await dbClient.from('Bereiche').select('id, name, farbe');
+            alleBereiche = data || [];
+            renderBereichCheckboxen();
+        }
+        function renderBereichCheckboxen(SelektierteIds = []) {
+            const div = document.getElementById('ma-bereiche');
+            if (!div) return;
+            if (alleBereiche.length === 0) {
+                div.innerHTML = '<small class="faint">Noch keine Bereiche angelegt.</small>';
+                return;
+            }
+            div.innerHTML = alleBereiche.map(b => {
+                const checked = SelektierteIds.includes(b.id) ? 'checked' : '';
+                return `<label style="display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border:1px solid var(--color-border); border-radius:999px; cursor:pointer; font-weight:normal;">
+                    <input type="checkbox" class="ma-bereich-cb" value="${b.id}" ${checked} style="margin:0;">
+                    ${b.name}
+                </label>`;
+            }).join('');
+        }
+        function leseAusgewaehlteBereiche() {
+            return Array.from(document.querySelectorAll('.ma-bereich-cb:checked')).map(cb => cb.value);
+        }
+        async function speichereMABereiche(maId, bereichIds) {
+            // Alt-Zuordnungen löschen, dann neu anlegen
+            await dbClient.from('Mitarbeiter_Bereiche').delete().eq('mitarbeiter_id', maId);
+            if (bereichIds.length === 0) return;
+            const rows = bereichIds.map(bid => ({ mitarbeiter_id: maId, bereich_id: bid, mandant_id: aktuelleMandantId }));
+            await dbClient.from('Mitarbeiter_Bereiche').insert(rows);
+        }
+        async function ladeMABereiche(maId) {
+            const { data } = await dbClient.from('Mitarbeiter_Bereiche').select('bereich_id').eq('mitarbeiter_id', maId);
+            return (data || []).map(r => r.bereich_id);
         }
 
         // --- Hilfsfunktion für Statusmeldungen im Formular ---
@@ -507,13 +558,24 @@
         // ===========================================
         // BEREICH 0.5: WÜNSCHE & URLAUBE (GF kann eintragen + Übersicht)
         // ===========================================
+        // --- Bezahl-/Krank-Erkennung aus dem Grund-Text (EFZG-konform, wie wuensche.html) ---
+        function bestimmeBezahlt(grund, ganzerTag) {
+            if (!ganzerTag) return { bezahlt: false, kategorie: 'SONSTIG' };
+            const g = (grund || '').toLowerCase();
+            if (!g) return { bezahlt: false, kategorie: 'SONSTIG' };
+            const krankHits = ['krank', 'krankheit', 'arzt', 'arzttermin', 'ärzt', 'au', 'arbeitsunfäh', 'kind krank'];
+            const urlaubHits = ['urlaub', 'erholung', 'jahresurlaub', 'urlaubsanspruch', 'reise', 'vacation', 'ferien'];
+            if (krankHits.some(k => g.includes(k))) return { bezahlt: true, kategorie: 'KRANK' };
+            if (urlaubHits.some(k => g.includes(k))) return { bezahlt: true, kategorie: 'URLAUB' };
+            return { bezahlt: false, kategorie: 'SONSTIG' };
+        }
+
         async function gfWunschEintragen() {
             const maId = document.getElementById('w-ma').value;
             const datum = document.getElementById('w-datum').value;
             const uhrzeit_von = document.getElementById('w-uhrzeit-von').value || null;
             const uhrzeit_bis = document.getElementById('w-uhrzeit-bis').value || null;
-            const grund = document.getElementById('w-grund').value.trim();
-            const bezahlt = document.getElementById('w-bezahlt').checked;
+            const grundInput = document.getElementById('w-grund').value.trim();
             const statusEl = document.getElementById('w-status');
             if (!maId) return zeigeStatus('w-status', 'Bitte eine/n Mitarbeiter/in wählen.', false);
             if (!datum) return zeigeStatus('w-status', 'Bitte ein Datum wählen.', false);
@@ -528,8 +590,18 @@
                 else if (bisStd <= 13) typ = 'V';
                 else typ = 'G';
             }
+            // Bezahl-/Krank-Status automatisch erkennen (nur ganztägig relevant)
+            const ganzerTag = (typ === 'G');
+            const ergebnis = bestimmeBezahlt(grundInput, ganzerTag);
+            const bezahlt = ergebnis.bezahlt;
+            const grund = grundInput ? `[${ergebnis.kategorie}] ${grundInput}` : `[${ergebnis.kategorie}]`;
+            if (ganzerTag && grundInput) {
+                const hinweis = bezahlt ? `Erkannt: bezahlt (${ergebnis.kategorie}).` : 'Erkannt: unbezahlt (Sonstiges).';
+                zeigeStatus('w-status', hinweis, bezahlt);
+            }
             const { error } = await dbClient.from('Wuensche').insert([{
-                mitarbeiter_id: maId, datum, typ, uhrzeit_von, uhrzeit_bis, grund: grund || null, bezahlt
+                mitarbeiter_id: maId, datum, typ, uhrzeit_von, uhrzeit_bis, grund, bezahlt,
+                mandant_id: aktuelleMandantId
             }]);
             if (error) return zeigeStatus('w-status', 'Fehler: ' + error.message, false);
             zeigeStatus('w-status', '✅ Eingetragen!', true);
@@ -735,6 +807,9 @@
             document.getElementById('ma-std-ignorieren').checked = !!mu.std_ignorieren;
             document.getElementById('ma-springer').checked = !!mu.springer;
             renderMusterGrid(mu.schichten || {});
+            // Bereiche des MA laden und vorausfüllen
+            const maBereiche = await ladeMABereiche(id);
+            renderBereichCheckboxen(maBereiche);
             setzeSpeichernButton();
             // Zum Formular scrollen
             document.getElementById('ma-name').scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -757,6 +832,8 @@
 
             const feldwerte = {
                 name,
+                mandant_id: aktuelleMandantId,
+                filiale_id: aktuelleFilialeId,
                 email: email || null,
                 soll_stunden: parseInt(stunden) || muster.soll_stunden || 0,
                 tage_pro_woche: parseInt(tage) || Object.keys(muster.schichten).length || 0,
@@ -773,13 +850,16 @@
                 // UPDATE-Pfad (Mitarbeiter ändern)
                 const { error } = await dbClient.from('Mitarbeiter').update(feldwerte).eq('id', bearbeiteMA);
                 if (error) return zeigeStatus('ma-status', 'Fehler: ' + error.message, false);
+                await speichereMABereiche(bearbeiteMA, leseAusgewaehlteBereiche());
                 zeigeStatus('ma-status', '✅ Gespeichert!', true);
             } else {
                 // INSERT-Pfad (Mitarbeiter anlegen)
                 const { data: posData } = await dbClient.from('Mitarbeiter').select('position').order('position', { ascending: false, nullsFirst: false }).limit(1);
                 const neuePosition = (posData && posData[0] && posData[0].position != null) ? posData[0].position + 1 : 1;
-                const { error } = await dbClient.from('Mitarbeiter').insert([{ ...feldwerte, position: neuePosition }]);
+                const { data: inserted, error } = await dbClient.from('Mitarbeiter').insert([{ ...feldwerte, position: neuePosition }]).select('id');
                 if (error) return zeigeStatus('ma-status', 'Fehler: ' + error.message, false);
+                const neueMAId = inserted && inserted[0] && inserted[0].id;
+                if (neueMAId) await speichereMABereiche(neueMAId, leseAusgewaehlteBereiche());
                 zeigeStatus('ma-status', '✅ Angelegt!', true);
             }
 
@@ -796,6 +876,7 @@
             document.getElementById('ma-minijobber').checked = false;
             document.getElementById('ma-std-ignorieren').checked = false;
             document.getElementById('ma-springer').checked = false;
+            renderBereichCheckboxen([]); // Bereich-Auswahl zurücksetzen
             renderMusterGrid({});
             setzeSpeichernButton();
             ladeMitarbeiter();
@@ -862,6 +943,7 @@
 
             const payload = {
                 datum,
+                mandant_id: aktuelleMandantId,
                 titel: titel || null,
                 kategorie,
                 extra_voll: parseInt(document.getElementById('ev-extra-voll').value) || 0,
