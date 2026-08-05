@@ -487,6 +487,99 @@ select { cursor: pointer; }
 .stat-value.positive { color: var(--color-success); }
 
 /* =========================================================
+   DASHBOARD TILES (Chefin-Dashboard: Kachel-Übersicht + Views)
+   Wiederverwendet .dashboard-grid/.stat-card für KPIs oben.
+   ========================================================= */
+.dash-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
+}
+.dash-header h1 { margin: 0; }
+.dash-header .btn-logout { margin-top: 0; } /* überschreibt den -3.5rem-Trick */
+
+.dash-view { animation: dashFade var(--dur) var(--ease); }
+.dash-view.is-hidden { display: none; }
+@keyframes dashFade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+.dash-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-4);
+  margin-top: var(--space-6);
+}
+.dash-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  text-align: left;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  padding: var(--space-6);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  transition: transform var(--dur) var(--ease),
+              box-shadow var(--dur) var(--ease),
+              border-color var(--dur) var(--ease);
+}
+.dash-tile:hover {
+  transform: translateY(-4px);
+  border-color: var(--color-border-hover);
+  box-shadow: var(--shadow-md);
+}
+.dash-tile .dash-tile-icon {
+  width: 44px; height: 44px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  border-radius: var(--radius);
+  margin-bottom: var(--space-1);
+}
+.dash-tile .dash-tile-icon svg { width: 22px; height: 22px; }
+.dash-tile .dash-tile-title {
+  font-family: var(--font-head);
+  font-weight: 600;
+  font-size: 1.15rem;
+  margin: 0;
+}
+.dash-tile .dash-tile-desc {
+  font-size: 0.92rem;
+  color: var(--color-text-muted);
+  margin: 0;
+}
+.dash-tile-count {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 24px; height: 24px; padding: 0 0.5em;
+  background: var(--color-primary);
+  color: var(--color-text-on-primary);
+  border-radius: var(--radius-pill);
+  font-size: 0.8rem; font-weight: 700;
+  margin-left: auto;
+}
+.dash-tile-count.zero { background: var(--color-border); color: var(--color-text-faint); }
+
+.back-link {
+  display: inline-flex; align-items: center; gap: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: 0.92rem; font-weight: 600;
+  text-decoration: none;
+  margin-bottom: var(--space-5);
+  cursor: pointer;
+  background: none; border: none; padding: 0;
+  font-family: inherit;
+}
+.back-link:hover { color: var(--color-primary); }
+
+/* Utility: volle Formular-Spalte (für Wochenmuster / Bereiche) */
+.form-grid-full { grid-column: 1 / -1; }
+
+/* =========================================================
    TABS
    ========================================================= */
 .tabs {
@@ -902,5 +995,8 @@ tbody tr.row-sperre:hover { background: rgba(220, 53, 69, 0.18); }
   .app-container, .dashboard, .card, .hub-container { padding: var(--space-5); }
   .portal-grid { grid-template-columns: 1fr; }
   .dashboard-grid { grid-template-columns: 1fr; }
+  .dash-tiles { grid-template-columns: 1fr; }
+  .dash-header { flex-direction: column; }
+  .dash-header .btn-logout { align-self: flex-start; }
   .nav-links { display: none; }
 }

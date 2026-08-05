@@ -21,7 +21,6 @@
         .dashboard h1 { border-bottom: 2px solid var(--color-border); padding-bottom: var(--space-3); margin-bottom: var(--space-3); }
         .dashboard h2 { margin-top: var(--space-8); color: var(--color-primary); border-bottom: 1px solid var(--color-border); padding-bottom: var(--space-2); }
         .alert-box h2 { margin-top: 0; color: var(--color-warning); border-bottom: none; }
-        .btn-logout { margin-top: -3.5rem; }
 
         /* Extra-Bedarf Felder nur bei Kategorie EXTRA */
         .extra-fields { display: none; grid-column: 1 / -1; }
@@ -54,150 +53,207 @@
         </div>
     </div>
 
-    <!-- 🔒 LOGIN BEREICH -->
+    <!-- 🔒 LOGIN BEREICH
+         Konten werden durch die Chefin angelegt (Supabase Authentication →
+         New User / Invite). Für den Pilot manuell; später via Edge Function. -->
     <div id="login-view" class="dashboard login-box">
-        <h2 id="auth-title">PEPP Login</h2>
-        <p class="info-text" id="auth-sub">Bitte melde dich an, um die Daten zu bearbeiten.</p>
+        <h2>PEPP Login</h2>
+        <p class="info-text">Bitte melde dich an, um die Daten zu bearbeiten.</p>
         <div class="form-group">
             <input type="email" id="auth-email" placeholder="E-Mail Adresse">
         </div>
         <div class="form-group">
             <input type="password" id="auth-password" placeholder="Passwort">
         </div>
-        <div class="form-group" id="auth-password2-wrap" style="display:none;">
-            <input type="password" id="auth-password2" placeholder="Passwort wiederholen">
-        </div>
-        <button onclick="authSubmit()" id="auth-submit">Einloggen</button>
+        <button onclick="login()">Einloggen</button>
         <div id="auth-error" class="status-msg error"></div>
-        <p class="info-text" style="margin-top: var(--space-3); margin-bottom:0;">
-            <a href="#" onclick="toggleAuthMode(); return false;" id="auth-toggle">Noch kein Konto? Jetzt registrieren →</a>
-        </p>
     </div>
 
-    <!-- 📊 DASHBOARD BEREICH -->
+    <!-- 📊 DASHBOARD BEREICH (Kachel-Dashboard) -->
     <div id="dashboard-view" class="dashboard" style="display: none;">
-        <button class="btn-logout btn" onclick="logout()">Abmelden</button>
-        <h1>Datenverwaltung</h1>
-        <p class="info-text">Hier kannst du das Team und besondere Kalendertage (Feiertage, Events) pflegen.</p>
-
-        <!-- BEREICH 0: GENEHMIGUNGS-ASSISTENT -->
-        <div class="alert-box">
-            <h2>🚨 Genehmigungs-Assistent</h2>
-            <p class="info-text" style="margin-bottom: var(--space-3);">Hier siehst du Krankmeldungen und Tauschanfragen aus dem Team.</p>
-            <div id="tausch-container"></div>
+        <div class="dash-header">
+            <div>
+                <h1>Datenverwaltung</h1>
+                <p class="info-text" style="margin:0;">Übersicht, Genehmigungen, Team und Kalender an einem Ort.</p>
+            </div>
+            <button class="btn-logout btn" onclick="logout()">Abmelden</button>
         </div>
 
-        <!-- BEREICH 0.5: WÜNSCHE & URLAUBE -->
-        <h2>📋 Wünsche & Urlaube</h2>
-        <p class="info-text" style="margin-bottom: var(--space-3);">Alle eingetragenen Abwesenheits-Wünsche ab diesem Monat. Rot markierte Tage kollidieren mit einer Urlaubssperre (Extra-Bedarf).</p>
-
-        <!-- GF kann Wünsche/Urlaube eintragen (z.B. Urlaub, Krankschreibung) -->
-        <div class="form-grid" style="background: var(--color-surface-tint); padding: var(--space-4); border-radius: var(--radius); margin-bottom: var(--space-4);">
-            <div class="form-group" style="margin:0;">
-                <label>Mitarbeiter/in</label>
-                <select id="w-ma"><option value="">Lade Team…</option></select>
-            </div>
-            <div class="form-group" style="margin:0;"><label>Datum</label><input type="date" id="w-datum"></div>
-            <div class="form-group" style="margin:0;">
-                <label>Uhrzeit (optional)</label>
-                <div class="row" style="gap: var(--space-2); margin:0;">
-                    <input type="time" id="w-uhrzeit-von" style="flex:1;" placeholder="von">
-                    <span class="faint" style="align-self:center;">bis</span>
-                    <input type="time" id="w-uhrzeit-bis" style="flex:1;" placeholder="bis">
+        <!-- ============ VIEW: ÜBERSICHT ============ -->
+        <section id="view-uebersicht" class="dash-view">
+            <div class="dashboard-grid">
+                <div class="stat-card">
+                    <div class="stat-label">Offene Anfragen</div>
+                    <div class="stat-value" id="kpi-anfragen">–</div>
                 </div>
-                <small class="faint" style="display:block; margin-top:2px;">Leer = ganzer Tag frei.</small>
+                <div class="stat-card">
+                    <div class="stat-label">Wünsche / Urlaube</div>
+                    <div class="stat-value" id="kpi-wuensche">–</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Team</div>
+                    <div class="stat-value" id="kpi-team">–</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Besondere Tage</div>
+                    <div class="stat-value" id="kpi-events">–</div>
+                </div>
             </div>
-            <div class="form-group" style="margin:0;"><label>Grund <small class="faint" style="font-weight:normal;">(„Urlaub", „Krank", „Arzttermin" wird automatisch erkannt)</small></label><input type="text" id="w-grund" placeholder="z.B. Urlaub"></div>
-        </div>
-        <button onclick="gfWunschEintragen()" style="width:auto; display:inline-flex;">➕ Für Team eintragen</button>
-        <div id="w-status" class="status-msg"></div>
 
-        <div id="wuensche-container"></div>
+            <div class="dash-tiles">
+                <button class="dash-tile" onclick="switchView('genehmigung')">
+                    <span class="dash-tile-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12l2 2 4-4"/><path d="M21 12c0 5-3.5 7.5-8.5 9.5C7.5 19.5 4 17 4 12V6l8-3 8 3v6z"/></svg>
+                    </span>
+                    <span class="dash-tile-count zero" id="count-anfragen">0</span>
+                    <p class="dash-tile-title">Genehmigungen</p>
+                    <p class="dash-tile-desc">Tauschanfragen & Gleitzeit prüfen</p>
+                </button>
+                <button class="dash-tile" onclick="switchView('team')">
+                    <span class="dash-tile-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                    </span>
+                    <p class="dash-tile-title">Team</p>
+                    <p class="dash-tile-desc">Mitarbeiter anlegen, ändern, Räume</p>
+                </button>
+                <button class="dash-tile" onclick="switchView('kalender')">
+                    <span class="dash-tile-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                    </span>
+                    <span class="dash-tile-count zero" id="count-wuensche">0</span>
+                    <p class="dash-tile-title">Kalender</p>
+                    <p class="dash-tile-desc">Wünsche, Urlaube & besondere Tage</p>
+                </button>
+            </div>
+        </section>
 
-        <!-- BEREICH 1: MITARBEITER -->
-        <h2>👥 Team-Verwaltung</h2>
-        <div class="form-grid">
-            <div class="form-group"><label>Name</label><input type="text" id="ma-name" placeholder="z.B. Lisa"></div>
-            <div class="form-group"><label>E-Mail (Für Login)</label><input type="email" id="ma-email" placeholder="lisa@schuhladen.de"></div>
-            <div class="form-group"><label>Soll-Stunden (Woche)</label><input type="number" id="ma-stunden" placeholder="z.B. 32"></div>
-            <div class="form-group"><label>Tage pro Woche</label><input type="number" id="ma-tage" placeholder="z.B. 4"></div>
-            <div class="form-group"><label>Schicht-Profil</label>
-                <select id="ma-profil">
-                    <option value="VOLL">VOLL</option><option value="NACHMITTAG">NACHMITTAG</option>
-                    <option value="SAMSTAG">SAMSTAG</option><option value="SAMSTAG_KURZ">SAMSTAG_KURZ</option>
-                    <option value="FLEXIBEL">FLEXIBEL</option>
-                    <option value="NOTFALL">NOTFALL (Joker)</option>
-                    <option value="BLOCK">BLOCK (Sichtbar, keine Schichten)</option>
-                    <option value="UNSICHTBAR">UNSICHTBAR (Versteckt)</option>
-                </select>
+        <!-- ============ VIEW: GENEHMIGUNGEN ============ -->
+        <section id="view-genehmigung" class="dash-view is-hidden">
+            <button class="back-link" onclick="switchView('uebersicht')">← Zur Übersicht</button>
+            <div class="alert-box">
+                <h2>🚨 Genehmigungs-Assistent</h2>
+                <p class="info-text" style="margin-bottom: var(--space-3);">Hier siehst du Krankmeldungen und Tauschanfragen aus dem Team.</p>
+                <div id="tausch-container"></div>
             </div>
-            <div class="form-group"><label>Darf Überstunden?</label>
-                <select id="ma-darf-ueberstunden"><option value="true">Ja</option><option value="false">Nein</option></select>
-            </div>
-            <div class="form-group"><label>Anzeige-Prio in Excel</label>
-                <select id="ma-prio">
-                    <option value="1">1 – Vollzeit</option>
-                    <option value="2" selected>2 – Teilzeit</option>
-                    <option value="3">3 – Minijob</option>
-                    <option value="4">4 – Puffer / Chefin / Aushilfe</option>
-                </select>
-            </div>
-            <div class="form-group"><label>Login-PIN (optional, für Login ohne E-Mail)</label><input type="text" id="ma-pin" placeholder="z.B. 1234" maxlength="10"></div>
-            <div class="form-group" style="display:flex; align-items:center; gap:8px;">
-                <input type="checkbox" id="ma-minijobber" style="width:auto; transform:scale(1.3); margin:0;">
-                <label for="ma-minijobber" style="margin:0; font-weight:normal; cursor:pointer;">Ist Minijobber (Limit: 41,5 h / Monat)</label>
-            </div>
-            <div class="form-group" style="grid-column: 1 / -1;">
-                <label>Wochenmuster <small class="faint" style="font-weight:normal;">(pro Wochentag die Standard-Schicht wählen; "–" = frei)</small></label>
-                <div id="muster-grid" style="display:grid; grid-template-columns: repeat(4, 1fr); gap:8px; margin-top:8px;"></div>
-            </div>
-            <div class="form-group"><label>Soll-Stunden / Woche <small class="faint" style="font-weight:normal;">(Muster-Quelle)</small></label><input type="number" step="0.5" id="ma-soll" placeholder="z.B. 32"></div>
-            <div class="form-group"><label>Min. Samstage / Monat</label><input type="number" id="ma-sa-min" min="0" max="5" value="0"></div>
-            <div class="form-group"><label>Max. Samstage / Monat <small class="faint" style="font-weight:normal;">(0 = nie)</small></label><input type="number" id="ma-sa-max" min="0" max="5" value="5"></div>
-            <div class="form-group" style="display:flex; align-items:center; gap:8px;">
-                <input type="checkbox" id="ma-std-ignorieren" style="width:auto; transform:scale(1.3); margin:0;">
-                <label for="ma-std-ignorieren" style="margin:0; font-weight:normal; cursor:pointer;">Std. ignorieren (Büro/extern)</label>
-            </div>
-            <div class="form-group" style="display:flex; align-items:center; gap:8px;">
-                <input type="checkbox" id="ma-springer" style="width:auto; transform:scale(1.3); margin:0;">
-                <label for="ma-springer" style="margin:0; font-weight:normal; cursor:pointer;">Springer (füllt Lücken)</label>
-            </div>
-            <div class="form-group" style="grid-column: 1 / -1;">
-                <label>Räume / Bereiche <small class="faint" style="font-weight:normal;">(in welchen Bereichen arbeitet diese Person?)</small></label>
-                <div id="ma-bereiche" style="display:flex; flex-wrap:wrap; gap:8px; margin-top:8px;"></div>
-            </div>
-        </div>
-        <button onclick="mitarbeiterSpeichern()">➕ Mitarbeiter anlegen</button>
-        <div id="ma-status" class="status-msg"></div>
+        </section>
 
-        <table id="ma-tabelle">
-            <thead><tr><th>Name</th><th>E-Mail / PIN</th><th>h/W</th><th>Prio</th><th>Profil</th><th>Arbeitstage</th><th>MJ?</th><th>Reihenfolge</th><th>Aktion</th></tr></thead>
-            <tbody></tbody>
-        </table>
+        <!-- ============ VIEW: TEAM ============ -->
+        <section id="view-team" class="dash-view is-hidden">
+            <button class="back-link" onclick="switchView('uebersicht')">← Zur Übersicht</button>
+            <h2>👥 Team-Verwaltung</h2>
+            <div class="form-grid">
+                <div class="form-group"><label>Name</label><input type="text" id="ma-name" placeholder="z.B. Lisa"></div>
+                <div class="form-group"><label>E-Mail (Für Login)</label><input type="email" id="ma-email" placeholder="lisa@schuhladen.de"></div>
+                <div class="form-group"><label>Soll-Stunden (Woche)</label><input type="number" id="ma-stunden" placeholder="z.B. 32"></div>
+                <div class="form-group"><label>Tage pro Woche</label><input type="number" id="ma-tage" placeholder="z.B. 4"></div>
+                <div class="form-group"><label>Schicht-Profil</label>
+                    <select id="ma-profil">
+                        <option value="VOLL">VOLL</option><option value="NACHMITTAG">NACHMITTAG</option>
+                        <option value="SAMSTAG">SAMSTAG</option><option value="SAMSTAG_KURZ">SAMSTAG_KURZ</option>
+                        <option value="FLEXIBEL">FLEXIBEL</option>
+                        <option value="NOTFALL">NOTFALL (Joker)</option>
+                        <option value="BLOCK">BLOCK (Sichtbar, keine Schichten)</option>
+                        <option value="UNSICHTBAR">UNSICHTBAR (Versteckt)</option>
+                    </select>
+                </div>
+                <div class="form-group"><label>Darf Überstunden?</label>
+                    <select id="ma-darf-ueberstunden"><option value="true">Ja</option><option value="false">Nein</option></select>
+                </div>
+                <div class="form-group"><label>Anzeige-Prio in Excel</label>
+                    <select id="ma-prio">
+                        <option value="1">1 – Vollzeit</option>
+                        <option value="2" selected>2 – Teilzeit</option>
+                        <option value="3">3 – Minijob</option>
+                        <option value="4">4 – Puffer / Chefin / Aushilfe</option>
+                    </select>
+                </div>
+                <div class="form-group"><label>Login-PIN (optional, für Login ohne E-Mail)</label><input type="text" id="ma-pin" placeholder="z.B. 1234" maxlength="10"></div>
+                <div class="form-group" style="display:flex; align-items:center; gap:8px;">
+                    <input type="checkbox" id="ma-minijobber" style="width:auto; transform:scale(1.3); margin:0;">
+                    <label for="ma-minijobber" style="margin:0; font-weight:normal; cursor:pointer;">Ist Minijobber (Limit: 41,5 h / Monat)</label>
+                </div>
+                <div class="form-group form-grid-full">
+                    <label>Wochenmuster <small class="faint" style="font-weight:normal;">(pro Wochentag die Standard-Schicht wählen; "–" = frei)</small></label>
+                    <div id="muster-grid" style="display:grid; grid-template-columns: repeat(4, 1fr); gap:8px; margin-top:8px;"></div>
+                </div>
+                <div class="form-group"><label>Soll-Stunden / Woche <small class="faint" style="font-weight:normal;">(Muster-Quelle)</small></label><input type="number" step="0.5" id="ma-soll" placeholder="z.B. 32"></div>
+                <div class="form-group"><label>Min. Samstage / Monat</label><input type="number" id="ma-sa-min" min="0" max="5" value="0"></div>
+                <div class="form-group"><label>Max. Samstage / Monat <small class="faint" style="font-weight:normal;">(0 = nie)</small></label><input type="number" id="ma-sa-max" min="0" max="5" value="5"></div>
+                <div class="form-group" style="display:flex; align-items:center; gap:8px;">
+                    <input type="checkbox" id="ma-std-ignorieren" style="width:auto; transform:scale(1.3); margin:0;">
+                    <label for="ma-std-ignorieren" style="margin:0; font-weight:normal; cursor:pointer;">Std. ignorieren (Büro/extern)</label>
+                </div>
+                <div class="form-group" style="display:flex; align-items:center; gap:8px;">
+                    <input type="checkbox" id="ma-springer" style="width:auto; transform:scale(1.3); margin:0;">
+                    <label for="ma-springer" style="margin:0; font-weight:normal; cursor:pointer;">Springer (füllt Lücken)</label>
+                </div>
+                <div class="form-group form-grid-full">
+                    <label>Räume / Bereiche <small class="faint" style="font-weight:normal;">(in welchen Bereichen arbeitet diese Person?)</small></label>
+                    <div id="ma-bereiche" style="display:flex; flex-wrap:wrap; gap:8px; margin-top:8px;"></div>
+                </div>
+            </div>
+            <button onclick="mitarbeiterSpeichern()">➕ Mitarbeiter anlegen</button>
+            <div id="ma-status" class="status-msg"></div>
 
-        <!-- BEREICH 2: BESONDERE TAGE -->
-        <h2>📅 Besondere Tage</h2>
-        <div class="form-grid">
-            <div class="form-group"><label>Datum</label><input type="date" id="ev-datum"></div>
-            <div class="form-group"><label>Titel</label><input type="text" id="ev-titel"></div>
-            <div class="form-group"><label>Kategorie</label>
-                <select id="ev-kategorie" onchange="toggleExtraFields()">
-                    <option value="GESCHLOSSEN">Geschlossen</option><option value="OFFEN_SO">Offen (Sonntag)</option>
-                    <option value="INFO">Info</option>
-                    <option value="EXTRA">Extra Bedarf</option>
-                </select>
+            <table id="ma-tabelle">
+                <thead><tr><th>Name</th><th>E-Mail / PIN</th><th>h/W</th><th>Prio</th><th>Profil</th><th>Arbeitstage</th><th>MJ?</th><th>Reihenfolge</th><th>Aktion</th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </section>
+
+        <!-- ============ VIEW: KALENDER ============ -->
+        <section id="view-kalender" class="dash-view is-hidden">
+            <button class="back-link" onclick="switchView('uebersicht')">← Zur Übersicht</button>
+
+            <h2>📋 Wünsche & Urlaube</h2>
+            <p class="info-text" style="margin-bottom: var(--space-3);">Alle eingetragenen Abwesenheits-Wünsche ab diesem Monat. Rot markierte Tage kollidieren mit einer Urlaubssperre (Extra-Bedarf).</p>
+
+            <!-- GF kann Wünsche/Urlaube eintragen (z.B. Urlaub, Krankschreibung) -->
+            <div class="form-grid" style="background: var(--color-surface-tint); padding: var(--space-4); border-radius: var(--radius); margin-bottom: var(--space-4);">
+                <div class="form-group" style="margin:0;">
+                    <label>Mitarbeiter/in</label>
+                    <select id="w-ma"><option value="">Lade Team…</option></select>
+                </div>
+                <div class="form-group" style="margin:0;"><label>Datum</label><input type="date" id="w-datum"></div>
+                <div class="form-group" style="margin:0;">
+                    <label>Uhrzeit (optional)</label>
+                    <div class="row" style="gap: var(--space-2); margin:0;">
+                        <input type="time" id="w-uhrzeit-von" style="flex:1;" placeholder="von">
+                        <span class="faint" style="align-self:center;">bis</span>
+                        <input type="time" id="w-uhrzeit-bis" style="flex:1;" placeholder="bis">
+                    </div>
+                    <small class="faint" style="display:block; margin-top:2px;">Leer = ganzer Tag frei.</small>
+                </div>
+                <div class="form-group" style="margin:0;"><label>Grund <small class="faint" style="font-weight:normal;">(„Urlaub", „Krank", „Arzttermin" wird automatisch erkannt)</small></label><input type="text" id="w-grund" placeholder="z.B. Urlaub"></div>
             </div>
-            <div class="extra-fields" id="extra-fields">
-                <div class="form-group" style="margin:0;"><label>Extra VOLL</label><input type="number" id="ev-extra-voll" min="0" value="0"></div>
-                <div class="form-group" style="margin:0;"><label>Extra NACHMITTAG</label><input type="number" id="ev-extra-nachmittag" min="0" value="0"></div>
-                <div class="form-group" style="margin:0;"><label>Extra FLEXIBEL</label><input type="number" id="ev-extra-flexibel" min="0" value="0"></div>
+            <button onclick="gfWunschEintragen()" style="width:auto; display:inline-flex;">➕ Für Team eintragen</button>
+            <div id="w-status" class="status-msg"></div>
+
+            <div id="wuensche-container"></div>
+
+            <h2 style="margin-top: var(--space-12);">📅 Besondere Tage</h2>
+            <div class="form-grid">
+                <div class="form-group"><label>Datum</label><input type="date" id="ev-datum"></div>
+                <div class="form-group"><label>Titel</label><input type="text" id="ev-titel"></div>
+                <div class="form-group"><label>Kategorie</label>
+                    <select id="ev-kategorie" onchange="toggleExtraFields()">
+                        <option value="GESCHLOSSEN">Geschlossen</option><option value="OFFEN_SO">Offen (Sonntag)</option>
+                        <option value="INFO">Info</option>
+                        <option value="EXTRA">Extra Bedarf</option>
+                    </select>
+                </div>
+                <div class="extra-fields" id="extra-fields">
+                    <div class="form-group" style="margin:0;"><label>Extra VOLL</label><input type="number" id="ev-extra-voll" min="0" value="0"></div>
+                    <div class="form-group" style="margin:0;"><label>Extra NACHMITTAG</label><input type="number" id="ev-extra-nachmittag" min="0" value="0"></div>
+                    <div class="form-group" style="margin:0;"><label>Extra FLEXIBEL</label><input type="number" id="ev-extra-flexibel" min="0" value="0"></div>
+                </div>
             </div>
-        </div>
-        <button onclick="eventSpeichern()">➕ Event anlegen</button>
-        <table id="ev-tabelle">
-            <thead><tr><th>Datum</th><th>Titel</th><th>Kategorie</th><th>Extra-Bedarf</th><th>Aktion</th></tr></thead>
-            <tbody></tbody>
-        </table>
+            <button onclick="eventSpeichern()">➕ Event anlegen</button>
+            <table id="ev-tabelle">
+                <thead><tr><th>Datum</th><th>Titel</th><th>Kategorie</th><th>Extra-Bedarf</th><th>Aktion</th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </section>
     </div>
 
     <script>
@@ -246,43 +302,40 @@
             else zeigeDashboard();
         }
 
-        // ---------- Login / Sign-up Toggle ----------
-        let authMode = 'login'; // 'login' | 'signup'
-        function toggleAuthMode() {
-            authMode = authMode === 'login' ? 'signup' : 'login';
-            const isSignup = authMode === 'signup';
-            document.getElementById('auth-title').innerText = isSignup ? 'Konto erstellen' : 'PEPP Login';
-            document.getElementById('auth-sub').innerText = isSignup
-                ? 'Registriere dich, um PEPP für dein Team zu nutzen.' : 'Bitte melde dich an, um die Daten zu bearbeiten.';
-            document.getElementById('auth-password2-wrap').style.display = isSignup ? '' : 'none';
-            document.getElementById('auth-submit').innerText = isSignup ? 'Registrieren' : 'Einloggen';
-            document.getElementById('auth-toggle').innerText = isSignup
-                ? 'Schon ein Konto? Zum Login →' : 'Noch kein Konto? Jetzt registrieren →';
-            document.getElementById('auth-error').innerText = '';
+        // ---------- Dashboard-Views wechseln ----------
+        let aktiveView = 'uebersicht';
+        function switchView(name) {
+            aktiveView = name;
+            document.querySelectorAll('.dash-view').forEach(v => v.classList.add('is-hidden'));
+            const ziel = document.getElementById('view-' + name);
+            if (ziel) ziel.classList.remove('is-hidden');
+            // Zurück zur Übersicht → KPIs aktualisieren (Zahlen könnten sich geändert haben)
+            if (name === 'uebersicht') aktualisiereKPIs();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
         }
 
-        async function signup() {
-            const email = document.getElementById('auth-email').value.trim();
-            const password = document.getElementById('auth-password').value;
-            const password2 = document.getElementById('auth-password2').value;
-            const errEl = document.getElementById('auth-error');
-            if (!email || !password) { errEl.innerText = 'Bitte E-Mail und Passwort eingeben.'; return; }
-            if (password.length < 6) { errEl.innerText = 'Passwort muss mindestens 6 Zeichen lang sein.'; return; }
-            if (password !== password2) { errEl.innerText = 'Die Passwörter stimmen nicht überein.'; return; }
-            const { data, error } = await dbClient.auth.signUp({ email, password });
-            if (error) { errEl.innerText = error.message; return; }
-            // E-Mail-Bestätigung erforderlich? Supabase sendet i.d.R. einen Link.
-            if (data && data.user && data.session === null) {
-                errEl.className = 'status-msg success';
-                errEl.innerText = '✅ Konto erstellt! Bitte per Bestätigungslink in der E-Mail freischalten, dann einloggen.';
-            } else {
-                zeigeDashboard();
-            }
-        }
+        // ---------- KPI-Stat-Karten + Count-Badges ----------
+        function aktualisiereKPIs() {
+            const tauschRows = document.querySelectorAll('#tausch-container tbody tr').length;
+            const wuenscheRows = document.querySelectorAll('#wuensche-container tbody tr').length;
+            const teamRows = document.querySelectorAll('#ma-tabelle tbody tr').length;
+            const eventRows = document.querySelectorAll('#ev-tabelle tbody tr').length;
 
-        async function authSubmit() {
-            if (authMode === 'signup') return signup();
-            return login();
+            const setKPI = (id, wert) => { const el = document.getElementById(id); if (el) el.innerText = wert; };
+            setKPI('kpi-anfragen', tauschRows);
+            setKPI('kpi-wuensche', wuenscheRows);
+            setKPI('kpi-team', teamRows);
+            setKPI('kpi-events', eventRows);
+
+            const setBadge = (id, n) => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                el.innerText = n;
+                el.classList.toggle('zero', n === 0);
+                el.style.display = (id === 'count-wuensche') ? 'none' : ''; // nur Anfragen-Badge anzeigen
+            };
+            setBadge('count-anfragen', tauschRows);
+            setBadge('count-wuensche', wuenscheRows);
         }
 
         async function logout() { await dbClient.auth.signOut(); location.reload(); }
@@ -305,7 +358,12 @@
             await ladeMandantContext(); // RLS: Mandant/Filiale für alle Inserts holen
             await ladeBereiche();       // Räume für MA-Zuweisung laden
             renderMusterGrid({});
-            ladeMitarbeiter(); ladeEvents(); ladeAnfragen(); ladeWuensche();
+            // Sequentiell laden, damit die KPIs danach echte Zahlen haben
+            await ladeMitarbeiter();
+            await ladeEvents();
+            await ladeAnfragen();
+            await ladeWuensche();
+            switchView('uebersicht'); // Startansicht + KPI-Aktualisierung
         }
 
         // ---------- Räume / Bereiche ----------
