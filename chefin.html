@@ -5,6 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PEPP — Datenverwaltung</title>
     <meta name="theme-color" content="#EB7556" />
+    <script>
+      // Theme ASAP setzen (verhindert Flash-of-wrong-theme vor dem ersten Paint)
+      (function(){
+        var t = localStorage.getItem('pepp-theme');
+        if (t === 'dark') document.documentElement.setAttribute('data-theme','dark');
+      })();
+      // Theme umschalten (Toggle im Header)
+      function toggleTheme() {
+        var html = document.documentElement;
+        var isDark = html.getAttribute('data-theme') === 'dark';
+        if (isDark) { html.removeAttribute('data-theme'); localStorage.setItem('pepp-theme','light'); }
+        else        { html.setAttribute('data-theme','dark');  localStorage.setItem('pepp-theme','dark'); }
+      }
+    </script>
 
     <!-- Fonts: Fraunces (headlines) + DM Sans (body) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -41,6 +55,10 @@
             </a>
             <nav class="nav-links" aria-label="Hauptnavigation">
                 <a href="index.html">← Portal</a>
+                <button class="theme-toggle" onclick="toggleTheme()" aria-label="Design wechseln" title="Hell/Dunkel wechseln">
+                    <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                    <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+                </button>
             </nav>
         </div>
     </header>
@@ -69,9 +87,12 @@
         <div id="auth-error" class="status-msg error"></div>
     </div>
 
-    <!-- 📊 DASHBOARD BEREICH (Kachel-Dashboard) -->
-    <div id="dashboard-view" class="dashboard" style="display: none;">
+    <!-- 📊 DASHBOARD BEREICH (Sidebar-Layout) -->
+    <div id="dashboard-view" style="display: none;">
         <div class="dash-header">
+            <button class="sidebar-toggle" onclick="toggleSidebar()" aria-label="Menü">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+            </button>
             <div>
                 <h1>Datenverwaltung</h1>
                 <p class="info-text" style="margin:0;">Übersicht, Genehmigungen, Team und Kalender an einem Ort.</p>
@@ -79,57 +100,58 @@
             <button class="btn-logout btn" onclick="logout()">Abmelden</button>
         </div>
 
-        <!-- ============ VIEW: ÜBERSICHT ============ -->
-        <section id="view-uebersicht" class="dash-view">
-            <div class="dashboard-grid">
-                <div class="stat-card">
-                    <div class="stat-label">Offene Anfragen</div>
-                    <div class="stat-value" id="kpi-anfragen">–</div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-label">Wünsche / Urlaube</div>
-                    <div class="stat-value" id="kpi-wuensche">–</div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-label">Team</div>
-                    <div class="stat-value" id="kpi-team">–</div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-label">Besondere Tage</div>
-                    <div class="stat-value" id="kpi-events">–</div>
-                </div>
-            </div>
+        <div class="app-shell">
+            <!-- Sidebar -->
+            <aside class="sidebar" id="chefin-sidebar">
+                <p class="sidebar-title">Navigation</p>
+                <button class="sidebar-link active" data-view="uebersicht" onclick="switchView('uebersicht')">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+                    Übersicht
+                </button>
+                <button class="sidebar-link" data-view="genehmigung" onclick="switchView('genehmigung')">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12l2 2 4-4"/><path d="M21 12c0 5-3.5 7.5-8.5 9.5C7.5 19.5 4 17 4 12V6l8-3 8 3v6z"/></svg>
+                    Genehmigungen
+                    <span class="count-badge zero" id="count-anfragen">0</span>
+                </button>
+                <button class="sidebar-link" data-view="team" onclick="switchView('team')">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                    Team
+                </button>
+                <button class="sidebar-link" data-view="kalender" onclick="switchView('kalender')">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                    Kalender
+                    <span class="count-badge zero" id="count-wuensche">0</span>
+                </button>
+            </aside>
+            <div class="sidebar-overlay" onclick="closeSidebar()"></div>
 
-            <div class="dash-tiles">
-                <button class="dash-tile" onclick="switchView('genehmigung')">
-                    <span class="dash-tile-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12l2 2 4-4"/><path d="M21 12c0 5-3.5 7.5-8.5 9.5C7.5 19.5 4 17 4 12V6l8-3 8 3v6z"/></svg>
-                    </span>
-                    <span class="dash-tile-count zero" id="count-anfragen">0</span>
-                    <p class="dash-tile-title">Genehmigungen</p>
-                    <p class="dash-tile-desc">Tauschanfragen & Gleitzeit prüfen</p>
-                </button>
-                <button class="dash-tile" onclick="switchView('team')">
-                    <span class="dash-tile-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-                    </span>
-                    <p class="dash-tile-title">Team</p>
-                    <p class="dash-tile-desc">Mitarbeiter anlegen, ändern, Räume</p>
-                </button>
-                <button class="dash-tile" onclick="switchView('kalender')">
-                    <span class="dash-tile-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-                    </span>
-                    <span class="dash-tile-count zero" id="count-wuensche">0</span>
-                    <p class="dash-tile-title">Kalender</p>
-                    <p class="dash-tile-desc">Wünsche, Urlaube & besondere Tage</p>
-                </button>
-            </div>
-        </section>
+            <!-- Main -->
+            <main class="sidebar-main dashboard">
+                <!-- ============ VIEW: ÜBERSICHT ============ -->
+                <section id="view-uebersicht" class="dash-view">
+                    <div class="dashboard-grid">
+                        <div class="stat-card">
+                            <div class="stat-label">Offene Anfragen</div>
+                            <div class="stat-value" id="kpi-anfragen">–</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">Wünsche / Urlaube</div>
+                            <div class="stat-value" id="kpi-wuensche">–</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">Team</div>
+                            <div class="stat-value" id="kpi-team">–</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-label">Besondere Tage</div>
+                            <div class="stat-value" id="kpi-events">–</div>
+                        </div>
+                    </div>
+                    <p class="info-text" style="margin-top: var(--space-6);">Über die Sidebar links gelangst du zu den einzelnen Bereichen. Zahlen hier aktualisieren sich live.</p>
+                </section>
 
         <!-- ============ VIEW: GENEHMIGUNGEN ============ -->
         <section id="view-genehmigung" class="dash-view is-hidden">
-            <button class="back-link" onclick="switchView('uebersicht')">← Zur Übersicht</button>
             <div class="alert-box">
                 <h2>🚨 Genehmigungs-Assistent</h2>
                 <p class="info-text" style="margin-bottom: var(--space-3);">Hier siehst du Krankmeldungen und Tauschanfragen aus dem Team.</p>
@@ -139,7 +161,6 @@
 
         <!-- ============ VIEW: TEAM ============ -->
         <section id="view-team" class="dash-view is-hidden">
-            <button class="back-link" onclick="switchView('uebersicht')">← Zur Übersicht</button>
             <h2>👥 Team-Verwaltung</h2>
             <div class="form-grid">
                 <div class="form-group"><label>Name</label><input type="text" id="ma-name" placeholder="z.B. Lisa"></div>
@@ -203,7 +224,6 @@
 
         <!-- ============ VIEW: KALENDER ============ -->
         <section id="view-kalender" class="dash-view is-hidden">
-            <button class="back-link" onclick="switchView('uebersicht')">← Zur Übersicht</button>
 
             <h2>📋 Wünsche & Urlaube</h2>
             <p class="info-text" style="margin-bottom: var(--space-3);">Alle eingetragenen Abwesenheits-Wünsche ab diesem Monat. Rot markierte Tage kollidieren mit einer Urlaubssperre (Extra-Bedarf).</p>
@@ -254,6 +274,8 @@
                 <tbody></tbody>
             </table>
         </section>
+            </main>
+        </div><!-- /app-shell -->
     </div>
 
     <script>
@@ -309,9 +331,24 @@
             document.querySelectorAll('.dash-view').forEach(v => v.classList.add('is-hidden'));
             const ziel = document.getElementById('view-' + name);
             if (ziel) ziel.classList.remove('is-hidden');
+            // Sidebar-Active-Zustand aktualisieren
+            document.querySelectorAll('.sidebar-link').forEach(l => {
+                l.classList.toggle('active', l.dataset.view === name);
+            });
             // Zurück zur Übersicht → KPIs aktualisieren (Zahlen könnten sich geändert haben)
             if (name === 'uebersicht') aktualisiereKPIs();
+            closeSidebar(); // auf Mobile schließen nach Auswahl
             window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // ---------- Mobile Sidebar-Drawer ----------
+        function toggleSidebar() {
+            const sb = document.getElementById('chefin-sidebar');
+            if (sb) sb.classList.toggle('is-open');
+        }
+        function closeSidebar() {
+            const sb = document.getElementById('chefin-sidebar');
+            if (sb) sb.classList.remove('is-open');
         }
 
         // ---------- KPI-Stat-Karten + Count-Badges ----------
@@ -352,10 +389,43 @@
             if (data) { aktuelleMandantId = data.mandant_id; aktuelleFilialeId = data.filiale_id; }
         }
 
+        // ---------- Brand-Design-Profil (mandantenfähige Kalenderfarben) ----------
+        const PEPP_STANDARD_DESIGN = {
+            farb_arbeit: "#9bc2e6", farb_urlaub_krank: "#a9d08e",
+            farb_gleitzeit: "#d0cece", farb_feiertag: "#a9d08e",
+            farb_titelzeile: "#107c41", farb_header: "#f3f2f1",
+            firmenname: null, logo_url: null, legende_sichtbar: true
+        };
+        let brandDesign = { ...PEPP_STANDARD_DESIGN };
+        async function ladeBrandDesign() {
+            if (!aktuelleMandantId) return;
+            try {
+                const { data } = await dbClient.from('BrandProfile')
+                    .select('*').eq('mandant_id', aktuelleMandantId).maybeSingle();
+                if (data) {
+                    brandDesign = {
+                        farb_arbeit:       data.farb_arbeit       || PEPP_STANDARD_DESIGN.farb_arbeit,
+                        farb_urlaub_krank: data.farb_urlaub_krank || PEPP_STANDARD_DESIGN.farb_urlaub_krank,
+                        farb_gleitzeit:    data.farb_gleitzeit    || PEPP_STANDARD_DESIGN.farb_gleitzeit,
+                        farb_feiertag:     data.farb_feiertag     || PEPP_STANDARD_DESIGN.farb_feiertag,
+                        farb_titelzeile:   data.farb_titelzeile   || PEPP_STANDARD_DESIGN.farb_titelzeile,
+                        farb_header:       data.farb_header       || PEPP_STANDARD_DESIGN.farb_header,
+                        firmenname:        data.firmenname        || null,
+                        logo_url:          data.logo_url          || null,
+                        legende_sichtbar:  data.legende_sichtbar !== false
+                    };
+                }
+            } catch (e) { /* Tabelle nicht angelegt → Standard */ }
+            const root = document.documentElement.style;
+            root.setProperty('--excel-titelzeile', brandDesign.farb_titelzeile);
+            root.setProperty('--excel-header', brandDesign.farb_header);
+        }
+
         async function zeigeDashboard() {
             document.getElementById('login-view').style.display = 'none';
             document.getElementById('dashboard-view').style.display = 'block';
             await ladeMandantContext(); // RLS: Mandant/Filiale für alle Inserts holen
+            await ladeBrandDesign();   // Brand-Design des Mandanten laden
             await ladeBereiche();       // Räume für MA-Zuweisung laden
             renderMusterGrid({});
             // Sequentiell laden, damit die KPIs danach echte Zahlen haben

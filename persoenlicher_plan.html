@@ -5,6 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PEPP — Mein Dienstplan</title>
     <meta name="theme-color" content="#EB7556" />
+    <script>
+      // Theme ASAP setzen (verhindert Flash-of-wrong-theme vor dem ersten Paint)
+      (function(){
+        var t = localStorage.getItem('pepp-theme');
+        if (t === 'dark') document.documentElement.setAttribute('data-theme','dark');
+      })();
+      // Theme umschalten (Toggle im Header)
+      function toggleTheme() {
+        var html = document.documentElement;
+        var isDark = html.getAttribute('data-theme') === 'dark';
+        if (isDark) { html.removeAttribute('data-theme'); localStorage.setItem('pepp-theme','light'); }
+        else        { html.setAttribute('data-theme','dark');  localStorage.setItem('pepp-theme','dark'); }
+      }
+    </script>
 
     <!-- Fonts: Fraunces (headlines) + DM Sans (body) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -38,6 +52,10 @@
             </a>
             <nav class="nav-links" aria-label="Hauptnavigation">
                 <a href="index.html">← Portal</a>
+                <button class="theme-toggle" onclick="toggleTheme()" aria-label="Design wechseln" title="Hell/Dunkel wechseln">
+                    <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                    <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+                </button>
             </nav>
         </div>
     </header>
@@ -187,6 +205,10 @@
                     };
                 }
             } catch (e) { /* Tabelle noch nicht angelegt → Standard greift */ }
+            // CSS-Variablen für die .excel-* Chrome-Farben setzen
+            const root = document.documentElement.style;
+            root.setProperty('--excel-titelzeile', brandDesign.farb_titelzeile);
+            root.setProperty('--excel-header', brandDesign.farb_header);
         }
 
         let anzeigeMonat = new Date().getMonth() + 1;
@@ -597,7 +619,7 @@
         const EXPORT_KUERZEL = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "SAMSTAG_KURZ": "12-18", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)", "URLAUB": "U", "KRANK": "K", "FEIERTAG": "F", "GLEITZEIT": "GL", "SONDER": "SO" };
         const EXPORT_STUNDEN = { "VOLL": "8,0", "SAMSTAG": "8,0", "SAMSTAG_KURZ": "6,0", "NACHMITTAG": "5,5", "FLEXIBEL": "5,0", "NOTFALL": "5,0", "URLAUB": "8,0", "KRANK": "8,0", "FEIERTAG": "8,0", "GLEITZEIT": "0,0", "SONDER": "0,0" };
         const EXPORT_STUNDEN_ZAHL = { "VOLL": 8.0, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "NACHMITTAG": 5.5, "FLEXIBEL": 5.0, "NOTFALL": 5.0, "URLAUB": 8.0, "KRANK": 8.0, "FEIERTAG": 8.0, "GLEITZEIT": 0, "SONDER": 0 };
-        const EXPORT_FARBEN = { "VOLL": "#9bc2e6", "SAMSTAG": "#9bc2e6", "SAMSTAG_KURZ": "#9bc2e6", "NACHMITTAG": "#9bc2e6", "FLEXIBEL": "#9bc2e6", "NOTFALL": "#9bc2e6", "URLAUB": "#a9d08e", "KRANK": "#a9d08e", "FEIERTAG": "#a9d08e", "GLEITZEIT": "#d0cece", "SONDER": "#d0cece" };
+        const EXPORT_FARBEN = { "VOLL": brandDesign.farb_arbeit, "SAMSTAG": brandDesign.farb_arbeit, "SAMSTAG_KURZ": brandDesign.farb_arbeit, "NACHMITTAG": brandDesign.farb_arbeit, "FLEXIBEL": brandDesign.farb_arbeit, "NOTFALL": brandDesign.farb_arbeit, "URLAUB": brandDesign.farb_urlaub_krank, "KRANK": brandDesign.farb_urlaub_krank, "FEIERTAG": brandDesign.farb_feiertag, "GLEITZEIT": brandDesign.farb_gleitzeit, "SONDER": "#d0cece" };
         const EXPORT_WT = ["SO", "MO", "DI", "MI", "DO", "FR", "SA"];
         const EXPORT_MONATE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
         const EXPORT_MONATE_KURZ = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];

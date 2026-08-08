@@ -5,6 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PEPP — Planungs-Cockpit</title>
     <meta name="theme-color" content="#EB7556" />
+    <script>
+      // Theme ASAP setzen (verhindert Flash-of-wrong-theme vor dem ersten Paint)
+      (function(){
+        var t = localStorage.getItem('pepp-theme');
+        if (t === 'dark') document.documentElement.setAttribute('data-theme','dark');
+      })();
+      // Theme umschalten (Toggle im Header)
+      function toggleTheme() {
+        var html = document.documentElement;
+        var isDark = html.getAttribute('data-theme') === 'dark';
+        if (isDark) { html.removeAttribute('data-theme'); localStorage.setItem('pepp-theme','light'); }
+        else        { html.setAttribute('data-theme','dark');  localStorage.setItem('pepp-theme','dark'); }
+      }
+    </script>
 
     <!-- Fonts: Fraunces (headlines) + DM Sans (body) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -44,6 +58,10 @@
             </a>
             <nav class="nav-links" aria-label="Hauptnavigation">
                 <a href="index.html">← Portal</a>
+                <button class="theme-toggle" onclick="toggleTheme()" aria-label="Design wechseln" title="Hell/Dunkel wechseln">
+                    <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                    <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+                </button>
             </nav>
         </div>
     </header>
@@ -111,6 +129,40 @@
             if (data) { aktuelleMandantId = data.mandant_id; aktuelleFilialeId = data.filiale_id; }
         }
 
+        // ---------- Brand-Design-Profil (mandantenfähige Kalenderfarben) ----------
+        // Fällt auf den PEPP-Standard zurück, falls kein Profil in Supabase liegt.
+        const PEPP_STANDARD_DESIGN = {
+            farb_arbeit: "#9bc2e6", farb_urlaub_krank: "#a9d08e",
+            farb_gleitzeit: "#d0cece", farb_feiertag: "#a9d08e",
+            farb_titelzeile: "#107c41", farb_header: "#f3f2f1",
+            firmenname: null, logo_url: null, legende_sichtbar: true
+        };
+        let brandDesign = { ...PEPP_STANDARD_DESIGN };
+        async function ladeBrandDesign() {
+            if (!aktuelleMandantId) return;
+            try {
+                const { data } = await dbClient.from('BrandProfile')
+                    .select('*').eq('mandant_id', aktuelleMandantId).maybeSingle();
+                if (data) {
+                    brandDesign = {
+                        farb_arbeit:       data.farb_arbeit       || PEPP_STANDARD_DESIGN.farb_arbeit,
+                        farb_urlaub_krank: data.farb_urlaub_krank || PEPP_STANDARD_DESIGN.farb_urlaub_krank,
+                        farb_gleitzeit:    data.farb_gleitzeit    || PEPP_STANDARD_DESIGN.farb_gleitzeit,
+                        farb_feiertag:     data.farb_feiertag     || PEPP_STANDARD_DESIGN.farb_feiertag,
+                        farb_titelzeile:   data.farb_titelzeile   || PEPP_STANDARD_DESIGN.farb_titelzeile,
+                        farb_header:       data.farb_header       || PEPP_STANDARD_DESIGN.farb_header,
+                        firmenname:        data.firmenname        || null,
+                        logo_url:          data.logo_url          || null,
+                        legende_sichtbar:  data.legende_sichtbar !== false
+                    };
+                }
+            } catch (e) { /* Tabelle nicht angelegt → Standard */ }
+            // CSS-Variablen für die .excel-* Chrome-Farben setzen
+            const root = document.documentElement.style;
+            root.setProperty('--excel-titelzeile', brandDesign.farb_titelzeile);
+            root.setProperty('--excel-header', brandDesign.farb_header);
+        }
+
         // Aktuell angezeigter Monat (für Prev/Next-Navigation)
         let anzeigeMonat = new Date().getMonth() + 1;
         let anzeigeJahr = new Date().getFullYear();
@@ -148,6 +200,7 @@
             const { data, error } = await dbClient.auth.getSession();
             if (data.session) {
                 await ladeMandantContext(); // RLS: Mandant/Filiale für Inserts holen
+                await ladeBrandDesign();   // Brand-Design des Mandanten laden
                 zeigeDashboard();
             } else {
                 document.getElementById('login-view').style.display = 'block';
