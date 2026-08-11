@@ -552,6 +552,10 @@
                         if (schicht) {
                             const bg = farben[schicht.schicht_code] ? `style="background-color:${farben[schicht.schicht_code]};"` : '';
                             const bgStd = farben[schicht.schicht_code] ? `style="background-color:${farben[schicht.schicht_code]};"` : '';
+                            // Phase 4: individuelle Uhrzeit anzeigen, falls gesetzt
+                            const uzeitTxt = (schicht.uhrzeit_von || schicht.uhrzeit_bis)
+                                ? `${(schicht.uhrzeit_von||'').slice(0,5)}-${(schicht.uhrzeit_bis||'').slice(0,5)}`
+                                : null;
                             if (schicht.schicht_code === "FEIERTAG") {
                                 const ev = events.find(e => e.datum === d.iso);
                                 html += `<td ${bg}>${ev ? ev.titel : "FEIERTAG"}</td><td ${bgStd}>8,0</td>`;
@@ -562,7 +566,8 @@
                             } else if (schicht.schicht_code === "GLEITZEIT") {
                                 html += `<td ${bg}>Gleitzeit</td><td ${bgStd}>0,0</td>`;
                             } else {
-                                html += `<td ${bg}>${kuerzel[schicht.schicht_code] || schicht.schicht_code}</td><td ${bgStd}>${stunden[schicht.schicht_code] || "0,0"}</td>`;
+                                const anzeige = uzeitTxt || kuerzel[schicht.schicht_code] || schicht.schicht_code;
+                                html += `<td ${bg}>${anzeige}</td><td ${bgStd}>${stunden[schicht.schicht_code] || "0,0"}</td>`;
                                 if (!stdIgnorierend && stunden[schicht.schicht_code]) wochenStunden += parseFloat(stunden[schicht.schicht_code].replace(',', '.'));
                             }
                         } else {
@@ -666,8 +671,11 @@
                         const schicht = plan.find(s => s.mitarbeiter_id === ma.id && s.datum === d.iso);
                         const code = schicht ? schicht.schicht_code : null;
                         if (code) {
-                            // Werte werden durch Zeilenumbruch direkt untereinander geschrieben
-                            row.push(`${EXPORT_KUERZEL[code] || code}\n${EXPORT_STUNDEN[code] || '0,0'}`);
+                            // Phase 4: individuelle Uhrzeit, falls gesetzt
+                            const uzeitTxt = (schicht && (schicht.uhrzeit_von || schicht.uhrzeit_bis))
+                                ? `${(schicht.uhrzeit_von||'').slice(0,5)}-${(schicht.uhrzeit_bis||'').slice(0,5)}`
+                                : (EXPORT_KUERZEL[code] || code);
+                            row.push(`${uzeitTxt}\n${EXPORT_STUNDEN[code] || '0,0'}`);
                             const sz = EXPORT_STUNDEN_ZAHL[code]; if (sz && !stdIgnorierend) wochenStd += sz;
                         } else {
                             row.push('');
@@ -758,7 +766,10 @@
                         const schicht = plan.find(s => s.mitarbeiter_id === ma.id && s.datum === d.iso);
                         const code = schicht ? schicht.schicht_code : null;
                         if (code) {
-                            const timeStr = EXPORT_KUERZEL[code] || code;
+                            // Phase 4: individuelle Uhrzeit, falls gesetzt
+                            const timeStr = (schicht && (schicht.uhrzeit_von || schicht.uhrzeit_bis))
+                                ? `${(schicht.uhrzeit_von||'').slice(0,5)}-${(schicht.uhrzeit_bis||'').slice(0,5)}`
+                                : (EXPORT_KUERZEL[code] || code);
                             const hoursStr = EXPORT_STUNDEN[code] || '0,0';
                             row.push(`${timeStr}\n${hoursStr}`);
                             const sz = EXPORT_STUNDEN_ZAHL[code];
@@ -864,12 +875,21 @@
             const alleAnfrageDaten = [...new Set(data.map(a => a.datum))];
             let alleMA = [], planJeDatum = {}, wuenscheJeDatum = {};
             if (alleAnfrageDaten.length > 0) {
-                const [resMA, resPlan, resWuensche] = await Promise.all([
+                const [resMA, resPlan, resWuensche, resMB] = await Promise.all([
                     dbClient.from('Mitarbeiter').select('*'),
                     dbClient.from('Dienstplan').select('*').in('datum', alleAnfrageDaten),
-                    dbClient.from('Wuensche').select('*').in('datum', alleAnfrageDaten)
+                    dbClient.from('Wuensche').select('*').in('datum', alleAnfrageDaten),
+                    dbClient.from('Mitarbeiter_Bereiche').select('mitarbeiter_id, bereich_id').then(r => r).catch(() => ({data: []}))
                 ]);
                 alleMA = resMA.data || [];
+                // Phase 5: Bereichszuordnung pro MA laden (für Best-Fit-Bonus)
+                const maBereiche = {};
+                (resMB.data || []).forEach(mb => {
+                    if (!maBereiche[mb.mitarbeiter_id]) maBereiche[mb.mitarbeiter_id] = [];
+                    maBereiche[mb.mitarbeiter_id].push(mb.bereich_id);
+                });
+                // Bereichs-Passung als Bonus-Flag am MA merken
+                alleMA.forEach(ma => { ma._bereichIds = maBereiche[ma.id] || []; });
                 (resPlan.data || []).forEach(p => {
                     const k = `${p.mitarbeiter_id}-${p.datum}`;
                     planJeDatum[k] = (planJeDatum[k] || []).concat(p);
@@ -916,8 +936,15 @@
                 let kollege = anfrage.Mitarbeiter ? anfrage.Mitarbeiter.name : "Unbekannt";
 
                 // Best-Fit: welche Teammitglieder passen? Top-Kandidaten markieren.
-                const kandidaten = alleMA.filter(ma => passtdAlsKandidat(ma, anfrage.datum, anfrage.schicht_code))
-                                         .map(ma => ma.name);
+                // Phase 5: MAs mit Bereichszuordnung zuerst (Bonus), dann Rest.
+                const kandidatenMA = alleMA.filter(ma => passtdAlsKandidat(ma, anfrage.datum, anfrage.schicht_code));
+                // Bonus-Sortierung: MAs mit Räumen bevorzugt (erfahrungsgemäß passender)
+                kandidatenMA.sort((a, b) => {
+                    const aHat = (a._bereichIds && a._bereichIds.length > 0) ? 0 : 1;
+                    const bHat = (b._bereichIds && b._bereichIds.length > 0) ? 0 : 1;
+                    return aHat - bHat;
+                });
+                const kandidaten = kandidatenMA.map(ma => ma.name);
                 const maxShow = 3;
                 const empfehlungHtml = kandidaten.length > 0
                     ? `<div style="font-size: 12px; margin-top: 6px; color: var(--color-success);">

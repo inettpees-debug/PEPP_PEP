@@ -85,30 +85,50 @@
     </div>
 
     <!-- 📊 DASHBOARD BEREICH -->
-    <div id="dashboard-view" class="dashboard" style="display: none;">
-        <button class="btn-logout btn" onclick="logout()">Abmelden</button>
-        <h1>Planungs-Cockpit</h1>
-        <p class="info-text">Der Algorithmus berechnet den Monat unter Beachtung von Urlauben, Überstunden und flexiblen Event-Tagen.</p>
-
-        <div class="row">
-            <button onclick="generierePlan()" style="width:auto;">✨ Plan für nächsten Monat generieren</button>
-            <button class="btn-publish" id="btn-publish" onclick="veroeffentlichePlan()" style="display:none; width:auto;">💾 Plan veröffentlichen</button>
-        </div>
-        <div id="status-container" class="status-msg"></div>
-
-        <!-- Tab-Bar: Ansicht / Editor -->
-        <div class="tab-bar">
-            <button id="tab-ansicht" class="tab-btn active" onclick="switchAdminTab('ansicht')">📋 Plan-Ansicht</button>
-            <button id="tab-editor" class="tab-btn" onclick="switchAdminTab('editor')">✏️ Bearbeiten</button>
+    <div id="dashboard-view" style="display: none;">
+        <div class="dash-header">
+            <button class="sidebar-toggle" onclick="toggleSidebar()" aria-label="Menü">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+            </button>
+            <div>
+                <h1>Planungs-Cockpit</h1>
+                <p class="info-text" style="margin:0;">Der Algorithmus berechnet den Monat unter Beachtung von Urlauben, Überstunden und flexiblen Event-Tagen.</p>
+            </div>
+            <button class="btn-logout btn" onclick="logout()">Abmelden</button>
         </div>
 
-        <!-- Plan-Ansicht (statisch, wie Team-Plan) -->
-        <div id="plan-ansicht-container" style="overflow-x:auto;"></div>
+        <div class="app-shell">
+            <!-- Sidebar -->
+            <aside class="sidebar" id="admin-sidebar">
+                <p class="sidebar-title">Aktionen</p>
+                <button onclick="generierePlan()" style="width:auto; margin: var(--space-1) 0;">✨ Plan generieren</button>
+                <button class="btn-publish" id="btn-publish" onclick="veroeffentlichePlan()" style="display:none; width:auto; margin: var(--space-1) 0;">💾 Veröffentlichen</button>
 
-        <!-- Der Container für die gerenderte PEP-Tabelle (Editor) -->
-        <div id="pep-table-container" style="display:none;">
-            <!-- Monat-Navigation + Tabelle werden hier geladen -->
-        </div>
+                <p class="sidebar-title">Ansicht</p>
+                <button id="tab-ansicht" class="sidebar-link active" onclick="switchAdminTab('ansicht')">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                    Plan-Ansicht
+                </button>
+                <button id="tab-editor" class="sidebar-link" onclick="switchAdminTab('editor')">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                    Bearbeiten
+                </button>
+            </aside>
+            <div class="sidebar-overlay" onclick="closeSidebar()"></div>
+
+            <!-- Main -->
+            <main class="sidebar-main dashboard">
+                <div id="status-container" class="status-msg"></div>
+
+                <!-- Plan-Ansicht (statisch, wie Team-Plan) -->
+                <div id="plan-ansicht-container" style="overflow-x:auto;"></div>
+
+                <!-- Der Container für die gerenderte PEP-Tabelle (Editor) -->
+                <div id="pep-table-container" style="display:none;">
+                    <!-- Monat-Navigation + Tabelle werden hier geladen -->
+                </div>
+            </main>
+        </div><!-- /app-shell -->
     </div>
 
     <script>
@@ -171,6 +191,7 @@
         // draftPlan: der aktuell im Editor geladene Zustand (Key: "maId-datum" -> schicht_code).
         // originalPlan: der letzte aus der DB geladene Zustand (für Change-Detection).
         let draftPlan = {};
+        let draftUhrzeiten = {}; // parallel: key -> {von, bis} für freie Schichtzeiten (Phase 4)
         let originalPlan = {};
         let isDraftFresh = false; // true: gerade generiert, originalPlan leer
 
@@ -252,6 +273,17 @@
                 contAnsicht.style.display = 'none'; contEditor.style.display = '';
                 zeigeTabelle(anzeigeJahr, anzeigeMonat);
             }
+            closeSidebar();
+        }
+
+        // ---------- Mobile Sidebar-Drawer ----------
+        function toggleSidebar() {
+            const sb = document.getElementById('admin-sidebar');
+            if (sb) sb.classList.toggle('is-open');
+        }
+        function closeSidebar() {
+            const sb = document.getElementById('admin-sidebar');
+            if (sb) sb.classList.remove('is-open');
         }
 
         // Monat-Navigation (Prev/Next)
@@ -289,6 +321,30 @@
             // BLOCK und UNSICHTBAR werden nie eingeplant und erhalten keine Feiertagsvergütung.
             const mitarbeiter = resMa.data.filter(ma => ma.schicht_profil !== "BLOCK" && ma.schicht_profil !== "UNSICHTBAR");
             exportEvents = events;
+
+            // ---------- Phase 5: Bereichssensibles Planen ----------
+            // Lade BereichsBedarf (pro Bereich × Wochentag × Code) und Mitarbeiter_Bereiche.
+            // Falls BereichsBedarf leer → Fallback auf globale bedarfMatrix (alten Verhalten).
+            let bereichsBedarfMap = {}; // {bereichId: {wochentag: [codes...]}}
+            let maBereicheMap = {};     // {maId: [bereichId, ...]}
+            try {
+                const resBB = await dbClient.from('BereichsBedarf').select('bereich_id, wochentag, schicht_code, anzahl');
+                const resMB = await dbClient.from('Mitarbeiter_Bereiche').select('mitarbeiter_id, bereich_id');
+                (resBB.data || []).forEach(b => {
+                    if (!bereichsBedarfMap[b.bereich_id]) bereichsBedarfMap[b.bereich_id] = {};
+                    const wd = bereichsBedarfMap[b.bereich_id];
+                    for (let i = 0; i < (b.anzahl || 1); i++) {
+                        if (!wd[b.wochentag]) wd[b.wochentag] = [];
+                        wd[b.wochentag].push(b.schicht_code);
+                    }
+                });
+                (resMB.data || []).forEach(mb => {
+                    if (!maBereicheMap[mb.mitarbeiter_id]) maBereicheMap[mb.mitarbeiter_id] = [];
+                    maBereicheMap[mb.mitarbeiter_id].push(mb.bereich_id);
+                });
+            } catch (e) { console.warn("Bereichs-Daten nicht ladbar (Tabellen fehlen?):", e.message); }
+            const nutzeBereiche = Object.keys(bereichsBedarfMap).length > 0;
+            if (nutzeBereiche) console.log(`Phase 5: Bereichsmodus aktiv — ${Object.keys(bereichsBedarfMap).length} Bereiche mit Bedarf.`);
 
             // Vorhandene Dienstplan-Einträge laden (Merge: bestehende Tage bleiben, Lücken werden gefüllt).
             // Bereich: 6 Tage vor dem 1. bis 6 Tage nach dem Letzten des Folgemonats (sicherer Puffer).
@@ -613,7 +669,18 @@
             // fair aufgefüllt: niedrigste KW-Auslastung zuerst, Springer als Reserve.
             // ====================================================================
             const bedarfAmTag = (wochentagZahl, eventHeute) => {
-                let liste = wochentagZahl === 0 ? ["VOLL", "VOLL", "NACHMITTAG"] : [...bedarfMatrix[wochentagZahl]];
+                // Phase 5: Im Bereichsmodus → Bedarf über alle Bereiche aggregieren.
+                // Sonst → globale bedarfMatrix (altes Verhalten).
+                let liste;
+                if (nutzeBereiche) {
+                    liste = [];
+                    Object.values(bereichsBedarfMap).forEach(wd => {
+                        if (wd[wochentagZahl]) liste.push(...wd[wochentagZahl]);
+                    });
+                    if (liste.length === 0) liste = wochentagZahl === 0 ? ["VOLL","VOLL","NACHMITTAG"] : [...bedarfMatrix[wochentagZahl]];
+                } else {
+                    liste = wochentagZahl === 0 ? ["VOLL", "VOLL", "NACHMITTAG"] : [...bedarfMatrix[wochentagZahl]];
+                }
                 if (eventHeute && eventHeute.kategorie === "EXTRA") {
                     for(let i=0; i < (eventHeute.extra_voll || 0); i++) liste.push("VOLL");
                     for(let i=0; i < (eventHeute.extra_nachmittag || 0); i++) liste.push("NACHMITTAG");
@@ -648,6 +715,22 @@
                     };
                     const erlaubt = erlaubtFuerProfil[p];
                     if (erlaubt && !erlaubt.includes(code)) return false;
+                }
+                // Phase 5: Bereichs-Eligibility (nur im Bereichsmodus aktiv).
+                // Wenn ein MA Bereichen zugeordnet ist, darf er nur für Schichten
+                // eingeteilt werden, die in einem seiner Bereiche an diesem Wochentag
+                // gefordert sind. MAs ohne Bereichszuordnung bleiben global verfügbar
+                // (Fallback auf alte Logik). Reserve (Springer/std_ignorieren) darf alles.
+                if (nutzeBereiche && !istReserve) {
+                    const meineBereiche = maBereicheMap[ma.id] || [];
+                    if (meineBereiche.length > 0) {
+                        const codesInMeinenBereichen = new Set();
+                        meineBereiche.forEach(bid => {
+                            const wd = bereichsBedarfMap[bid] && bereichsBedarfMap[bid][wochentagZahl];
+                            if (wd) wd.forEach(c => codesInMeinenBereichen.add(c));
+                        });
+                        if (!codesInMeinenBereichen.has(code)) return false;
+                    }
                 }
                 // samstage_max respektieren (für MAs mit cap)
                 if (wochentagZahl === 6 && imZielmonat && samstageImMonat[ma.id] >= mu.samstage_max) return false;
@@ -874,11 +957,14 @@
             switchAdminTab('editor');
         }
 
-        // Hilfsfunktion: Baut das draftPlan-Objekt aus einer Plan-Liste [{datum, schicht_code, mitarbeiter_id}]
+        // Hilfsfunktion: Baut das draftPlan-Objekt aus einer Plan-Liste [{datum, schicht_code, mitarbeiter_id, uhrzeit_von, uhrzeit_bis}]
         function buildDraftFromPlanList(planList) {
             draftPlan = {};
+            draftUhrzeiten = {};
             (planList || []).forEach(e => {
-                draftPlan[`${e.mitarbeiter_id}-${e.datum}`] = e.schicht_code;
+                const k = `${e.mitarbeiter_id}-${e.datum}`;
+                draftPlan[k] = e.schicht_code;
+                if (e.uhrzeit_von || e.uhrzeit_bis) draftUhrzeiten[k] = { von: e.uhrzeit_von || '', bis: e.uhrzeit_bis || '' };
             });
         }
 
@@ -1083,8 +1169,17 @@
                         const bgStyle = currentCode && farben[currentCode] ? `background-color:${farben[currentCode]};` : '';
                         const opts = schichtOptionen.map(o => `<option value="${o.v}" ${o.v === currentCode ? 'selected' : ''}>${o.label}</option>`).join('');
                         const cellStyle = isChanged ? 'background-color:#fff3cd;' : (isGrenztag ? 'background-color:#fafafa;' : '');
+                        // Phase 4: freie Uhrzeit-Inputs (optional), nur anzeigen wenn ein Code gewählt
+                        const uz = draftUhrzeiten[key] || { von: '', bis: '' };
+                        const uhrzeitHtml = currentCode
+                            ? `<div style="display:flex; gap:2px; margin-top:2px;">
+                                 <input type="time" value="${uz.von}" onchange="onUhrzeitChange('${ma.id}', '${d.iso}', this, 'von')" style="width:42px; padding:1px; font-size:9px; border:1px solid #ccc; border-radius:3px;" title="individuelle Startzeit">
+                                 <input type="time" value="${uz.bis}" onchange="onUhrzeitChange('${ma.id}', '${d.iso}', this, 'bis')" style="width:42px; padding:1px; font-size:9px; border:1px solid #ccc; border-radius:3px;" title="individuelle Endzeit">
+                               </div>`
+                            : '';
                         html += `<td style="padding:2px; ${cellStyle}">
                             <select class="editor-select ${isChanged ? 'changed' : ''}" style="${bgStyle}" onchange="onCellChange('${ma.id}', '${d.iso}', this)">${opts}</select>
+                            ${uhrzeitHtml}
                         </td>`;
                     });
                     for (let i = tage; i < maxTage; i++) html += `<td></td>`;
@@ -1122,7 +1217,7 @@
         // Wird beim Ändern einer Zelle aufgerufen
         function onCellChange(maId, datumStr, selectEl) {
             const key = `${maId}-${datumStr}`;
-            if (selectEl.value === "") delete draftPlan[key];
+            if (selectEl.value === "") { delete draftPlan[key]; delete draftUhrzeiten[key]; }
             else draftPlan[key] = selectEl.value;
 
             const original = originalPlan[key] || "";
@@ -1135,6 +1230,16 @@
                 selectEl.classList.remove('changed');
                 selectEl.parentElement.style.backgroundColor = draftPlan[key] && farben[draftPlan[key]] ? farben[draftPlan[key]] : '';
             }
+            document.getElementById('btn-publish').style.display = 'block';
+        }
+
+        // Phase 4: freie Uhrzeit pro Zelle (optional)
+        function onUhrzeitChange(maId, datumStr, inputEl, feld) {
+            const key = `${maId}-${datumStr}`;
+            if (!draftUhrzeiten[key]) draftUhrzeiten[key] = { von: '', bis: '' };
+            draftUhrzeiten[key][feld] = inputEl.value;
+            // Wenn beide leer → Uhrzeit-Eintrag entfernen
+            if (!draftUhrzeiten[key].von && !draftUhrzeiten[key].bis) delete draftUhrzeiten[key];
             document.getElementById('btn-publish').style.display = 'block';
         }
 
@@ -1158,7 +1263,11 @@
                     // MA-ID (UUID) enthält Bindestriche → nicht über indexOf splitten!
                     const datumStr = key.slice(-10);
                     const mid = key.slice(0, key.length - 11);
-                    return { mitarbeiter_id: mid, datum: datumStr, schicht_code: code, mandant_id: aktuelleMandantId, filiale_id: aktuelleFilialeId };
+                    const eintrag = { mitarbeiter_id: mid, datum: datumStr, schicht_code: code, mandant_id: aktuelleMandantId, filiale_id: aktuelleFilialeId };
+                    // Phase 4: freie Uhrzeiten (optional)
+                    const uz = draftUhrzeiten[key];
+                    if (uz) { eintrag.uhrzeit_von = uz.von || null; eintrag.uhrzeit_bis = uz.bis || null; }
+                    return eintrag;
                 });
 
                 // DIFF-BASIERTER MERGE: bestehende Einträge laden und nur Abweichungen schreiben.
@@ -1178,9 +1287,15 @@
                     if (!alt) {
                         toInsert.push(neu); // neuer Eintrag
                     } else if (alt.schicht_code !== neu.schicht_code) {
-                        toUpdate.push({ id: alt.id, schicht_code: neu.schicht_code }); // geändert
+                        toUpdate.push({ id: alt.id, schicht_code: neu.schicht_code, uhrzeit_von: neu.uhrzeit_von || null, uhrzeit_bis: neu.uhrzeit_bis || null });
+                    } else {
+                        // Code gleich — aber Uhrzeiten könnten sich geändert haben
+                        const uzNeu = draftUhrzeiten[key] || { von: null, bis: null };
+                        const altVon = alt.uhrzeit_von || null, altBis = alt.uhrzeit_bis || null;
+                        if ((uzNeu.von || null) !== altVon || (uzNeu.bis || null) !== altBis) {
+                            toUpdate.push({ id: alt.id, schicht_code: neu.schicht_code, uhrzeit_von: uzNeu.von || null, uhrzeit_bis: uzNeu.bis || null });
+                        }
                     }
-                    // else: identisch → unangetastet lassen (Seed bleibt!)
                 });
                 // Gelöschte: bestehende Einträge, die nicht mehr im Draft sind
                 const draftKeys = new Set(insertList.map(n => `${n.mitarbeiter_id}-${n.datum}`));
@@ -1310,7 +1425,11 @@
                         const schicht = plan.find(s => s.mitarbeiter_id === ma.id && s.datum === d.iso);
                         if (schicht && schicht.schicht_code) {
                             const code = schicht.schicht_code;
-                            html += `<td>${kuerzel[code] || code}</td><td>${stunden[code] || "0,0"}</td>`;
+                            // Phase 4: individuelle Uhrzeit anzeigen, falls gesetzt
+                            const anzeige = (schicht.uhrzeit_von || schicht.uhrzeit_bis)
+                                ? `${(schicht.uhrzeit_von||'').slice(0,5)}–${(schicht.uhrzeit_bis||'').slice(0,5)}`
+                                : (kuerzel[code] || code);
+                            html += `<td>${anzeige}</td><td>${stunden[code] || "0,0"}</td>`;
                             const sz = parseFloat((stunden[code] || "0").replace(',', '.'));
                             if (sz) wochenStunden += sz;
                         } else {
