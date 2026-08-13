@@ -28,6 +28,10 @@
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23EB7556' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z'/%3E%3C/svg%3E" />
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- Geteilte Helfer für FREI/ARBEIT-Wünsche (bestimmeBezahlt, leseTyp, presets, vorschau) -->
+    <script src="wuensche-util.js"></script>
+    <script src="supabase-init.js"></script>
+    <script src="auth-guards.js"></script>
 
     <style>
         /* wuensche-specific overrides */
@@ -68,8 +72,8 @@
     <div class="app-container">
         <h1 class="text-center">Urlaub &amp; Wünsche</h1>
 
-        <!-- LOGIN BEREICH -->
-        <div id="login-view">
+        <!-- LOGIN BEREICH (unbenutzt — Anmeldung läuft über login.html; Anzeige aus) -->
+        <div id="login-view" style="display:none;">
             <p class="text-center muted">Bitte melde dich an.</p>
             <div class="form-group"><input type="email" id="auth-email" placeholder="E-Mail Adresse"></div>
             <div class="form-group"><input type="password" id="auth-password" placeholder="Passwort"></div>
@@ -82,6 +86,15 @@
             <div id="willkommen-text" style="text-align: center; font-weight: bold; margin-bottom: 20px; font-size: 18px;"></div>
 
             <div class="stat-card" style="padding: var(--space-6);">
+                <!-- Wunsch-Art: FREI (Abwesenheit) vs ARBEIT (Wunsch-Arbeitstag) -->
+                <div class="form-group">
+                    <label>Was möchtest Du eintragen?</label>
+                    <div class="richtung-toggle">
+                        <button type="button" class="richtung-btn is-active" data-richtung="FREI" onclick="setzeRichtung('FREI')">🏖️ Ich möchte frei haben</button>
+                        <button type="button" class="richtung-btn" data-richtung="ARBEIT" onclick="setzeRichtung('ARBEIT')">💼 Ich möchte arbeiten</button>
+                    </div>
+                </div>
+
                 <div class="form-group">
                     <label>Zeitraum</label>
                     <div class="date-range">
@@ -92,18 +105,23 @@
                     <small class="faint" style="margin-top: var(--space-1); display: block;">Lass das zweite Feld leer für einen einzelnen Tag.</small>
                 </div>
 
-                <div class="form-group"><label>Uhrzeit der Abwesenheit (optional)</label>
-                    <div class="row" style="gap: var(--space-2);">
-                        <input type="time" id="wunsch-uhrzeit-von" style="flex:1;" placeholder="z.B. 10:00">
-                        <span class="faint">bis</span>
-                        <input type="time" id="wunsch-uhrzeit-bis" style="flex:1;" placeholder="z.B. 14:00">
-                        <button type="button" class="btn-small" onclick="document.getElementById('wunsch-uhrzeit-von').value=''; document.getElementById('wunsch-uhrzeit-bis').value='';">Ganzer Tag</button>
+                <div class="form-group">
+                    <label>Tageszeit</label>
+                    <div class="preset-row">
+                        <button type="button" class="preset-btn is-active" data-preset="GANZ" onclick="setzePreset('GANZ')">Ganzer Tag</button>
+                        <button type="button" class="preset-btn" data-preset="VORMITTAG" onclick="setzePreset('VORMITTAG')">Vormittags</button>
+                        <button type="button" class="preset-btn" data-preset="NACHMITTAG" onclick="setzePreset('NACHMITTAG')">Nachmittags</button>
                     </div>
-                    <small class="faint" style="margin-top: var(--space-1); display: block;">Beide Felder leer = ganzer Tag frei. Nur „von" oder „bis" = entsprechend halber Tag.</small>
+                    <div class="row" style="gap: var(--space-2); margin-top: var(--space-2);">
+                        <input type="time" id="wunsch-uhrzeit-von" style="flex:1;" placeholder="z.B. 10:00" oninput="onTimeInput()">
+                        <span class="faint">bis</span>
+                        <input type="time" id="wunsch-uhrzeit-bis" style="flex:1;" placeholder="z.B. 14:00" oninput="onTimeInput()">
+                    </div>
+                    <small id="zeit-vorschau" class="faint" style="margin-top: var(--space-1); display: block;">→ Ganzer Tag frei haben.</small>
                 </div>
 
                 <div class="form-group" id="grund-container">
-                    <label>Grund (Wichtig: Bestimmt automatisch, ob der Tag bezahlt wird)</label>
+                    <label id="grund-label">Grund (bestimmt automatisch, ob der Tag bezahlt wird)</label>
                     <input type="text" id="wunsch-grund" placeholder="z.B. Erholungsurlaub, Arzttermin, Umzug...">
                     <small id="pay-hint" style="display:none; margin-top:6px; padding:6px 10px; border-radius:6px; font-size:13px;"></small>
                 </div>
@@ -123,9 +141,7 @@
     </div>
 
     <script>
-        const supabaseUrl = 'https://gfgiwajhdmdbygkoihwy.supabase.co';
-        const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdmZ2l3YWpoZG1kYnlna29paHd5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMwODQ3NjcsImV4cCI6MjA5ODY2MDc2N30.jOs1S4gHjiFvUjVsfoSzzCToFAclHcZvwNw0qu43BB8';
-        const dbClient = supabase.createClient(supabaseUrl, supabaseKey);
+        // dbClient kommt jetzt aus supabase-init.js (window.dbClient).
 
         const typNamen = { "G": "Ganzer Tag frei", "V": "Vormittags frei", "N": "Nachmittags frei" };
         let aktuellerMitarbeiterId = null;
@@ -154,69 +170,69 @@
             document.getElementById('custom-modal').style.display = 'none';
         }
 
-        // --- Bezahl-Erkennung aus dem Grund-Text (EFZG-konform) ---
-        // Liefert { bezahlt, kategorie } anhand von Schlagwörtern im Freitext.
-        // Nur relevant für ganztägige Abwesenheit; Teilzeit bleibt unbezahlt.
-        function bestimmeBezahlt(grund, ganzerTag) {
-            if (!ganzerTag) return { bezahlt: false, kategorie: 'SONSTIG' };
-            const g = (grund || '').toLowerCase();
-            if (!g) return { bezahlt: false, kategorie: 'SONSTIG' };
+        // --- Bezahl-Erkennung + typ-Ableitung liegen jetzt in wuensche-util.js
+        //     (PEPPbestimmeBezahlt, PEPPleseTyp, PEPPapplyPreset, PEPPvorschau). ---
 
-            // Krankheit (§ 3 EFZG)
-            const krankHits = ['krank', 'krankheit', 'arzt', 'arzttermin', 'ärzt', 'au', 'arbeitsunfäh', 'kind krank'];
-            // Urlaub (Bundesurlaubsgesetz)
-            const urlaubHits = ['urlaub', 'erholung', 'jahresurlaub', 'urlaubsanspruch', 'reise', 'vacation', 'ferien'];
+        // --- Wunsch-Art (FREI = Abwesenheit, ARBEIT = Wunsch-Arbeitstag) ---
+        let aktuelleRichtung = 'FREI';
 
-            if (krankHits.some(k => g.includes(k))) return { bezahlt: true, kategorie: 'KRANK' };
-            if (urlaubHits.some(k => g.includes(k))) return { bezahlt: true, kategorie: 'URLAUB' };
-            return { bezahlt: false, kategorie: 'SONSTIG' };
+        function setzeRichtung(r) {
+            aktuelleRichtung = r;
+            document.querySelectorAll('.richtung-btn').forEach(b => b.classList.toggle('is-active', b.dataset.richtung === r));
+            const arbeiten = (r === 'ARBEIT');
+            document.getElementById('grund-label').innerText = arbeiten
+                ? 'Notiz (optional)'
+                : 'Grund (bestimmt automatisch, ob der Tag bezahlt wird)';
+            document.getElementById('wunsch-grund').placeholder = arbeiten
+                ? 'z.B. lieber Vormittags, kann auch Samstag'
+                : 'z.B. Erholungsurlaub, Arzttermin, Umzug...';
+            document.getElementById('pay-hint').style.display = 'none';
+            updateZeitVorschau();
         }
 
-        // --- typ aus Uhrzeiten ableiten (Rückwärtskompatibel zum Algorithmus) ---
-        // G = ganzer Tag, V = vormittags (bis ~12:00 frei), N = nachmittags (ab ~13:00 frei).
-        // Zusätzlich uhrzeit_von/bis als Präzisierung für den Algorithmus.
-        function leseUhrzeitWunsch() {
-            const von = document.getElementById('wunsch-uhrzeit-von').value;
-            const bis = document.getElementById('wunsch-uhrzeit-bis').value;
-            let typ = 'G';
-            // Heuristik: nur „bis" gesetzt → vormittags frei; nur „von" gesetzt → nachmittags frei
-            if (!von && bis) typ = 'V';
-            else if (von && !bis) typ = 'N';
-            else if (von && bis) {
-                // beide gesetzt: je nach Mitte entscheiden; ab 13:00 → nachmittagsfrei
-                const bisStd = parseInt(bis.split(':')[0], 10);
-                const vonStd = parseInt(von.split(':')[0], 10);
-                if (vonStd >= 12) typ = 'N';
-                else if (bisStd <= 13) typ = 'V';
-                else typ = 'G';
-            }
-            return { typ, uhrzeit_von: von || null, uhrzeit_bis: bis || null };
-        }
-
-        // Live-Hinweis unter dem Grund-Feld zeigen
-        function updatePayHint() {
-            const { typ } = leseUhrzeitWunsch();
-            const ganzerTag = (typ === 'G');
-            const grund = document.getElementById('wunsch-grund').value.trim();
-            const hint = document.getElementById('pay-hint');
-            if (!ganzerTag) { hint.style.display = 'none'; return; }
-            const ergebnis = bestimmeBezahlt(grund, true);
-            if (!grund) { hint.style.display = 'none'; return; }
-            hint.style.display = 'block';
-            if (ergebnis.bezahlt) {
-                hint.style.background = ''; hint.style.color = '';
-                hint.className = 'badge-ja';
-                hint.innerText = `✓ Wird als bezahlt erkannt (${ergebnis.kategorie}).`;
-            } else {
-                hint.style.background = ''; hint.style.color = '';
-                hint.className = 'badge-nein';
-                hint.innerText = `Wird als unbezahlt erkannt (Sonstiges). Bei Urlaub/Krank bitte entsprechend eintragen.`;
-            }
-        }
-
-        function toggleGrund() {
+        function setzePreset(name) {
+            const { von, bis } = PEPPapplyPreset(name);
+            document.getElementById('wunsch-uhrzeit-von').value = von;
+            document.getElementById('wunsch-uhrzeit-bis').value = bis;
+            document.querySelectorAll('.preset-btn').forEach(b => b.classList.toggle('is-active', b.dataset.preset === name));
+            updateZeitVorschau();
             updatePayHint();
         }
+
+        function onTimeInput() {
+            // Manuelle Zeit-Eingabe → Preset-Hervorhebung aufheben
+            document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('is-active'));
+            updateZeitVorschau();
+            updatePayHint();
+        }
+
+        function updateZeitVorschau() {
+            const von = document.getElementById('wunsch-uhrzeit-von').value;
+            const bis = document.getElementById('wunsch-uhrzeit-bis').value;
+            const { typ } = PEPPleseTyp(von, bis);
+            document.getElementById('zeit-vorschau').innerText = PEPPvorschau(aktuelleRichtung, typ, von, bis);
+        }
+
+        // Live-Hinweis unter dem Grund-Feld zeigen (nur bei FREI relevant)
+        function updatePayHint() {
+            const hint = document.getElementById('pay-hint');
+            if (aktuelleRichtung === 'ARBEIT') { hint.style.display = 'none'; return; }
+            const von = document.getElementById('wunsch-uhrzeit-von').value;
+            const bis = document.getElementById('wunsch-uhrzeit-bis').value;
+            const { typ } = PEPPleseTyp(von, bis);
+            const ganzerTag = (typ === 'G');
+            const grund = document.getElementById('wunsch-grund').value.trim();
+            if (!ganzerTag || !grund) { hint.style.display = 'none'; return; }
+            const ergebnis = PEPPbestimmeBezahlt(grund, true);
+            hint.style.display = 'block';
+            hint.style.background = ''; hint.style.color = '';
+            hint.className = ergebnis.bezahlt ? 'badge-ja' : 'badge-nein';
+            hint.innerText = ergebnis.bezahlt
+                ? `✓ Wird als bezahlt erkannt (${ergebnis.kategorie}).`
+                : `Wird als unbezahlt erkannt (Sonstiges). Bei Urlaub/Krank bitte entsprechend eintragen.`;
+        }
+
+        function toggleGrund() { updatePayHint(); }
 
         // Hilfsfunktion: ISO -> deutsches Datum
         function formatDatum(iso) {
@@ -225,9 +241,10 @@
         }
 
         async function checkSession() {
-            const { data, error } = await dbClient.auth.getSession();
-            if (data.session) loadApp(data.session.user.email);
-            else showLogin();
+            const session = await PEPPauth.sichereSession();            // sonst Redirect zu login.html
+            if (!session) return;
+            if (await PEPPauth.bounceFalscheRolle('MA')) return;        // GF → chefin.html
+            loadApp(session.user.email);
         }
 
         async function login() {
@@ -278,7 +295,7 @@
             // Live-Hinweis aktualisieren, wenn der Grund oder Typ geändert wird
             document.getElementById('wunsch-grund').addEventListener('input', updatePayHint);
 
-            toggleGrund(); // Initiale UI-Anpassung
+            updateZeitVorschau(); // Initiale Vorschau
             ladeMeineWuensche();
         }
 
@@ -306,9 +323,10 @@
                 let d = new Date(wunsch.datum);
                 let datumDe = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth()+1).padStart(2, '0')}.${d.getFullYear()}`;
 
-                let badgeClass = wunsch.typ === 'G' ? (wunsch.bezahlt ? 'badge-ja' : 'badge-nein') : 'badge';
-                let typText = typNamen[wunsch.typ];
-                if (wunsch.typ === 'G') typText += wunsch.bezahlt ? ' (Bezahlt)' : ' (Unbezahlt)';
+                const istArbeit = (wunsch.richtung === 'ARBEIT');
+                let badgeClass = istArbeit ? 'badge-arbeit' : (wunsch.typ === 'G' ? (wunsch.bezahlt ? 'badge-ja' : 'badge-nein') : 'badge');
+                let typText = istArbeit ? '💼 Will arbeiten' : typNamen[wunsch.typ];
+                if (!istArbeit && wunsch.typ === 'G') typText += wunsch.bezahlt ? ' (Bezahlt)' : ' (Unbezahlt)';
                 // Uhrzeit-Präzisierung anzeigen, falls gesetzt
                 if (wunsch.uhrzeit_von || wunsch.uhrzeit_bis) {
                     const von = wunsch.uhrzeit_von || '–';
@@ -339,9 +357,13 @@
         async function wuenscheSpeichern() {
             const startDatumStr = document.getElementById('wunsch-datum-start').value;
             const endeDatumStr = document.getElementById('wunsch-datum-ende').value;
-            const { typ, uhrzeit_von, uhrzeit_bis } = leseUhrzeitWunsch();
+            const { typ, uhrzeit_von, uhrzeit_bis } = PEPPleseTyp(
+                document.getElementById('wunsch-uhrzeit-von').value,
+                document.getElementById('wunsch-uhrzeit-bis').value);
             const ganzerTag = (typ === 'G');
             const grundInput = document.getElementById('wunsch-grund').value.trim();
+            const richtung = aktuelleRichtung;
+            const istArbeit = (richtung === 'ARBEIT');
 
             const btn = document.getElementById('btn-speichern');
 
@@ -356,23 +378,26 @@
                 return zeigeStatus('Das Enddatum darf nicht vor dem Startdatum liegen!', false);
             }
 
-            // --- Bezahl-Status aus dem Grund ableiten (nur ganztägig relevant) ---
-            const ergebnis = bestimmeBezahlt(grundInput, ganzerTag);
-            const bezahlt = ergebnis.bezahlt;
-            // Kategorie im Grund hinterlegen, damit die Entscheidung später nachvollziehbar ist.
-            const grund = grundInput ? `[${ergebnis.kategorie}] ${grundInput}` : `[${ergebnis.kategorie}]`;
-
-            // Transparenz: erkannten Bezahl-Status anzeigen (nur ganztägig relevant)
-            if (ganzerTag) {
-                const txt = bezahlt ? `Erkannt: bezahlt (${ergebnis.kategorie}).` : `Erkannt: unbezahlt (Sonstiges) – bei Urlaub/Krank bitte entsprechend eintragen.`;
-                zeigeStatus(txt, bezahlt);
+            // --- Bezahl-/Kategorie-Status (nur bei FREI; ARBEIT ist eine Präferenz, unbezahlt) ---
+            let bezahlt = false;
+            let grund = '';
+            if (istArbeit) {
+                grund = grundInput ? `[ARBEIT] ${grundInput}` : '[ARBEIT]';
+            } else {
+                const ergebnis = PEPPbestimmeBezahlt(grundInput, ganzerTag);
+                bezahlt = ergebnis.bezahlt;
+                grund = grundInput ? `[${ergebnis.kategorie}] ${grundInput}` : `[${ergebnis.kategorie}]`;
+                if (ganzerTag) {
+                    const txt = bezahlt ? `Erkannt: bezahlt (${ergebnis.kategorie}).` : `Erkannt: unbezahlt (Sonstiges) – bei Urlaub/Krank bitte entsprechend eintragen.`;
+                    zeigeStatus(txt, bezahlt);
+                }
             }
 
             btn.disabled = true;
             btn.innerText = "Prüfe...";
 
-            // --- URLAUBSSPERRE: EXTRA-Tage prüfen, nur bei ganztägiger Abwesenheit ---
-            if (ganzerTag) {
+            // --- URLAUBSSPERRE: EXTRA-Tage prüfen, nur bei ganztägiger ABWESENheit (FREI) ---
+            if (!istArbeit && ganzerTag) {
                 // ISO-Strings der gesamten Spanne ermitteln (vermeidet JS-Zeitzonen-Fallen)
                 const spanneIso = [];
                 const cursor = new Date(startDatum);
@@ -432,6 +457,7 @@
                     mitarbeiter_id: aktuellerMitarbeiterId,
                     datum: datumString,
                     typ: typ,
+                    richtung: richtung,
                     uhrzeit_von: uhrzeit_von,
                     uhrzeit_bis: uhrzeit_bis,
                     grund: grund,
@@ -448,7 +474,7 @@
             // Eintrag KRANK ist (Schlagwort im Grund), wird der alte Eintrag
             // entfernt — der Tag wird zu KRANK (Urlaubstage gelten als nicht
             // genommen, BEEG-konform). Sonst: Duplikate vermeiden (upsert-Verhalten).
-            const istKrankNeu = (grund || '').toLowerCase().includes('krank');
+            const istKrankNeu = !istArbeit && (grund || '').toLowerCase().includes('krank');
             if (istKrankNeu && ganzerTag) {
                 const daten = eintraege.map(e => e.datum);
                 await dbClient.from('Wuensche')
@@ -466,8 +492,8 @@
             if (error) {
                 zeigeStatus('Fehler beim Speichern: ' + error.message, false);
             } else {
-                const bezahltTxt = (typ === 'G') ? (bezahlt ? ' (bezahlt)' : ' (unbezahlt)') : '';
-                zeigeStatus(`✅ Erfolgreich eingetragen (${eintraege.length} Tag${eintraege.length>1?'e':''})${bezahltTxt}!`, true);
+                const artTxt = istArbeit ? ' (Arbeitswunsch)' : ((typ === 'G') ? (bezahlt ? ' (bezahlt)' : ' (unbezahlt)') : '');
+                zeigeStatus(`✅ Erfolgreich eingetragen (${eintraege.length} Tag${eintraege.length>1?'e':''})${artTxt}!`, true);
 
                 // Formular zurücksetzen
                 document.getElementById('wunsch-datum-start').value = new Date().toISOString().split('T')[0];

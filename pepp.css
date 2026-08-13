@@ -1200,3 +1200,24 @@ tbody tr.row-sperre:hover { background: rgba(220, 53, 69, 0.18); }
   .dash-header .btn-logout { align-self: flex-start; }
   .nav-links { display: none; }
 }
+
+/* ============================================================
+   WUNSCH-UX: FREI/ARBEIT-Toggle + Preset-Chips
+   (wuensche.html + chefin.html)
+   ============================================================ */
+.richtung-toggle { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
+.richtung-btn {
+  flex: 1; padding: var(--space-3) var(--space-4);
+  border: 2px solid var(--color-border); background: var(--color-surface);
+  border-radius: var(--radius-sm); font: inherit; font-weight: 600;
+  color: var(--color-text-muted); cursor: pointer; transition: all .15s ease;
+}
+.richtung-btn.is-active { border-color: var(--color-primary); color: var(--color-primary); background: var(--color-surface-tint); }
+.preset-row { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.preset-btn {
+  padding: 0.45em 0.9em; border: 2px solid var(--color-border); background: var(--color-surface);
+  border-radius: 999px; font: inherit; font-size: 0.9rem; font-weight: 600;
+  color: var(--color-text-muted); cursor: pointer; transition: all .15s ease;
+}
+.preset-btn.is-active { border-color: var(--color-primary); color: var(--color-primary); background: var(--color-surface-tint); }
+.badge-arbeit { background: var(--color-surface-tint); color: var(--color-primary); }

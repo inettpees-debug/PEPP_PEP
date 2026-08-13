@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PEPP — Anmeldung</title>
+    <meta name="theme-color" content="#EB7556" />
+    <script>
+      (function(){
+        var t = localStorage.getItem('pepp-theme');
+        if (t === 'dark') document.documentElement.setAttribute('data-theme','dark');
+      })();
+      function toggleTheme() {
+        var html = document.documentElement;
+        var isDark = html.getAttribute('data-theme') === 'dark';
+        if (isDark) { html.removeAttribute('data-theme'); localStorage.setItem('pepp-theme','light'); }
+        else        { html.setAttribute('data-theme','dark');  localStorage.setItem('pepp-theme','dark'); }
+      }
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="pepp.css" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23EB7556' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z'/%3E%3C/svg%3E" />
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="supabase-init.js"></script>
+    <script src="auth-guards.js"></script>
+
+    <style>
+        .login-shell { max-width: 420px; margin: var(--space-10) auto; padding: 0 var(--space-4); }
+        .login-card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); padding: var(--space-7); box-shadow: 0 18px 50px rgba(43,41,41,0.10); }
+        .login-card h1 { font-family: 'Fraunces', serif; font-weight: 600; font-size: 1.9rem; margin: 0 0 var(--space-2); color: var(--color-text); }
+        .login-card .sub { color: var(--color-text-muted); margin: 0 0 var(--space-6); font-size: 0.95rem; }
+        .login-card label { display:block; font-weight: 600; font-size: 0.85rem; margin-bottom: var(--space-1); color: var(--color-text-muted); }
+        .login-card input { width: 100%; box-sizing: border-box; margin-bottom: var(--space-4); }
+        .link-klein { display:block; margin-top: var(--space-3); font-size: 0.85rem; color: var(--color-primary); text-decoration: none; cursor: pointer; background: none; border: none; padding: 0; font-family: inherit; }
+        .link-klein:hover { text-decoration: underline; }
+        .login-hinweis { margin-top: var(--space-6); font-size: 0.82rem; color: var(--color-text-faint, #8a8584); }
+        #login-msg { margin-top: var(--space-3); }
+        .is-hidden { display: none !important; }
+    </style>
+</head>
+<body class="has-header">
+
+    <header class="site-header">
+        <div class="nav-inner">
+            <a href="index.html" class="wordmark" aria-label="PEPP — Portal">
+                <img class="logo" src="logo.webp" alt="PEPP" loading="eager" decoding="async">
+            </a>
+            <nav class="nav-links" aria-label="Hauptnavigation">
+                <a href="index.html">← Portal</a>
+                <button class="theme-toggle" onclick="toggleTheme()" aria-label="Design wechseln" title="Hell/Dunkel wechseln">
+                    <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                    <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <main class="login-shell">
+        <!-- Login-Ansicht -->
+        <div id="view-login" class="login-card">
+            <h1>Anmelden bei PEPP</h1>
+            <p class="sub">Willkommen zurück. Melde Dich mit Deiner E-Mail an.</p>
+            <div>
+                <label for="li-email">E-Mail</label>
+                <input type="email" id="li-email" placeholder="name@firma.de" autocomplete="username">
+            </div>
+            <div>
+                <label for="li-pass">Passwort</label>
+                <input type="password" id="li-pass" placeholder="Passwort" autocomplete="current-password">
+            </div>
+            <button onclick="einloggen()">Einloggen</button>
+            <button class="link-klein" onclick="toggleReset(true)">Passwort vergessen?</button>
+            <div id="login-msg" class="status-msg"></div>
+            <p class="login-hinweis">Noch kein Konto? Deine Chefin lädt Dich per Einladungs-Link ein — sobald sie Dich freischaltet, kannst Du hier ein Passwort setzen.</p>
+        </div>
+
+        <!-- Passwort-vergessen-Ansicht -->
+        <div id="view-reset-anfordern" class="login-card is-hidden">
+            <h1>Passwort zurücksetzen</h1>
+            <p class="sub">Wir schicken Dir einen Link zum Setzen eines neuen Passworts.</p>
+            <div>
+                <label for="rs-email">E-Mail</label>
+                <input type="email" id="rs-email" placeholder="name@firma.de" autocomplete="username">
+            </div>
+            <button onclick="resetAnfordern()">Link senden</button>
+            <button class="link-klein" onclick="toggleReset(false)">← Zurück zum Login</button>
+            <div id="reset-msg" class="status-msg"></div>
+        </div>
+
+        <!-- Neues Passwort setzen (nach Klick auf Reset-Link aus der Mail) -->
+        <div id="view-neu-pass" class="login-card is-hidden">
+            <h1>Neues Passwort</h1>
+            <p class="sub">Setze jetzt ein neues Passwort für Dein PEPP-Konto.</p>
+            <div>
+                <label for="np-pass">Neues Passwort</label>
+                <input type="password" id="np-pass" placeholder="Neues Passwort" autocomplete="new-password">
+            </div>
+            <div>
+                <label for="np-pass2">Wiederholen</label>
+                <input type="password" id="np-pass2" placeholder="Nochmals" autocomplete="new-password">
+            </div>
+            <button onclick="neuesPasswortSpeichern()">Passwort speichern</button>
+            <div id="neu-msg" class="status-msg"></div>
+        </div>
+    </main>
+
+    <script>
+        // ---------- Ansichten umschalten ----------
+        function zeigeView(id) {
+            ['view-login', 'view-reset-anfordern', 'view-neu-pass'].forEach(v => {
+                document.getElementById(v).classList.toggle('is-hidden', v !== id);
+            });
+        }
+        function toggleReset(an) {
+            zeigeView(an ? 'view-reset-anfordern' : 'view-login');
+            zeige('login-msg', '');
+        }
+        function zeige(id, txt, ok) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.innerText = txt || '';
+            el.className = 'status-msg' + (txt ? ' show ' + (ok ? 'success' : 'error') : '');
+        }
+
+        // ---------- Weiterleitung (Rolle oder ?next) ----------
+        function nextOderRolle(rolle) {
+            const raw = new URLSearchParams(location.search).get('next') || '';
+            // Nur relative .html-Pfade zulassen (kein Open-Redirect).
+            if (/^[A-Za-z0-9._-]+\.html(\?.*)?$/i.test(raw)) {
+                location.href = raw;
+                return;
+            }
+            location.href = PEPPauth.standardZielFuerRolle(rolle);
+        }
+
+        async function einloggen() {
+            const email = (document.getElementById('li-email').value || '').trim();
+            const password = document.getElementById('li-pass').value;
+            if (!email || !password) return zeige('login-msg', 'Bitte E-Mail und Passwort eingeben.', false);
+            const { data, error } = await dbClient.auth.signInWithPassword({ email, password });
+            if (error) return zeige('login-msg', '❌ ' + error.message, false);
+            const rolle = await PEPPauth.rolleBestimmen(data.session);
+            if (!rolle) return zeige('login-msg', 'Login OK, aber Dein Konto ist noch mit keinem Mitarbeiter verknüpft. Bitte die Chefin.', false);
+            nextOderRolle(rolle);
+        }
+
+        async function resetAnfordern() {
+            const email = (document.getElementById('rs-email').value || '').trim();
+            if (!email) return zeige('reset-msg', 'Bitte E-Mail eingeben.', false);
+            const { error } = await dbClient.auth.resetPasswordForEmail(email, {
+                emailRedirectTo: location.origin + location.pathname.replace(/[^/]*$/, '') + 'login.html?reset=1'
+            });
+            if (error) return zeige('reset-msg', '❌ ' + error.message, false);
+            zeige('reset-msg', '✓ Reset-Link gesendet — bitte schau in Dein Postfach (auch Spam).', true);
+        }
+
+        async function neuesPasswortSpeichern() {
+            const p1 = document.getElementById('np-pass').value;
+            const p2 = document.getElementById('np-pass2').value;
+            if (!p1 || p1.length < 6) return zeige('neu-msg', 'Mindestens 6 Zeichen.', false);
+            if (p1 !== p2) return zeige('neu-msg', 'Die Passwörter stimmen nicht überein.', false);
+            const { error } = await dbClient.auth.updateUser({ password: p1 });
+            if (error) return zeige('neu-msg', '❌ ' + error.message, false);
+            zeige('neu-msg', '✓ Gespeichert — Du wirst weitergeleitet.', true);
+            const { data } = await dbClient.auth.getSession();
+            const rolle = data.session ? await PEPPauth.rolleBestimmen(data.session) : null;
+            setTimeout(() => nextOderRolle(rolle), 700);
+        }
+
+        // ---------- Init: Recovery-Flow erkennen oder direkt login ----------
+        document.addEventListener("DOMContentLoaded", async () => {
+            const params = new URLSearchParams(location.search);
+            const { data } = await dbClient.auth.getSession();
+            if (data.session && params.get('reset') === '1') {
+                // Recovery: Session existiert durch Klick auf den Reset-Link → neues Passwort setzen.
+                zeigeView('view-neu-pass');
+            } else if (data.session) {
+                // Bereits eingeloggt → direkt weiter.
+                const rolle = await PEPPauth.rolleBestimmen(data.session);
+                nextOderRolle(rolle);
+            } else {
+                zeigeView('view-login');
+            }
+        });
+    </script>
+</body>
+</html>

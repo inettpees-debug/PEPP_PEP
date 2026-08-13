@@ -1,60 +1,50 @@
-PEPP App Redesign — Handoff Document
-====================================
-Datum: 25. Juli 2026
-Session-Fokus: Die PEPP-App (`PEPP_html`) visuell auf das Niveau der
-Landing-Page heben — gleiche Markenidentität (Warm Editorial,
-Fraunces + DM Sans, Coral/Cream/Ink), gleiche Token-Architektur.
+PEPP App — Handoff Document
+============================
+Datum: 11. August 2026 (komplette Überarbeitung)
+Letzte Session: Algorithmus-Fixes, Multi-Tenancy, Dashboard-Redesign,
+Dark Mode, Sidebar, Brand-Profile, Freie Schichtzeiten, Bereichs-Planung.
 
-**Vorgänger-Doku:** `Handoff PEPP - Gemini.pdf` (die App selbst —
-Algorithmus, Supabase-Anbindung, UI-Polishing der Pläne).
-**Parallel-Doku:** `pepp-landing/Handoff_Landing.md` (die Landing-Page,
-die das visuelle Vorbild liefert).
+**Vorgänger-Doku:** Ursprünglich vom 25. Juli 2025 (nur CSS-Redesign).
+Dieses Dokument ersetzt jene Version vollständig und beschreibt den
+**aktuellen Stand der gesamten PEPP-App**.
 
-Dieses Dokument behandelt **nur** das Re-Design der App aus dieser
-Session. Algorithmus und Logik sind **unverändert**.
-
----
-
-### 1. Was gebaut wurde — Überblick
-
-Die App bestand aus 7 eigenständigen `.html`-Dateien, jede mit eigenem
-`<style>`-Block, eigenem `<script>`, hardcodeden Hex-Farben
-(iOS-Blau `#007AFF`, Grau `#f4f4f9`) — das Gegenteil der sauberen
-Token-Architektur der Landing-Page.
-
-Diese Session bringt die App auf denselben visuellen Standard:
-
-- **Eine geteilte `pepp.css`** mit dem kompletten 3-Layer-Token-System
-  der Landing-Page (Brand Primitives → Semantic Tokens → Components),
-  verlinkt von allen 7 Seiten.
-- **Fraunces + DM Sans** via Google Fonts auf jeder Seite.
-- **Korallene Pill-Buttons**, korallener Logo-Header (sticky, blurred),
-  korallenes SVG-Favicon, Status-Badges als semantische Klassen.
-- **Alle JS-seitigen Inline-Farb-Literale im Chrome** durch Klassen
-  ersetzt (Badges, Modal-Buttons, Monats-Titel).
-- **Die Dienstplan-Tabellen (`.excel-*`) und Zellfarben bleiben exakt
-  erhalten** — der Papier-PEP-Look ("Blau = Arbeit, Grün = Urlaub/Krank")
-  als dokumentierter *Wiedererkennungswert* ist unangetastet.
+**Parallel-Dokus:**
+- `pepp-landing/Handoff_Landing.md` — die Marketing-Landing-Page.
+- `pepp-landing/Handoff_Newsletter.md` — Newsletter + MailerLite.
+- `FEATURE_INVENTAR.md` — was existiert / fehlt / geplant ist.
+- `DIAGNOSE_AUGUST.md` — LOFT-vs-PEPP August-Vergleich + Lücken.
+- `MIGRATION_HIERARCHIE.md` — Multi-Tenancy-Konzept (Vollversion).
+- `SUPABASE_CHECKLISTE.md` — ausführbare SQL-Blöcke für Supabase.
+- `SEPTEMBER_TEST.md` — Leitfaden für den September-Algorithmus-Test.
 
 ---
 
-### 2. Datei-Map (neu und geändert)
+### 1. Überblick — was PEPP heute ist
 
-| Datei | Status | Rolle |
-|---|---|---|
-| `pepp.css` | NEU | Geteiltes Stylesheet — 3-Layer-Token-System + alle App-Chrome-Komponenten + (bewahrte) `.excel-*`-Papierschein-Regeln |
-| `assets/logo.webp` | NEU | Kopie des Korall-Wortmarke aus der Landing-Page (10.7 KB) |
-| `index.html` | GEÄNDERT | Portal — volles Landing-Treatment: Logo-Header, Fraunces-Hero mit `.hl`, 4 SVG-Feature-Cards (kein Emoji mehr) |
-| `persoenlicher_plan.html` | GEÄNDERT | Chrome-Restyle; `<style>` entfernt; JS-Badges → Klassen |
-| `wuensche.html` | GEÄNDERT | Chrome-Restyle; Badge-/Pay-Hint-/Modal-Logik auf Klassen umgestellt |
-| `chefin.html` | GEÄNDERT | Chrome-Restyle; Status-Badges + Wunsche-Liste → Klassen |
-| `admin.html` | GEÄNDERT | Chrome-Restyle; Modal/Monats-Titel → Klassen; Editor-Chrome |
-| `mobile.html` | GEÄNDERT | Chrome-Restyle; Log-Console auf Dark-Ink + gedämpftes Korall/Grün umgestellt |
-| `import_tool.html` | GEÄNDERT | Chrome-Restyle; Log-Console umgestellt |
+Die PEPP-App (`PEPP_html/`) ist ein statisches HTML/CSS/JS-Projekt (ohne
+Framework, ohne Build-Step), das auf Cloudflare Pages deployed wird.
+Sie besteht aus 7 Seiten:
+
+| Datei | Rolle |
+|---|---|
+| `index.html` | Portal — Link-Hub zu allen Tools |
+| `persoenlicher_plan.html` | Mitarbeiter-Sicht: Teamplan, Mein Plan, Tauschbörse, Exporte |
+| `wuensche.html` | Mitarbeiter-Sicht: Urlaubs-/Abwesenheits-Wünsche eintragen |
+| `chefin.html` | Geschäftsführung: Dashboard mit Genehmigungen, Team, Kalender |
+| `admin.html` | Planungs-Cockpit: Algorithmus, Editor, Plan-Ansicht, Veröffentlichen |
+| `mobile.html` | Legacy: mobiler Plan-Generator (ohne Login, nicht RLS-kompatibel) |
+| `import_tool.html` | Legacy: Daten-Import (ebenfalls ohne Login) |
+
+Backend: **Supabase** (PostgreSQL + Auth + RLS).
+Tabellen: `Mitarbeiter`, `Dienstplan`, `Wuensche`, `Besondere_Tage`,
+`Schicht_Anfragen`, `Mandanten`, `Filialen`, `Bereiche`,
+`Mitarbeiter_Bereiche`, `BereichsBedarf`, `user_mandant`, `BrandProfile`.
 
 ---
 
-### 3. Architektur — Design-Tokens (gleiche wie Landing)
+### 2. Design-System (`pepp.css`)
+
+Die App nutzt ein **3-Layer-Token-System** (identisch zur Landing-Page):
 
 ```
 Layer 1: Brand Primitives   --coral, --cream, --ink …         (Aussehen)
@@ -62,136 +52,188 @@ Layer 2: Semantic Tokens    --color-primary, --color-text …    (Bedeutung)
 Layer 3: Components         referenzieren nur Semantic Tokens
 ```
 
-**Rebrand-Pfad:** eine Zeile in Layer 1 ändern (z. B. `--coral: #EB7556`
-→ `#C75B3F`). Alle 7 Seiten aktualisieren automatisch.
+**Rebrand-Pfad:** eine Zeile in Layer 1 ändern → alle Seiten aktualisieren.
 
-Die Token-Werte sind **byte-identisch** mit `pepp-landing/style.css`
-(dasselbe Canva-Brand-Kit). Vollständige Token-Referenz siehe
-`pepp-landing/README.md` §4b und `pepp-landing/style.css` Zeilen 13–123.
+#### Neue CSS-Komponenten (seit Juli 2025):
 
-`pepp.css` ergänzt das Landing-System um **App-spezifische Komponenten**,
-die alle nur `--color-*` Semantic Tokens nutzen (niemals Primitives):
-
-- **Buttons:** `.btn` (Pill, weight 700, lift -2px), `.btn-primary`
-  (Korall + `--shadow-primary` Glow), `.btn-ghost`, `.btn-success`,
-  `.btn-warning`, `.btn-danger`. Plus Legacy-Klassen (`.btn-logout`,
-  `.btn-small`, `.btn-publish`, `.btn-cleanup`, `.btn-action`,
-  `.btn-delete`) als semantische Mapper, damit bestehendes Markup/JS
-  unverändert funktioniert.
-- **Default-`<button>`** (ohne Klasse): wird automatisch zum brand-primären
-  Pill-Button — jeder bestehende `onclick="..."` funktioniert weiter.
-- **Forms:** 1.5px Border, Focus → Korall + `--color-focus-ring` Glow.
-- **Stat-Cards / Shift-Cards / Wunsch-Cards** mit Korall-Akzentbordern.
-- **Tabs** (`.tab`, `.tab-btn.active`) mit Korall-Unterstrich/-Fill.
-- **Status-Badges:** `.badge`, `.badge-gleitzeit`, `.badge-angefragt`,
-  `.badge-aufboerse`, `.badge-sperre`, `.badge-ja`, `.badge-nein`.
-- **Modal:** `#custom-modal`, `.modal-content` (`--radius-lg`, `--shadow-lg`).
+- **DASHBOARD TILES** — KPI-Stat-Karten (`.dashboard-grid` + `.stat-card`),
+  Aktions-Kacheln (`.dash-tile`), View-Wechsel (`.dash-view` + `.is-hidden`).
+  Back-Links (`.back-link`), Header (`.dash-header`).
+- **SIDEBAR-LAYOUT** — App-Shell (`.app-shell` Grid), persistente linke
+  Navigation (`.sidebar`, `.sidebar-link`, `.sidebar-title`), Mobile-Drawer
+  (Hamburger + Overlay), Count-Badges (`.count-badge`).
+- **DARK MODE** — `[data-theme="dark"]` überschreibt Layer-2-Token;
+  Papier-PEP-Tabelle (`.excel-*`) bleibt hell als „Insel";
+  Theme-Toggle im Header (Sonne/Mond), `localStorage`-Persistenz.
+- **BRAND-VARIABLEN** — `--excel-titelzeile`, `--excel-header`, `--excel-namecol`
+  als CSS-Variablen, die vom Brand-Profil-Loader gesetzt werden.
+- **Button-Fix** — Catch-all-Selector `button:not([class])` statt hoher
+  Spezifität; verhindert, dass Variant-Buttons (`.btn-success`, `.btn-delete` etc.)
+  vom Default-Button-Style überdeckt werden.
+- **`.hl` nicht mehr kursiv** — brand-highlight als `font-weight: 600`.
+- **Logo-Fix** — `aspect-ratio: 1692/438` + `object-fit: contain` statt
+  HTML `width`/`height`-Attribute (verhindert Layout-Shift).
 
 ---
 
-### 4. Was bewusst UNVERÄNDERT blieb (Wichtig!)
+### 3. Authentifizierung & Multi-Tenancy
 
-Diese Entscheidung wurde mit dem Nutzer abgestimmt und ist **verbindlich**
-für künftige Änderungen:
+#### Login
+- **E-Mail-Login** (Supabase Auth) auf allen Tool-Seiten.
+- ~~PIN-Login~~ — **entfernt** (Phase 2a). War eine Fake-Session ohne
+  Auth-Token, die RLS umging. Mitarbeiter nutzen jetzt E-Mail-Accounts
+  (für den Pilot als Pseudo-E-Mails `vorname@pepp-loft.de` angelegt).
+- ~~Selbst-Registrierung~~ — **entfernt**. Onboarding nur durch Chefin
+  (aktuell manuell via Supabase Dashboard; später Edge Function).
 
-1. **Alle Logik/Algorithmus-Functions** — `generierePlan`,
-   `veroeffentlichePlan`, `bestimmeBezahlt`, Genehmigungs-Logik,
-   `berechneWochen`, PDF/Excel-Exporte. Unangetastet.
-2. **Schicht-Zellfarben-Maps** — `farben` (in `admin.html` und
-   `persoenlicher_plan.html`), `EXPORT_FARBEN`. Pixel-identisch.
-3. **Inline-Zellfarb-Anwendung** — `bgStyle`/`cellStyle` in
-   `admin.html` (Editor) und `persoenlicher_plan.html` (Team-Plan).
-4. **Die `.excel-*`-Tabellenklassen** — Titel-Reihe grün `#107c41`,
-   Header `#f3f2f1`, Name-Spalte `#f9f9f9`, Zell-Borders.
-   Bewahrt in `pepp.css` unter dem Header
-   *"PAPER-SLIP SCHEDULE TABLE — PRESERVED VERBATIM"*.
-5. **Die Legende** (`farb-feld`-Swatches) und jsPDF/SheetJS-`fillColor`-
-   Werte in den Export-Functions — bleiben pixel-identisch.
+#### Multi-Tenancy (Row-Level-Security)
+- **RLS aktiv** auf allen Fachtabellen.
+- Policy pro Tabelle: `mandant_id = public.mandant_id()`.
+- `public.mandant_id()` liest den Mandanten aus `user_mandant`
+  (User↔Mandant-Zuordnungstabelle).
+- Jeder INSERT schreibt `mandant_id` (in allen 4 App-Dateien umgesetzt).
+- **Isolation getestet:** Laden A kann Laden B nicht sehen.
 
-**Grund:** Der Papier-PEP-Look ("Blau = Arbeit, Grün = Urlaub/Krank")
-ist dokumentierter *Wiedererkennungswert* für das Team. Eine
-Korall/Cream-Retune der Zellen würde diesen brechen.
-
----
-
-### 5. JS-seitige Anpassungen (nur Präsentation)
-
-Inline-Farb-Literale in JS-Strings wurden durch Klassen ersetzt —
-keine Logikänderung:
-
-| Datei | Stelle | Vorher → Nachher |
-|---|---|---|
-| `chefin.html` | Genehmigungs-Badges | `style="background:#e2d9f3…"` → `.badge-gleitzeit/-aufboerse/-angefragt` |
-| `chefin.html` | Wünsche-Liste | Bezahlt/Sperre-Spans → `.badge-ja/-nein/-sperre`; `rowStyle` → `.row-sperre` |
-| `persoenlicher_plan.html` | Tauschbörse | Gleiche Badge-Klassen; `.btn-action` mit `#6c757d` → `.btn-ghost` |
-| `persoenlicher_plan.html` | Tausch-Karte | `border-left-color: #ffc107` → `.schicht-card.is-pending` |
-| `wuensche.html` | Wunsch-Typ-Badge | `badgeStyle`-String → `.badge-ja/-nein` |
-| `wuensche.html` | Pay-Hint | JS-setzt `#e6f4ea`/`#fff3cd` → `className = 'badge-ja'/'badge-nein'` |
-| alle Tool-Seiten | Modal-Buttons | `background:#6c757d/#007AFF` → `.btn-ghost/.btn-primary` |
-| `admin.html` | Monats-Titel | `color:#007AFF` → `.hl` |
-| `chefin.html` | `color:#999` Hints | `.faint`-Klasse |
-
-`.row-sperre` (rote Zeile bei Urlaubs-Sperre) wurde neu in `pepp.css`
-definiert und ersetzt das frühere inline `style="background:#fff5f5;"`.
+#### Mandanten-Hierarchie
+```
+Mandant (Tenant) → Filiale (Store) → Bereich (Room/Workstation)
+```
+- `Mandanten`, `Filialen`, `Bereiche` angelegt.
+- `Mitarbeiter_Bereiche` (M:M) — ein MA kann in mehreren Räumen arbeiten.
+- `BereichsBedarf` — pro Raum × Wochentag × Code → Anzahl (noch leer;
+  Fallback auf globale `bedarfMatrix`).
 
 ---
 
-### 6. Was wir geprüft haben (Verifikation)
+### 4. Chefin-Dashboard (`chefin.html`)
 
-- **JS-Syntax:** alle 6 inline `<script>`-Blöcke parsen sauber
-  (node Function-Konstruktor, keine Errors).
-- **HTTP:** alle 7 Seiten + `pepp.css` + `assets/logo.webp` → 200 OK
-  (lokaler `python3 -m http.server`).
-- **Verlinkung:** `pepp.css` und `assets/logo.webp` in allen 7 Seiten
-  referenziert.
-- **Keine Chrome-Reste:** kein `#007AFF`/`#f4f4f9`/`#0056b3`/`#6c757d`
-  mehr im Chrome (nur noch in den bewahrten Zellfarb-Maps/Legende).
-- **Visuell (Headless-Chrome-Screenshots):** Portal, Wuensche-Login und
-  Admin-Login rendern sauber — Korall-Pill-Buttons, Cream-Canvas,
-  Fraunces-Headlines, Korall-Logo-Header, nichts unstyled oder kaputt.
+Komplett neu strukturiert (Session August 2026):
 
-**Nicht visuell geprüft:** die eingeloggten Dashboard-Zustände und der
-Dienstplan-Editor (erfordern Supabase-Session). Empfohlener manueller
-Klick-Test: Login → Tabellen rendern → Zellfarben gegen Papier-PEP
-abgleichen → Export (PDF/Excel) prüfen.
+- **Sidebar-Layout** — persistente linke Navigation mit 4 Sektionen:
+  Übersicht / Genehmigungen / Team / Kalender.
+- **Übersicht** — 4 KPI-Stat-Karten (Anfragen, Wünsche, Team, Events),
+  live aus den geladenen Daten.
+- **Genehmigungen** — Tauschanfragen + Gleitzeit, mit Badges.
+- **Team** — 16-Feld-Formular (inkl. Wochenmuster, Räume/Bereiche),
+  MA anlegen + **ändern** (Bearbeiten-Funktion), MA-Tabelle mit Reihenfolge.
+- **Kalender** — Wünsche & Urlaube (GF kann eintragen, Krank-Erkennung
+  aus Grund-Text) + Besondere Tage/Events.
+- **GF-Wunsch-Eintragung** — `bestimmeBezahlt()` erkennt Urlaub/Krank
+  automatisch aus dem Grund-Text (EFZG-konform).
+- **Mobile** — Sidebar wird Drawer (Hamburger-Button).
 
 ---
 
-### 7. Deployment
+### 5. Planungs-Cockpit (`admin.html`)
 
-Unverändert zur Vorgänger-Doku: statische Assets via **Cloudflare
-Wrangler** (`wrangler.jsonc`, Projektname `pepp-pepp`). Kein Build-Step.
-`wrangler deploy` pusht alle Dateien inkl. neuem `pepp.css` und
-`assets/logo.webp`.
-
----
-
-### 8. Kurzusammenfassung
-
-Die PEPP-App spricht jetzt dieselbe visuelle Sprache wie die Landing-Page:
-dasselbe 3-Layer-Token-System, dieselben Schriften, dieselbe Palette —
-umgesetzt über **eine geteilte `pepp.css`**. Alle Chrome-Elemente
-(Header, Buttons, Tabs, Forms, Badges, Modal) sind markenkonform;
-alle JS-seitigen Inline-Farben im Chrome wurden durch semantische Klassen
-ersetzt. Die dienstplan-spezifischen Tabellen und Zellfarben bleiben als
-dokumentierter *Wiedererkennungswert* exakt erhalten. Die wiederkehrende
-Thematik war **Design-System-Konsistenz ohne Logik-Risiko**:
-jede Änderung war rein präsentational, keine Algorithmus- oder
-Export-Logik wurde berührt.
+- **Sidebar-Layout** — Aktionen (Generieren/Veröffentlichen) + Ansicht/Bearbeiten.
+- **Algorithmus** — 4 Phasen: Muster → Caps → Lücken → Samstag-Min.
+- **Algorithmus-Fixes (seit August):**
+  - `unbesetzteSchichten` werden erfasst + als Warnung ausgegeben (Lücke E1).
+  - `darf_ueberstunden` wird strikt erzwungen (Lücke E2).
+  - Wochenmuster wird hart respektiert — freie Tage bleiben frei (Lücke C).
+  - Profil-Eligibility — VOLL-MA bekommt keine NACHMITTAG etc.
+  - `MAX_TAGE_AM_STUECK` — ArbZG-konform (Default 6), GF-konfigurierbar.
+- **Editor** — Dropdowns zeigen echte Uhrzeiten (`10:00–18:30 (8,0h)` statt
+  „VOLL"); pro Zelle optionale `type=time`-Inputs für individuelle Zeiten
+  (Phase 4 Gap D).
+- **`std_ignorieren`** — Reserve-MA (Heike, Eva & Alfons) summieren 0 Stunden.
+- **SONDER-Schichtcode** — für Pause/ORDER/Sonderaufgaben (zählt 0h).
+- **Veröffentlichen** — Diff-basierter Merge (Insert/Update/Delete), schreibt
+  `mandant_id`, `filiale_id`, `uhrzeit_von`, `uhrzeit_bis`.
 
 ---
 
-### 9. Mögliche nächste Schritte (Vorschläge)
+### 6. Mitarbeiter-Selbstbedienung (`persoenlicher_plan.html`)
 
-- **PNG → SVG-Logo** in `assets/` (saubereres Skalieren, kein Halo-Rand
-  auf dunklem Untergrund) — sobald Canva einen transparenten SVG-Export
-  liefert. Siehe `Handoff_Landing.md` §4.
-- **Login-Masken visuell abrunden** (Logo im Login-Card, Eyebrow-Label)
-  — momentan nur Standard-Chrome.
-- **Scroll-Reveal / Mikro-Interaktionen** bewusst *nicht* eingebaut
-  (Werkzeuge sollen ruhig und funktional bleiben). Falls gewünscht:
-  Landing's `script.js` IntersectionObserver portieren.
-- **Backups aufräumen** — die `.bak.paketN`-Dateien im Root sind
-  Dev-Meilensteine und können archiviert/gelöscht werden.
-- **`assets/`-Ordner** könnte künftig auch das SVG-Icon-Set und
-  eventuelle App-Screenshots für die Landing-Hero aufnehmen.
+- **Teamplan** — Excel-Stil, zeigt individuelle Uhrzeiten (wenn gesetzt).
+- **Mein Plan** — kommende Schichten, Zeitkonto-Dashboard.
+- **Tauschbörse** — offene Schichten mit **Best-Fit-Matching**:
+  - `passtdAlsKandidat` prüft Eligibility (Wünsche, `darf_ueberstunden`,
+    Doppelbelegung, Minijob-Cap).
+  - Top-Kandidaten als „💡 Passt"-Badge markiert.
+  - Phase 5: MAs mit Bereichszuordnung werden bevorzugt (Bonus-Sortierung).
+- **Wünsche** — freie Uhrzeiten statt G/V/N-Dropdown (phase 4):
+  `uhrzeit_von`/`uhrzeit_bis` im Insert, `typ` automatisch abgeleitet.
+- **Krank-im-Urlaub** — nachträglicher `[KRANK]`-Wunsch überschreibt URLAUB.
+- **Exporte** — PDF (jsPDF) + Excel (SheetJS), zeigen individuelle Uhrzeiten.
+- **Bugfix:** `schichtAbgeben` setzt jetzt `typ: 'TAUSCH'`.
+
+---
+
+### 7. Brand-Design-Profil
+
+- `BrandProfile`-Tabelle (pro Mandant) steuert Kalenderfarben:
+  `farb_arbeit`, `farb_urlaub_krank`, `farb_gleitzeit`, `farb_feiertag`,
+  `farb_titelzeile`, `farb_header`, `firmenname`, `logo_url`.
+- **PEPP-Standard-Fallback**, falls kein Profil liegt.
+- **Loader** (`ladeBrandDesign()`) in admin, chefin, persoenlicher_plan.
+- Setzt CSS-Variablen (`--excel-titelzeile`, `--excel-header`).
+- `EXPORT_FARBEN` + Teamplan-`farben` nutzen Profil-Werte.
+- Editor-Hilfsfarben (admin: e6f7ff etc.) bleiben unangetastet (UI, nicht Brand).
+
+> ⚠️ Dieser Rollout hebt die frühere Regel „Papier-PEP-Farben bewusst
+> unverändert" (`Handoff_App_Redesign.md` §4, alte Version) auf.
+> Lofts Farben sind als Standard-Profil gesichert → kein Verlust.
+
+---
+
+### 8. Bewusst unverändert (Wiedererkennungswert)
+
+Trotz Brand-Profil-Rollout bleibt die **Dienstplan-Tabelle** (`.excel-*`)
+im Dark Mode hell (als „helle Insel") — der Papier-PEP-Look als
+Dokumentierter *Wiedererkennungswert* für das Team hat Vorrang vor
+Dark-Mode-Anpassung der Tabelle.
+
+---
+
+### 9. Schicht-Code-System
+
+PEPP kennt folgende Codes:
+
+| Code | Uhrzeit | Stunden | Farbe (Standard) |
+|---|---|---|---|
+| VOLL | 10:00–18:30 | 8,0 | Blau `#9bc2e6` |
+| NACHMITTAG | 13:00–18:30 | 5,5 | Blau |
+| FLEXIBEL | 10:00–15:00 | 5,0 | Blau |
+| SAMSTAG | 10:00–18:30 | 8,0 | Blau |
+| SAMSTAG_KURZ | 12:00–18:00 | 6,0 | Blau |
+| NOTFALL | Joker | 5,0 | Blau |
+| SONDER | Sonderaufgabe | 0,0 | Grau `#d0cece` |
+| URLAUB | Bezahlt Frei | 8,0 | Grün `#a9d08e` |
+| KRANK | Bezahlt Frei | 8,0 | Grün |
+| FEIERTAG | Bezahlt Frei | 8,0 | Grün |
+| GLEITZEIT | Frei | 0,0 | Grau `#d0cece` |
+
+Zusätzlich: optionale `uhrzeit_von`/`uhrzeit_bis` für individuelle Zeiten.
+
+> ⚠️ Diese Maps sind in ~8 Duplikaten über die Dateien verstreut
+> (`schichtStunden`, `stundenWerte`, `EXPORT_STUNDEN`, `stundenMap`,
+> `seedStunden`, `kuerzel`, `zeiten`, `schichtNamen`). Eine
+> Konsolidierung auf eine Single-Source-of-Truth steht noch aus.
+
+---
+
+### 10. Was noch offen ist (Roadmap)
+
+Siehe `FEATURE_INVENTAR.md` §0 für die komplette Übersicht. Kurz:
+
+**Strang B (Backend — noch nicht umgesetzt):**
+- Chefin-Einladungs-Feature (Edge Function `invite-employee`).
+- E-Mail-Benachrichtigungen (Phase 3).
+
+**Verifikation:**
+- September-Algorithmus-Test (Phase 1a) — muss gegen echte LOFT-Daten laufen.
+
+**Sonstiges:**
+- Test-Infrastruktur (nur `node --check`, keine automatisierten Tests).
+- `mobile.html` / `import_tool.html` sind Legacy ohne Login + RLS.
+- `Besondere_Tage` PK auf `(datum, mandant_id)` geändert (SQL ausführbar).
+
+---
+
+### 11. Deployment
+
+Unverändert: statische Assets via **Cloudflare Wrangler**
+(`wrangler.jsonc`, Projektname `pepp-pepp`). Kein Build-Step.
+`wrangler deploy` pusht alle Dateien.

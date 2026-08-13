@@ -4,3 +4,9 @@
 !.dev.vars.example
 .env*
 !.env.example
+
+# macOS
+.DS_Store
+
+# lokales Dev-Orphan (Logo liegt im Repo root; assets/ wird nicht referenziert)
+/assets/

@@ -271,3 +271,17 @@ DROP POLICY IF EXISTS iso_mitarbeiter ON Mitarbeiter;   -- u.s.w.
 ALTER TABLE Mitarbeiter DISABLE ROW LEVEL SECURITY;     -- u.s.w.
 -- Tabellen/Spalten erst droppen, nachdem der Code zurückgerollt wurde.
 ```
+
+---
+
+## Block 0c — Freie Schichtzeiten (Gap D, Phase 4)
+
+Erlaubt individuelle Zeiten pro Dienstplan-Eintrag (z. B. 10:00–14:00 statt
+starrer „VOLL"). `schicht_code` bleibt als „Typ", Uhrzeiten sind Präzisierung.
+
+```sql
+ALTER TABLE "Dienstplan" ADD COLUMN uhrzeit_von time;
+ALTER TABLE "Dienstplan" ADD COLUMN uhrzeit_bis   time;
+```
+
+Beide optional (nullable). Ohne Uhrzeit verhält sich eine Schicht wie bisher.
