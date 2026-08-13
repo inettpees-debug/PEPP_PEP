@@ -28,6 +28,10 @@
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23EB7556' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z'/%3E%3C/svg%3E" />
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- Geteilte Helfer für FREI/ARBEIT-Wünsche (bestimmeBezahlt, leseTyp, presets, vorschau) -->
+    <script src="wuensche-util.js"></script>
+    <script src="supabase-init.js"></script>
+    <script src="auth-guards.js"></script>
 
     <style>
         /* chefin-specific overrides */
@@ -74,7 +78,7 @@
     <!-- 🔒 LOGIN BEREICH
          Konten werden durch die Chefin angelegt (Supabase Authentication →
          New User / Invite). Für den Pilot manuell; später via Edge Function. -->
-    <div id="login-view" class="dashboard login-box">
+    <div id="login-view" class="dashboard login-box" style="display:none;">
         <h2>PEPP Login</h2>
         <p class="info-text">Bitte melde dich an, um die Daten zu bearbeiten.</p>
         <div class="form-group">
@@ -188,7 +192,7 @@
                         <option value="4">4 – Puffer / Chefin / Aushilfe</option>
                     </select>
                 </div>
-                <div class="form-group"><label>Login-PIN (optional, für Login ohne E-Mail)</label><input type="text" id="ma-pin" placeholder="z.B. 1234" maxlength="10"></div>
+                <!-- Login-PIN entfernt — alle Konten nutzen E-Mail-Auth (login.html / Einladungs-Link). -->
                 <div class="form-group" style="display:flex; align-items:center; gap:8px;">
                     <input type="checkbox" id="ma-minijobber" style="width:auto; transform:scale(1.3); margin:0;">
                     <label for="ma-minijobber" style="margin:0; font-weight:normal; cursor:pointer;">Ist Minijobber (Limit: 41,5 h / Monat)</label>
@@ -217,7 +221,7 @@
             <div id="ma-status" class="status-msg"></div>
 
             <table id="ma-tabelle">
-                <thead><tr><th>Name</th><th>E-Mail / PIN</th><th>h/W</th><th>Prio</th><th>Profil</th><th>Arbeitstage</th><th>MJ?</th><th>Reihenfolge</th><th>Aktion</th></tr></thead>
+                <thead><tr><th>Name</th><th>E-Mail</th><th>h/W</th><th>Prio</th><th>Profil</th><th>Arbeitstage</th><th>MJ?</th><th>Reihenfolge</th><th>Aktion</th></tr></thead>
                 <tbody></tbody>
             </table>
         </section>
@@ -228,23 +232,32 @@
             <h2>📋 Wünsche & Urlaube</h2>
             <p class="info-text" style="margin-bottom: var(--space-3);">Alle eingetragenen Abwesenheits-Wünsche ab diesem Monat. Rot markierte Tage kollidieren mit einer Urlaubssperre (Extra-Bedarf).</p>
 
-            <!-- GF kann Wünsche/Urlaube eintragen (z.B. Urlaub, Krankschreibung) -->
+            <!-- GF kann Wünsche/Urlaube/Arbeitswünsche eintragen -->
+            <div class="richtung-toggle" style="margin-bottom: var(--space-3);">
+                <button type="button" class="richtung-btn is-active" data-richtung="FREI" onclick="gfSetzeRichtung('FREI')">🏖️ Frei / Abwesenheit</button>
+                <button type="button" class="richtung-btn" data-richtung="ARBEIT" onclick="gfSetzeRichtung('ARBEIT')">💼 Arbeitswunsch</button>
+            </div>
             <div class="form-grid" style="background: var(--color-surface-tint); padding: var(--space-4); border-radius: var(--radius); margin-bottom: var(--space-4);">
                 <div class="form-group" style="margin:0;">
                     <label>Mitarbeiter/in</label>
                     <select id="w-ma"><option value="">Lade Team…</option></select>
                 </div>
                 <div class="form-group" style="margin:0;"><label>Datum</label><input type="date" id="w-datum"></div>
-                <div class="form-group" style="margin:0;">
-                    <label>Uhrzeit (optional)</label>
-                    <div class="row" style="gap: var(--space-2); margin:0;">
-                        <input type="time" id="w-uhrzeit-von" style="flex:1;" placeholder="von">
-                        <span class="faint" style="align-self:center;">bis</span>
-                        <input type="time" id="w-uhrzeit-bis" style="flex:1;" placeholder="bis">
+                <div class="form-group form-grid-full" style="margin:0;">
+                    <label>Tageszeit</label>
+                    <div class="preset-row">
+                        <button type="button" class="preset-btn is-active" data-preset="GANZ" onclick="gfSetzePreset('GANZ')">Ganzer Tag</button>
+                        <button type="button" class="preset-btn" data-preset="VORMITTAG" onclick="gfSetzePreset('VORMITTAG')">Vormittags</button>
+                        <button type="button" class="preset-btn" data-preset="NACHMITTAG" onclick="gfSetzePreset('NACHMITTAG')">Nachmittags</button>
                     </div>
-                    <small class="faint" style="display:block; margin-top:2px;">Leer = ganzer Tag frei.</small>
+                    <div class="row" style="gap: var(--space-2); margin-top: var(--space-2);">
+                        <input type="time" id="w-uhrzeit-von" style="flex:1;" placeholder="von" oninput="gfOnTimeInput()">
+                        <span class="faint" style="align-self:center;">bis</span>
+                        <input type="time" id="w-uhrzeit-bis" style="flex:1;" placeholder="bis" oninput="gfOnTimeInput()">
+                    </div>
+                    <small id="w-vorschau" class="faint" style="display:block; margin-top:2px;">→ Ganzer Tag frei haben.</small>
                 </div>
-                <div class="form-group" style="margin:0;"><label>Grund <small class="faint" style="font-weight:normal;">(„Urlaub", „Krank", „Arzttermin" wird automatisch erkannt)</small></label><input type="text" id="w-grund" placeholder="z.B. Urlaub"></div>
+                <div class="form-group form-grid-full" style="margin:0;"><label id="w-grund-label">Grund <small class="faint" style="font-weight:normal;">(„Urlaub", „Krank", „Arzttermin" wird automatisch erkannt)</small></label><input type="text" id="w-grund" placeholder="z.B. Urlaub"></div>
             </div>
             <button onclick="gfWunschEintragen()" style="width:auto; display:inline-flex;">➕ Für Team eintragen</button>
             <div id="w-status" class="status-msg"></div>
@@ -279,9 +292,7 @@
     </div>
 
     <script>
-        const supabaseUrl = 'https://gfgiwajhdmdbygkoihwy.supabase.co';
-        const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdmZ2l3YWpoZG1kYnlna29paHd5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMwODQ3NjcsImV4cCI6MjA5ODY2MDc2N30.jOs1S4gHjiFvUjVsfoSzzCToFAclHcZvwNw0qu43BB8';
-        const dbClient = supabase.createClient(supabaseUrl, supabaseKey);
+        // dbClient kommt jetzt aus supabase-init.js (window.dbClient).
 
         // Lookup-Listen für die Anzeige
         const schichtNamen = { "VOLL": "Voll (10-18:30)", "NACHMITTAG": "Nachmittag (13-18:30)", "SAMSTAG": "Samstag (10-18:30)", "SAMSTAG_KURZ": "Samstag-Kurz (12-18)", "FLEXIBEL": "Flexibel (10-15)", "NOTFALL": "Joker", "FEIERTAG": "Frei/Feiertag", "SONDER": "Sonderaufgabe" };
@@ -312,8 +323,10 @@
 
         // --- Auth ---
         async function checkSession() {
-            const { data } = await dbClient.auth.getSession();
-            if (data.session) zeigeDashboard();
+            const session = await PEPPauth.sichereSession();            // sonst Redirect zu login.html
+            if (!session) return;
+            if (await PEPPauth.bounceFalscheRolle('GF')) return;        // MA → persoenlicher_plan.html
+            zeigeDashboard();
         }
 
         async function login() {
@@ -686,16 +699,34 @@
         // ===========================================
         // BEREICH 0.5: WÜNSCHE & URLAUBE (GF kann eintragen + Übersicht)
         // ===========================================
-        // --- Bezahl-/Krank-Erkennung aus dem Grund-Text (EFZG-konform, wie wuensche.html) ---
-        function bestimmeBezahlt(grund, ganzerTag) {
-            if (!ganzerTag) return { bezahlt: false, kategorie: 'SONSTIG' };
-            const g = (grund || '').toLowerCase();
-            if (!g) return { bezahlt: false, kategorie: 'SONSTIG' };
-            const krankHits = ['krank', 'krankheit', 'arzt', 'arzttermin', 'ärzt', 'au', 'arbeitsunfäh', 'kind krank'];
-            const urlaubHits = ['urlaub', 'erholung', 'jahresurlaub', 'urlaubsanspruch', 'reise', 'vacation', 'ferien'];
-            if (krankHits.some(k => g.includes(k))) return { bezahlt: true, kategorie: 'KRANK' };
-            if (urlaubHits.some(k => g.includes(k))) return { bezahlt: true, kategorie: 'URLAUB' };
-            return { bezahlt: false, kategorie: 'SONSTIG' };
+        // --- Bezahl-/Krank-Erkennung liegt jetzt in wuensche-util.js (PEPPbestimmeBezahlt). ---
+        // --- GF-Wunsch-Formular: FREI/ARBEIT-Toggle + Presets + Vorschau ---
+        let gfRichtung = 'FREI';
+        function gfSetzeRichtung(r) {
+            gfRichtung = r;
+            document.querySelectorAll('.richtung-btn').forEach(b => b.classList.toggle('is-active', b.dataset.richtung === r));
+            const arbeiten = (r === 'ARBEIT');
+            document.getElementById('w-grund-label').innerHTML = arbeiten
+                ? 'Notiz <small class="faint" style="font-weight:normal;">(optional)</small>'
+                : 'Grund <small class="faint" style="font-weight:normal;">(„Urlaub", „Krank", „Arzttermin" wird automatisch erkannt)</small>';
+            gfUpdateVorschau();
+        }
+        function gfSetzePreset(name) {
+            const { von, bis } = PEPPapplyPreset(name);
+            document.getElementById('w-uhrzeit-von').value = von;
+            document.getElementById('w-uhrzeit-bis').value = bis;
+            document.querySelectorAll('.preset-btn').forEach(b => b.classList.toggle('is-active', b.dataset.preset === name));
+            gfUpdateVorschau();
+        }
+        function gfOnTimeInput() {
+            document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('is-active'));
+            gfUpdateVorschau();
+        }
+        function gfUpdateVorschau() {
+            const von = document.getElementById('w-uhrzeit-von').value;
+            const bis = document.getElementById('w-uhrzeit-bis').value;
+            const { typ } = PEPPleseTyp(von, bis);
+            document.getElementById('w-vorschau').innerText = PEPPvorschau(gfRichtung, typ, von, bis);
         }
 
         async function gfWunschEintragen() {
@@ -704,40 +735,39 @@
             const uhrzeit_von = document.getElementById('w-uhrzeit-von').value || null;
             const uhrzeit_bis = document.getElementById('w-uhrzeit-bis').value || null;
             const grundInput = document.getElementById('w-grund').value.trim();
+            const richtung = gfRichtung;
+            const istArbeit = (richtung === 'ARBEIT');
             const statusEl = document.getElementById('w-status');
             if (!maId) return zeigeStatus('w-status', 'Bitte eine/n Mitarbeiter/in wählen.', false);
             if (!datum) return zeigeStatus('w-status', 'Bitte ein Datum wählen.', false);
             // typ aus Uhrzeiten ableiten (kompatibel zum Algorithmus)
-            let typ = 'G';
-            if (!uhrzeit_von && uhrzeit_bis) typ = 'V';
-            else if (uhrzeit_von && !uhrzeit_bis) typ = 'N';
-            else if (uhrzeit_von && uhrzeit_bis) {
-                const bisStd = parseInt(uhrzeit_bis.split(':')[0], 10);
-                const vonStd = parseInt(uhrzeit_von.split(':')[0], 10);
-                if (vonStd >= 12) typ = 'N';
-                else if (bisStd <= 13) typ = 'V';
-                else typ = 'G';
-            }
-            // Bezahl-/Krank-Status automatisch erkennen (nur ganztägig relevant)
+            const { typ } = PEPPleseTyp(uhrzeit_von || '', uhrzeit_bis || '');
             const ganzerTag = (typ === 'G');
-            const ergebnis = bestimmeBezahlt(grundInput, ganzerTag);
-            const bezahlt = ergebnis.bezahlt;
-            const grund = grundInput ? `[${ergebnis.kategorie}] ${grundInput}` : `[${ergebnis.kategorie}]`;
-            if (ganzerTag && grundInput) {
-                const hinweis = bezahlt ? `Erkannt: bezahlt (${ergebnis.kategorie}).` : 'Erkannt: unbezahlt (Sonstiges).';
-                zeigeStatus('w-status', hinweis, bezahlt);
+            // Bezahl-/Kategorie-Status nur bei FREI; ARBEIT = unbezahlte Präferenz
+            let bezahlt = false, grund = '';
+            if (istArbeit) {
+                grund = grundInput ? `[ARBEIT] ${grundInput}` : '[ARBEIT]';
+            } else {
+                const ergebnis = PEPPbestimmeBezahlt(grundInput, ganzerTag);
+                bezahlt = ergebnis.bezahlt;
+                grund = grundInput ? `[${ergebnis.kategorie}] ${grundInput}` : `[${ergebnis.kategorie}]`;
+                if (ganzerTag && grundInput) {
+                    const hinweis = bezahlt ? `Erkannt: bezahlt (${ergebnis.kategorie}).` : 'Erkannt: unbezahlt (Sonstiges).';
+                    zeigeStatus('w-status', hinweis, bezahlt);
+                }
             }
             const { error } = await dbClient.from('Wuensche').insert([{
-                mitarbeiter_id: maId, datum, typ, uhrzeit_von, uhrzeit_bis, grund, bezahlt,
+                mitarbeiter_id: maId, datum, typ, richtung, uhrzeit_von, uhrzeit_bis, grund, bezahlt,
                 mandant_id: aktuelleMandantId
             }]);
             if (error) return zeigeStatus('w-status', 'Fehler: ' + error.message, false);
-            zeigeStatus('w-status', '✅ Eingetragen!', true);
+            zeigeStatus('w-status', istArbeit ? '✅ Arbeitswunsch eingetragen!' : '✅ Eingetragen!', true);
             // Formular zurücksetzen
             document.getElementById('w-datum').value = '';
             document.getElementById('w-uhrzeit-von').value = '';
             document.getElementById('w-uhrzeit-bis').value = '';
             document.getElementById('w-grund').value = '';
+            gfUpdateVorschau();
             ladeWuensche();
         }
 
@@ -765,12 +795,13 @@
             const typNamen = { "G": "Ganzer Tag frei", "V": "Vormittags frei", "N": "Nachmittags frei" };
 
             let html = `<table><thead><tr>
-                <th>Datum</th><th>Mitarbeitende</th><th>Abwesenheit</th><th>Grund</th><th>Bezahlt</th><th>Hinweis</th>
+                <th>Datum</th><th>Mitarbeitende</th><th>Eintrag</th><th>Grund</th><th>Bezahlt</th><th>Hinweis</th>
             </tr></thead><tbody>`;
 
             wuensche.forEach(w => {
                 const name = w.Mitarbeiter ? w.Mitarbeiter.name : 'Unbekannt';
-                let typTxt = typNamen[w.typ] || w.typ;
+                const istArbeit = (w.richtung === 'ARBEIT');
+                let typTxt = istArbeit ? '💼 Will arbeiten' : (typNamen[w.typ] || w.typ);
                 // Uhrzeit-Präzisierung anzeigen, falls gesetzt
                 if (w.uhrzeit_von || w.uhrzeit_bis) {
                     const von = w.uhrzeit_von || '–';
@@ -778,12 +809,12 @@
                     typTxt += `<br><small class="faint">${von}–${bis}</small>`;
                 }
                 const grundTxt = w.grund || '–';
-                const bezahltTxt = w.bezahlt ? '<span class="badge badge-ja">Ja</span>' : '<span class="badge badge-nein">Nein</span>';
+                const bezahltTxt = istArbeit ? '–' : (w.bezahlt ? '<span class="badge badge-ja">Ja</span>' : '<span class="badge badge-nein">Nein</span>');
 
                 // Rot markieren, wenn ganztägig (G) und Datum hat eine Urlaubssperre (EXTRA)
                 let hinweis = '–';
                 let rowStyle = '';
-                if (w.typ === 'G' && sperren.includes(w.datum)) {
+                if (!istArbeit && w.typ === 'G' && sperren.includes(w.datum)) {
                     const ev = (resEvents.data || []).find(e => e.datum === w.datum);
                     hinweis = `<span class="badge badge-sperre">⚠️ Sperre: ${ev ? ev.titel : 'Extra-Bedarf'}</span>`;
                     rowStyle = 'class="row-sperre"';
@@ -806,9 +837,11 @@
         // ===========================================
         // BEREICH 1: MITARBEITER
         // ===========================================
+        let teamCache = [];
         async function ladeMitarbeiter() {
             const { data, error } = await dbClient.from('Mitarbeiter').select('*').order('position', { ascending: true, nullsFirst: false }).order('name');
             if (error) return console.error(error);
+            teamCache = data || [];
             const tbody = document.querySelector('#ma-tabelle tbody');
             tbody.innerHTML = '';
             // GF-Wunsch-Dropdown: Team-Liste befüllen
@@ -817,7 +850,7 @@
                 data.map(ma => `<option value="${ma.id}">${ma.name}</option>`).join('');
             const prioLabel = { 1: "Vollzeit", 2: "Teilzeit", 3: "Minijob", 4: "Puffer" };
             data.forEach((ma, idx) => {
-                let emailTxt = ma.email ? ma.email : (ma.login_pin ? `PIN: ${ma.login_pin}` : "Fehlt");
+                let emailTxt = ma.email || "Fehlt";
                 let stundenTxt = ma.soll_stunden != null ? `${ma.soll_stunden}h` : "–";
                 let prioTxt = prioLabel[ma.anzeige_prio] || "Teilzeit";
                 let tageTxt = "flexibel";
@@ -835,7 +868,26 @@
                 const isLast = idx === data.length - 1;
                 const upBtn = `<button class="btn-small" style="padding:2px 6px; font-size:11px;${isFirst?'opacity:0.3;pointer-events:none;':''}" onclick="mitarbeiterVerschieben('${ma.id}', -1)">▲</button>`;
                 const downBtn = `<button class="btn-small" style="padding:2px 6px; font-size:11px;${isLast?'opacity:0.3;pointer-events:none;':''}" onclick="mitarbeiterVerschieben('${ma.id}', 1)">▼</button>`;
-                tbody.innerHTML += `<tr><td><strong>${ma.name}</strong></td><td>${emailTxt}</td><td>${stundenTxt}</td><td>${ma.anzeige_prio || 2} (${prioTxt})</td><td>${ma.schicht_profil}</td><td style="font-size:12px;">${tageTxt}</td><td>${miniTxt}</td><td style="white-space:nowrap;">${upBtn} ${downBtn}</td><td style="white-space:nowrap;"><button class="btn-small" style="margin:0;" onclick="mitarbeiterBearbeiten('${ma.id}')">Bearb.</button> <button class="btn-delete" onclick="mitarbeiterLoeschen('${ma.id}')">Löschen</button></td></tr>`;
+                const einladenBtn = ma.email ? `<button class="btn-small" style="margin:0;" title="Einladungs-Link per E-Mail schicken" onclick="einladen('${ma.id}')">✉ Einladen</button>` : '';
+                tbody.innerHTML += `<tr><td><strong>${ma.name}</strong></td><td>${emailTxt}</td><td>${stundenTxt}</td><td>${ma.anzeige_prio || 2} (${prioTxt})</td><td>${ma.schicht_profil}</td><td style="font-size:12px;">${tageTxt}</td><td>${miniTxt}</td><td style="white-space:nowrap;">${upBtn} ${downBtn}</td><td style="white-space:nowrap;">${einladenBtn} <button class="btn-small" style="margin:0;" onclick="mitarbeiterBearbeiten('${ma.id}')">Bearb.</button> <button class="btn-delete" onclick="mitarbeiterLoeschen('${ma.id}')">Löschen</button></td></tr>`;
+            });
+        }
+
+        // Einladungs-Link: ruft die Edge Function invite-employee auf. Die EF
+        // prüft (service_role), dass die:r Aufrufende GF ist, und lädt per
+        // Supabase den Auth-User per E-Mail ein (Mitarbeitende setzen dann ein Passwort).
+        async function einladen(id) {
+            const ma = teamCache.find(m => m.id === id);
+            if (!ma || !ma.email) return showAlert('Diese/r Mitarbeiter/in hat keine E-Mail-Adresse.');
+            showConfirm(`Einladung an ${ma.name} (${ma.email}) schicken?`, async () => {
+                try {
+                    const { data, error } = await dbClient.functions.invoke('invite-employee', { body: { email: ma.email } });
+                    if (error) throw new Error(error.message);
+                    if (data && data.error) throw new Error(data.error);
+                    showAlert(`✉ Einladung an ${ma.email} verschickt. ${ma.name} kann jetzt per Link ein Passwort setzen und sich unter „Mein Plan" einloggen.`);
+                } catch (e) {
+                    showAlert('Einladung fehlgeschlagen: ' + (e.message || e));
+                }
             });
         }
 
@@ -924,7 +976,6 @@
             document.getElementById('ma-darf-ueberstunden').value = (ma.darf_ueberstunden === false) ? 'false' : 'true';
             document.getElementById('ma-minijobber').checked = !!ma.ist_minijobber;
             document.getElementById('ma-prio').value = ma.anzeige_prio || 2;
-            document.getElementById('ma-pin').value = ma.login_pin || '';
             // Muster + Optionen
             let mu = ma.arbeitsmuster;
             if (mu && typeof mu === 'string') { try { mu = JSON.parse(mu); } catch (e) { mu = {}; } }
@@ -953,7 +1004,6 @@
             const darfUeber = document.getElementById('ma-darf-ueberstunden').value === 'true';
             const istMini = document.getElementById('ma-minijobber').checked;
             const prio = parseInt(document.getElementById('ma-prio').value) || 2;
-            const pin = document.getElementById('ma-pin').value.trim();
             const muster = leseMuster();
 
             if (!name) return zeigeStatus('ma-status', 'Bitte Name ausfüllen!', false);
@@ -970,7 +1020,6 @@
                 ist_minijobber: istMini,
                 anzeige_prio: prio,
                 feste_arbeitstage: Object.keys(muster.schichten).length > 0 ? Object.keys(muster.schichten) : null,
-                login_pin: pin || null,
                 arbeitsmuster: muster
             };
 
@@ -997,7 +1046,6 @@
             document.getElementById('ma-email').value = '';
             document.getElementById('ma-stunden').value = '';
             document.getElementById('ma-tage').value = '';
-            document.getElementById('ma-pin').value = '';
             document.getElementById('ma-soll').value = '';
             document.getElementById('ma-sa-min').value = '0';
             document.getElementById('ma-sa-max').value = '5';

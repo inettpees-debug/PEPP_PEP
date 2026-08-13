@@ -28,6 +28,8 @@
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23EB7556' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z'/%3E%3C/svg%3E" />
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="supabase-init.js"></script>
+    <script src="auth-guards.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 
@@ -74,8 +76,8 @@
         </div>
     </div>
 
-    <!-- 🔒 LOGIN BEREICH -->
-    <div id="login-view" class="dashboard login-box">
+    <!-- 🔒 LOGIN BEREICH (Anmeldung über login.html; Anzeige aus) -->
+    <div id="login-view" class="dashboard login-box" style="display:none;">
         <h2>PEPP Login</h2>
         <p class="info-text">Bitte melde dich an, um den Dienstplan zu generieren.</p>
         <input type="email" id="auth-email" placeholder="E-Mail Adresse">
@@ -132,9 +134,7 @@
     </div>
 
     <script>
-        const supabaseUrl = 'https://gfgiwajhdmdbygkoihwy.supabase.co';
-        const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdmZ2l3YWpoZG1kYnlna29paHd5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMwODQ3NjcsImV4cCI6MjA5ODY2MDc2N30.jOs1S4gHjiFvUjVsfoSzzCToFAclHcZvwNw0qu43BB8';
-        const dbClient = supabase.createClient(supabaseUrl, supabaseKey);
+        // dbClient kommt jetzt aus supabase-init.js (window.dbClient).
 
         const gutschriftBeiFeiertag = true;
 
@@ -218,15 +218,12 @@
         document.addEventListener("DOMContentLoaded", checkSession);
 
         async function checkSession() {
-            const { data, error } = await dbClient.auth.getSession();
-            if (data.session) {
-                await ladeMandantContext(); // RLS: Mandant/Filiale für Inserts holen
-                await ladeBrandDesign();   // Brand-Design des Mandanten laden
-                zeigeDashboard();
-            } else {
-                document.getElementById('login-view').style.display = 'block';
-                document.getElementById('dashboard-view').style.display = 'none';
-            }
+            const session = await PEPPauth.sichereSession();            // sonst Redirect zu login.html
+            if (!session) return;
+            if (await PEPPauth.bounceFalscheRolle('GF')) return;        // MA → persoenlicher_plan.html
+            await ladeMandantContext(); // RLS: Mandant/Filiale für Inserts holen
+            await ladeBrandDesign();   // Brand-Design des Mandanten laden
+            zeigeDashboard();
         }
 
         async function login() {
@@ -387,6 +384,8 @@
             // Blockiert der Wunsch diese Schicht? (fein per Uhrzeit-Überlappung, Fallback G/V/N)
             const wunschBlockiert = (wunschHeute, code) => {
                 if (!wunschHeute) return false;
+                // Wunsch-Arbeitstage (richtung ARBEIT) sind Präferenzen, keine Abwesenheit → blocken nie.
+                if (wunschHeute.richtung === 'ARBEIT') return false;
                 // Feine Uhrzeit-Überlappung, falls Wunsch-Zeiten gesetzt
                 const wVon = hm2min(wunschHeute.uhrzeit_von);
                 const wBis = hm2min(wunschHeute.uhrzeit_bis);
@@ -415,6 +414,10 @@
             const MAX_TAGE_AM_STUECK =
                 (window.PEPP_EINSTELLUNGEN && window.PEPP_EINSTELLUNGEN.max_tage_am_stueck)
                 || 6;
+            // Wunsch-Arbeitstage weich bevorzugen beim Lücken-Füllen (Phase 2).
+            // Standard AUS — im September-Test aktivierbar. Harte Regeln bleiben unangetastet.
+            const arbeiteWunschBevorzugen =
+                !!(window.PEPP_EINSTELLUNGEN && window.PEPP_EINSTELLUNGEN.arbeit_wunsch_bevorzugen);
             const wochentageNamen = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
 
             // ---------- arbeitsmuster-Parser ----------
@@ -453,6 +456,8 @@
             };
             const datumIso = (date) => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
             const hatWunsch = (maId, datumStr) => wuensche.find(w => w.mitarbeiter_id === maId && w.datum === datumStr);
+            // Wunsch-Arbeitstag? (richtung ARBEIT). Für die weiche Präferenz in Phase 2.
+            const hatArbeitWunsch = (maId, datumStr) => wuensche.some(w => w.mitarbeiter_id === maId && w.datum === datumStr && w.richtung === 'ARBEIT');
             // Prüft, ob ein MA die ganze Woche (Mo-Fr) durchgehend 'G' (urlaub) hat
             const hatUrlaubsWoche = (maId, kw) => {
                 const tage = [1,2,3,4,5]; // Mo-Fr als getDay()-Werte
@@ -568,7 +573,7 @@
                         if (gesperrteTage.has(`${ma.id}-${datumStr}`)) return;
                         // Bezahlte Abwesenheit überschreibt Muster
                         const wunschHeute = hatWunsch(ma.id, datumStr);
-                        if (wunschHeute && wunschHeute.typ === "G" && wunschHeute.bezahlt) {
+                        if (wunschHeute && wunschHeute.typ === "G" && wunschHeute.bezahlt && wunschHeute.richtung !== 'ARBEIT') {
                             const uc = (wunschHeute.grund && wunschHeute.grund.includes("[KRANK]")) ? "KRANK" : "URLAUB";
                             fertigerPlan.push({ datum: datumStr, schicht_code: uc, mitarbeiter_id: ma.id });
                             istStundenKW[kw][ma.id] += 8.0; istTageKW[kw][ma.id] += 1;
@@ -803,6 +808,12 @@
                     const aReserve = muA.springer || muA.std_ignorieren ? 1 : 0;
                     const bReserve = muB.springer || muB.std_ignorieren ? 1 : 0;
                     if (aReserve !== bReserve) return aReserve - bReserve;
+                    // Wunsch-Arbeitstag weich bevorzugen (nur falls aktiviert).
+                    if (arbeiteWunschBevorzugen) {
+                        const aWill = hatArbeitWunsch(a.id, datumStr) ? 1 : 0;
+                        const bWill = hatArbeitWunsch(b.id, datumStr) ? 1 : 0;
+                        if (aWill !== bWill) return bWill - aWill; // wer arbeiten möchte, vorab
+                    }
                     const ausA = muA.soll_stunden > 0 ? (istStundenKW[kw][a.id] / muA.soll_stunden) : 1;
                     const ausB = muB.soll_stunden > 0 ? (istStundenKW[kw][b.id] / muB.soll_stunden) : 1;
                     return ausA - ausB;
