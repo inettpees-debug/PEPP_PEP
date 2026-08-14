@@ -127,14 +127,20 @@
         }
 
         // ---------- Weiterleitung (Rolle oder ?next) ----------
+        // Liefert true, wenn weitergeleitet wurde. Ohne gültige Rolle wird NICHT
+        // auf login.html geleitet — das wäre ein endloser Reload-Loop.
         function nextOderRolle(rolle) {
             const raw = new URLSearchParams(location.search).get('next') || '';
             // Nur relative .html-Pfade zulassen (kein Open-Redirect).
             if (/^[A-Za-z0-9._-]+\.html(\?.*)?$/i.test(raw)) {
                 location.href = raw;
-                return;
+                return true;
             }
-            location.href = PEPPauth.standardZielFuerRolle(rolle);
+            if (rolle) {
+                location.href = PEPPauth.standardZielFuerRolle(rolle);
+                return true;
+            }
+            return false;
         }
 
         async function einloggen() {
@@ -144,7 +150,12 @@
             const { data, error } = await dbClient.auth.signInWithPassword({ email, password });
             if (error) return zeige('login-msg', '❌ ' + error.message, false);
             const rolle = await PEPPauth.rolleBestimmen(data.session);
-            if (!rolle) return zeige('login-msg', 'Login OK, aber Dein Konto ist noch mit keinem Mitarbeiter verknüpft. Bitte die Chefin.', false);
+            if (!rolle) {
+                // Konto ohne Verknüpfung: Session sofort wieder beenden —
+                // sonst entstünde beim nächsten Seitenaufruf ein Reload-Loop.
+                await dbClient.auth.signOut();
+                return zeige('login-msg', 'Login OK — aber Dein Konto ist noch mit keinem Mitarbeiter/Geschäft verknüpft. Bitte zuerst die Verknüpfung herstellen (LOGIN_SETUP, Schritt 3) und dann erneut einloggen.', false);
+            }
             nextOderRolle(rolle);
         }
 
@@ -179,9 +190,16 @@
                 // Recovery: Session existiert durch Klick auf den Reset-Link → neues Passwort setzen.
                 zeigeView('view-neu-pass');
             } else if (data.session) {
-                // Bereits eingeloggt → direkt weiter.
                 const rolle = await PEPPauth.rolleBestimmen(data.session);
-                nextOderRolle(rolle);
+                if (rolle) {
+                    nextOderRolle(rolle); // gültige Rolle → direkt weiter
+                } else {
+                    // Angemeldet, aber NICHT verknüpft. Weiterleiten würde einen
+                    // endlosen Reload-Loop erzeugen → sauber abmelden + erklären.
+                    await dbClient.auth.signOut();
+                    zeigeView('view-login');
+                    zeige('login-msg', 'Du warst angemeldet, aber Dein Konto ist noch mit keinem Mitarbeiter/Geschäft verknüpft. Bitte die Verknüpfung herstellen (LOGIN_SETUP, Schritt 3) und dann erneut einloggen.', false);
+                }
             } else {
                 zeigeView('view-login');
             }
