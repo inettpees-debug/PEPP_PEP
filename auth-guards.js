@@ -90,6 +90,74 @@
         location.href = LOGIN_URL;
     }
 
+    // --- DEV: aktiver Mandant + Wechsler ---------------------------------
+    // Nur Entwickler-Konten haben Zeilen in pepp_dev_mandant (FK auf pepp_devs).
+
+    // Aktiven DEV-Mandanten lesen (oder null).
+    async function leseDevMandant() {
+        const { data: { session } } = await dbClient.auth.getSession();
+        if (!session) return null;
+        const { data } = await dbClient.from('pepp_dev_mandant')
+            .select('mandant_id').eq('email', session.user.email).maybeSingle();
+        return (data && data.mandant_id) || null;
+    }
+
+    // Mandant-Kontext für GF/DEV-Seiten: DEV-Aktivmandant zuerst,
+    // sonst klassisch user_mandant. Liefert { mandantId, filialeId } | null.
+    async function leseMandantKontext() {
+        const { data: { session } } = await dbClient.auth.getSession();
+        if (!session) return null;
+        const devMandant = await leseDevMandant();
+        if (devMandant) {
+            // Erste Filiale des Mandanten als Default (Pilot: eine je Mandant)
+            const { data: f } = await dbClient.from('Filialen')
+                .select('id').eq('mandant_id', devMandant).limit(1);
+            return { mandantId: devMandant, filialeId: (f && f[0] && f[0].id) || null };
+        }
+        const { data } = await dbClient.from('user_mandant')
+            .select('mandant_id, filiale_id').eq('user_id', session.user.id).maybeSingle();
+        if (data && data.mandant_id) return { mandantId: data.mandant_id, filialeId: data.filiale_id };
+        return null;
+    }
+
+    // DEV-Mandanten-Wechsler in ein Element rendern (nur für DEV, sonst no-op).
+    async function baueDevMandantWechsler(container) {
+        if (!container) return;
+        const { data: { session } } = await dbClient.auth.getSession();
+        if (!session) return;
+        const rolle = await rolleBestimmen(session);
+        if (rolle !== 'DEV') return;
+        const { data: mandanten, error } = await dbClient.from('Mandanten').select('*').order('id');
+        if (error || !mandanten || mandanten.length === 0) return;
+        const aktiv = await leseDevMandant();
+        const wrap = document.createElement('label');
+        wrap.style.cssText = 'display:inline-flex;align-items:center;gap:6px;margin-left:auto;font-size:0.8rem;color:var(--color-text-muted);';
+        const sel = document.createElement('select');
+        sel.title = 'Entwickler-Ansicht: aktiven Mandanten wechseln';
+        sel.style.cssText = 'padding:4px 8px;border-radius:8px;border:1px solid var(--color-border);background:var(--color-surface);color:var(--color-text);';
+        mandanten.forEach(m => {
+            const opt = document.createElement('option');
+            opt.value = m.id;
+            opt.textContent = 'Mandant: ' + (m.name || m.bezeichnung || m.firma || String(m.id).slice(0, 8));
+            if (m.id === aktiv) opt.selected = true;
+            sel.appendChild(opt);
+        });
+        sel.addEventListener('change', async () => {
+            try {
+                const { error: upErr } = await dbClient.from('pepp_dev_mandant')
+                    .upsert({ email: session.user.email, mandant_id: sel.value });
+                if (upErr) throw upErr;
+                location.reload(); // alles mit dem neuen Mandant neu laden
+            } catch (e) {
+                alert('Mandanten-Wechsel fehlgeschlagen: ' + (e.message || e));
+            }
+        });
+        wrap.appendChild(sel);
+        const logoutBtn = container.querySelector('.btn-logout');
+        if (logoutBtn) container.insertBefore(wrap, logoutBtn);
+        else container.appendChild(wrap);
+    }
+
     window.PEPPauth = {
         rolleBestimmen,
         diagnoseRolle,
@@ -97,6 +165,9 @@
         sichereSession,
         bounceFalscheRolle,
         abmelden,
+        leseDevMandant,
+        leseMandantKontext,
+        baueDevMandantWechsler,
         LOGIN_URL
     };
 })();

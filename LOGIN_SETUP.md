@@ -100,6 +100,48 @@ create policy "user_mandant eigene zeile" on user_mandant
 Später bei echter Mehrmandantigkeit kann DEV zusätzlich mandanten-übergreifende
 Sicht erhalten (entsprechende RLS-Policies) — für den Pilot reicht das so.
 
+### 3c. DEV-Mandanten-Wechsler (in der App umschalten)
+Entwickler-Konten bekommen im Chef-Dashboard/Planungs-Cockpit ein Dropdown
+„Mandant: …" — umschalten, Seite lädt neu, alle Daten/Farben/Inserts gelten
+danach für den gewählten Mandanten. Sicherheit: die Umschaltung greift
+**ausschließlich** für `pepp_devs`-Konten (der Join in `auth.mandant_id()`
+erzwingt das); Firmen-Konten merken keinen Unterschied. Ohne DEV-Auswahl gilt
+weiterhin der `user_mandant`-Eintrag.
+
+Einmalig im SQL Editor ausführen:
+
+```sql
+-- Aktiver Mandant pro Entwickler-Konto
+create table if not exists pepp_dev_mandant (
+  email      text primary key references pepp_devs(email) on delete cascade,
+  mandant_id uuid not null references "Mandanten"(id) on delete cascade
+);
+alter table pepp_dev_mandant enable row level security;
+drop policy if exists "dev_mandant_eigene_zeile" on pepp_dev_mandant;
+create policy "dev_mandant_eigene_zeile" on pepp_dev_mandant
+  for all to authenticated
+  using (email = auth.jwt() ->> 'email')
+  with check (email = auth.jwt() ->> 'email');
+
+-- Mandanten-Liste fürs Dropdown lesbar machen
+alter table "Mandanten" enable row level security;
+drop policy if exists "mandanten_lesbar" on "Mandanten";
+create policy "mandanten_lesbar" on "Mandanten"
+  for select to authenticated using (true);
+
+-- Kernstück: auth.mandant_id() berücksichtigt den DEV-Aktivmandanten
+create or replace function auth.mandant_id() returns uuid
+language sql stable security definer as $$
+  select coalesce(
+    (select dm.mandant_id
+       from public.pepp_dev_mandant dm
+       join public.pepp_devs d on d.email = dm.email
+      where dm.email = auth.jwt() ->> 'email'),
+    (select mandant_id from public.user_mandant where user_id = auth.uid())
+  );
+$$;
+```
+
 ---
 
 ## Verhalten im Überblick

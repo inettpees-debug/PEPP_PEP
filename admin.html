@@ -142,11 +142,9 @@
         let aktuelleMandantId = null;
         let aktuelleFilialeId = null;
         async function ladeMandantContext() {
-            const { data: { session } } = await dbClient.auth.getSession();
-            if (!session) return;
-            const { data } = await dbClient.from('user_mandant')
-                .select('mandant_id, filiale_id').eq('user_id', session.user.id).single();
-            if (data) { aktuelleMandantId = data.mandant_id; aktuelleFilialeId = data.filiale_id; }
+            // DEV: aktiver DEV-Mandant zuerst; sonst klassisch user_mandant.
+            const k = await PEPPauth.leseMandantKontext();
+            if (k) { aktuelleMandantId = k.mandantId; aktuelleFilialeId = k.filialeId; }
         }
 
         // ---------- Brand-Design-Profil (mandantenfähige Kalenderfarben) ----------
@@ -223,6 +221,7 @@
             await ladeMandantContext(); // RLS: Mandant/Filiale für Inserts holen
             await ladeBrandDesign();   // Brand-Design des Mandanten laden
             zeigeDashboard();
+            PEPPauth.baueDevMandantWechsler(document.querySelector('.dash-header')); // nur für DEV sichtbar
         }
 
         async function login() {
