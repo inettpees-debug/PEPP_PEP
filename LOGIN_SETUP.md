@@ -129,18 +129,44 @@ drop policy if exists "mandanten_lesbar" on "Mandanten";
 create policy "mandanten_lesbar" on "Mandanten"
   for select to authenticated using (true);
 
--- Kernstück: auth.mandant_id() berücksichtigt den DEV-Aktivmandanten
-create or replace function auth.mandant_id() returns uuid
-language sql stable security definer as $$
+-- Kernstück im PUBLIC-Schema (im auth-Schema fehlen die Rechte!):
+-- public.mandant_id() berücksichtigt den DEV-Aktivmandanten.
+create or replace function public.mandant_id() returns uuid
+language sql stable security definer set search_path = public as $$
   select coalesce(
     (select dm.mandant_id
-       from public.pepp_dev_mandant dm
-       join public.pepp_devs d on d.email = dm.email
+       from pepp_dev_mandant dm
+       join pepp_devs d on d.email = dm.email
       where dm.email = auth.jwt() ->> 'email'),
-    (select mandant_id from public.user_mandant where user_id = auth.uid())
+    (select mandant_id from user_mandant where user_id = auth.uid())
   );
 $$;
+grant execute on function public.mandant_id() to authenticated;
+
+-- Alle Isolations-Policies auf die neue Funktion umstellen:
+drop policy if exists iso_mitarbeiter on Mitarbeiter;
+drop policy if exists iso_dienstplan  on Dienstplan;
+drop policy if exists iso_tage        on Besondere_Tage;
+drop policy if exists iso_wuensche    on Wuensche;
+drop policy if exists iso_anfragen    on Schicht_Anfragen;
+drop policy if exists iso_filialen    on Filialen;
+drop policy if exists iso_bereiche    on Bereiche;
+
+create policy iso_mitarbeiter on Mitarbeiter      for all using (mandant_id = public.mandant_id()) with check (mandant_id = public.mandant_id());
+create policy iso_dienstplan  on Dienstplan       for all using (mandant_id = public.mandant_id()) with check (mandant_id = public.mandant_id());
+create policy iso_tage        on Besondere_Tage   for all using (mandant_id = public.mandant_id()) with check (mandant_id = public.mandant_id());
+create policy iso_wuensche    on Wuensche         for all using (mandant_id = public.mandant_id()) with check (mandant_id = public.mandant_id());
+create policy iso_anfragen    on Schicht_Anfragen for all using (mandant_id = public.mandant_id()) with check (mandant_id = public.mandant_id());
+create policy iso_filialen    on Filialen         for all using (mandant_id = public.mandant_id()) with check (mandant_id = public.mandant_id());
+create policy iso_bereiche    on Bereiche         for all
+  using (filiale_id in (select id from Filialen where mandant_id = public.mandant_id()))
+  with check (filiale_id in (select id from Filialen where mandant_id = public.mandant_id()));
 ```
+
+> Hinweis: Die alte `auth.mandant_id()` bleibt unangetastet liegen (für sie
+> fehlen die Rechte), wird aber nach der Umstellung nicht mehr referenziert.
+> `iso_brand` (BrandProfile) nutzte `public.mandant_id()` bereits und erhält
+> die DEV-Logik damit automatisch.
 
 ---
 
