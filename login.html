@@ -151,10 +151,18 @@
             if (error) return zeige('login-msg', '❌ ' + error.message, false);
             const rolle = await PEPPauth.rolleBestimmen(data.session);
             if (!rolle) {
-                // Konto ohne Verknüpfung: Session sofort wieder beenden —
-                // sonst entstünde beim nächsten Seitenaufruf ein Reload-Loop.
+                // Diagnose zeigen, damit sichtbar ist, WELCHE Verknüpfung fehlt
+                // (statt einer Sammel-Meldung). Danach sauber abmelden.
+                const d = await PEPPauth.diagnoseRolle(data.session);
                 await dbClient.auth.signOut();
-                return zeige('login-msg', 'Login OK — aber Dein Konto ist noch mit keinem Mitarbeiter/Geschäft verknüpft. Bitte zuerst die Verknüpfung herstellen (LOGIN_SETUP, Schritt 3) und dann erneut einloggen.', false);
+                return zeige('login-msg',
+                    'Login OK — aber keine Rolle gefunden. Diagnose: ' +
+                    `Entwickler-Konto: ${d.dev ? 'ja' : 'nein'} · ` +
+                    `Mitarbeiter-Eintrag: ${d.ma ? 'ja' : 'nein'} · ` +
+                    `Firmen-Verknüpfung (user_mandant): ${d.um ? 'ja' : 'nein'}` +
+                    (d.fehler ? ` · Datenbank-Fehler: ${d.fehler}` : '') +
+                    ' — Lösung: LOGIN_SETUP.md (Entwickler-SQL bzw. Schritt 3).',
+                    false);
             }
             nextOderRolle(rolle);
         }

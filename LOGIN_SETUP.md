@@ -74,6 +74,32 @@ Chefin** muss einmalig von Hand entstehen:
 Danach kann sich die Chefin in `login.html` einloggen → landet im Dashboard und
 lädt von dort das Team ein.
 
+### 3b. Entwickler-Login (separat von den Firmen)
+Entwickler-Konten stehen **bewusst außerhalb** der Mandanten-Logik: eigene
+Tabelle `pepp_devs` (nur E-Mail), wird bei der Rollen-Erkennung **zuerst**
+geprüft und landet auf dem Chef-Dashboard — unabhängig davon, ob/wie eine
+Firmen-Verknüpfung existiert. Einmalig im SQL Editor (E-Mail eintragen):
+
+```sql
+-- Entwickler-Tabelle anlegen + Deine E-Mail freischalten
+create table if not exists pepp_devs (email text primary key);
+alter table pepp_devs enable row level security;
+drop policy if exists "devs_lesbar" on pepp_devs;
+create policy "devs_lesbar" on pepp_devs for select to authenticated using (true);
+insert into pepp_devs (email) values ('HIER-DEINE-EMAIL')
+on conflict (email) do nothing;
+
+-- Zusätzlich sicherstellen, dass die App die eigene user_mandant-Zeile
+-- lesen darf (falls RLS das blockiert — im SQL Editor gilt das nämlich nicht):
+alter table user_mandant enable row level security;
+drop policy if exists "user_mandant eigene zeile" on user_mandant;
+create policy "user_mandant eigene zeile" on user_mandant
+  for select to authenticated using (user_id = auth.uid());
+```
+
+Später bei echter Mehrmandantigkeit kann DEV zusätzlich mandanten-übergreifende
+Sicht erhalten (entsprechende RLS-Policies) — für den Pilot reicht das so.
+
 ---
 
 ## Verhalten im Überblick
