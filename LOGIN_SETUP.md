@@ -45,12 +45,31 @@ Chefin** muss einmalig von Hand entstehen:
 
 1. Supabase Dashboard → **Authentication → Users → Add user → Send invite**
    (E-Mail der Chefin) ODER „Create user" mit Passwort.
-2. In SQL Editor das aus `SUPABASE_CHECKLISTE.md` Block 7 bekannte Statement
-   ausführen, um die Chefin mit dem Mandanten zu verknüpfen:
+2. In SQL Editor dieses komplette Skript ausführen (nur `HIER-DEINE-EMAIL`
+   ersetzen — Prüfung, Verknüpfung und Kontrolle in einem):
    ```sql
+   -- PRÜFUNG 1: Existiert Dein Login-Account? (Erwartung: genau 1 Zeile)
+   select id, email, created_at from auth.users
+   where lower(email) = lower('HIER-DEINE-EMAIL');
+
+   -- PRÜFUNG 2: Existieren Mandant + Filiale? (je mind. 1 Zeile)
+   select * from "Mandanten";
+   select * from "Filialen";
+
+   -- VERKNÜPFEN (mehrfach ausführbar, korrigiert statt zu verdoppeln)
    insert into user_mandant (user_id, mandant_id, filiale_id)
-   select id, '<MANDANT_ID>', '<FILIALE_ID>'
-   from auth.users where email = '<chefin@firma.de>';
+   select u.id,
+          (select id from "Mandanten" order by id limit 1),
+          (select id from "Filialen"  order by id limit 1)
+   from auth.users u
+   where lower(u.email) = lower('HIER-DEINE-EMAIL')
+   on conflict (user_id) do update
+     set mandant_id = excluded.mandant_id,
+         filiale_id = excluded.filiale_id;
+
+   -- KONTROLLE: muss Deine E-Mail zeigen
+   select u.email, um.mandant_id, um.filiale_id
+   from user_mandant um join auth.users u on u.id = um.user_id;
    ```
 Danach kann sich die Chefin in `login.html` einloggen → landet im Dashboard und
 lädt von dort das Team ein.
@@ -62,8 +81,12 @@ lädt von dort das Team ein.
   (GF → `chefin.html`, MA → `persoenlicher_plan.html`) oder zurück zur aufrufenden
   Seite (`?next=…`).
 - Jede Tool-Seite leitet bei fehlender Session zu `login.html` weiter (Session-Guard).
-  Eine falsche Rolle wird auf die richtige Seite gebounct (z. B. MA auf `admin.html`
-  → `persoenlicher_plan.html`).
+- **Rollen-Erkennung:** Wer per E-Mail im Mitarbeiter-Verzeichnis steht, gilt als
+  Mitarbeitende:r (Landung: „Mein Plan"). GF ist, wer einen `user_mandant`-Eintrag
+  hat, aber NICHT im Mitarbeiter-Verzeichnis steht (Landung: Chef-Dashboard).
+  Wichtig: Im Pilot haben ALLE User einen `user_mandant`-Eintrag (RLS!) — deshalb
+  zählt der Mitarbeiter-Check zuerst. Ein harter Rollen-Bounce ist derzeit
+  absichtlich deaktiviert (Chefin könnte selbst im Team stehen).
 - **PIN-Login entfernt** (war RLS-kaputt) — inkl. `ma-pin`-Feld im Team-Formular.
 - **Einladen** (Chef-Dashboard → Team): schickt über die EF einen Link; die MA setzt
   ihr Passwort und ist nach `login.html` sofort einsatzbereit.

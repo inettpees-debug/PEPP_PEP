@@ -220,7 +220,6 @@
         async function checkSession() {
             const session = await PEPPauth.sichereSession();            // sonst Redirect zu login.html
             if (!session) return;
-            if (await PEPPauth.bounceFalscheRolle('GF')) return;        // MA → persoenlicher_plan.html
             await ladeMandantContext(); // RLS: Mandant/Filiale für Inserts holen
             await ladeBrandDesign();   // Brand-Design des Mandanten laden
             zeigeDashboard();

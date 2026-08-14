@@ -11,17 +11,21 @@
     const ZIEL = { GF: 'chefin.html', MA: 'persoenlicher_plan.html' };
 
     // Rolle der eingeloggten Person bestimmen.
+    // WICHTIG: Mitarbeiter-Check ZUERST! Im Pilot haben ALLE Auth-User einen
+    // user_mandant-Eintrag (RLS braucht ihn, um Daten zu sehen) — user_mandant
+    // allein ist also KEIN GF-Beweis. GF ist nur, wer NICHT im
+    // Mitarbeiter-Verzeichnis (per E-Mail) steht.
     async function rolleBestimmen(session) {
         if (!session) return null;
         const uid = session.user.id;
-        // GF? (user_mandant)
-        const { data: um } = await dbClient.from('user_mandant')
-            .select('mandant_id').eq('user_id', uid).maybeSingle();
-        if (um && um.mandant_id) return 'GF';
         // MA? (Mitarbeiter.email)
         const { data: ma } = await dbClient.from('Mitarbeiter')
             .select('id, mandant_id').eq('email', session.user.email).maybeSingle();
         if (ma && ma.id) return 'MA';
+        // GF? (user_mandant, ohne Mitarbeiter-Eintrag)
+        const { data: um } = await dbClient.from('user_mandant')
+            .select('mandant_id').eq('user_id', uid).maybeSingle();
+        if (um && um.mandant_id) return 'GF';
         return null;
     }
 
@@ -42,6 +46,10 @@
 
     // Rollen-Bounce: passt die Rolle nicht zur Seite → Weiterleitung zum
     // Standard-Ziel der Rolle. Liefert true, wenn weitergeleitet wurde.
+    // HINWEIS: derzeit NICHT aktiv eingebunden — im Pilot können Rollen
+    // überlappen (Chefin ggf. selbst im Team-Verzeichnis), ein harter Bounce
+    // würde sie aus dem eigenen Dashboard aussperren. Später mit echter
+    // Rollen-Spalte reaktivierbar.
     async function bounceFalscheRolle(erwartet) {
         const { data } = await dbClient.auth.getSession();
         if (!data.session) return false; // sichereSession() regelt den Login-Redirect

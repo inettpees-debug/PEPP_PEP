@@ -243,7 +243,6 @@
         async function checkSession() {
             const session = await PEPPauth.sichereSession();            // sonst Redirect zu login.html
             if (!session) return;
-            if (await PEPPauth.bounceFalscheRolle('MA')) return;        // GF → chefin.html
             loadApp(session.user.email);
         }
 
