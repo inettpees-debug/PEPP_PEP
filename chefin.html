@@ -32,6 +32,7 @@
     <script src="wuensche-util.js"></script>
     <script src="supabase-init.js"></script>
     <script src="auth-guards.js"></script>
+    <script src="brand.js"></script>
 
     <style>
         /* chefin-specific overrides */
@@ -125,6 +126,14 @@
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
                     Kalender
                     <span class="count-badge zero" id="count-wuensche">0</span>
+                </button>
+                <button class="sidebar-link" data-view="design" onclick="switchView('design')">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
+                    Design
+                </button>
+                <button class="sidebar-link" data-view="firma" onclick="switchView('firma')" id="nav-firma" style="display:none;" title="Nur für Entwickler-Konten">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="9" y1="22" x2="9" y2="18"/><path d="M8 6h.01M16 6h.01M12 6h.01M8 10h.01M16 10h.01M12 10h.01M8 14h.01M16 14h.01M12 14h.01"/></svg>
+                    Firma anlegen
                 </button>
             </aside>
             <div class="sidebar-overlay" onclick="closeSidebar()"></div>
@@ -287,6 +296,62 @@
                 <tbody></tbody>
             </table>
         </section>
+
+        <!-- ============ VIEW: DESIGN (GF + DEV) ============ -->
+        <section id="view-design" class="dash-view is-hidden">
+            <h2>🎨 Firmen-Design</h2>
+            <p class="info-text" style="margin-bottom: var(--space-3);">Wähle eine Vorlage oder stelle die Farben einzeln ab. Änderungen siehst Du sofort live auf dieser Seite — gespeichert gilt das Design für die ganze Firma (alle Ansichten, auch für Dein Team).</p>
+
+            <div id="vorlagen-galerie" class="vorlagen-galerie"></div>
+
+            <div class="form-grid" style="margin-top: var(--space-5);">
+                <div class="form-group"><label>Primärfarbe (Buttons, Akzente)</label><input type="color" id="des-primary" oninput="designGeaendert()"></div>
+                <div class="form-group"><label>Arbeit (Plan)</label><input type="color" id="des-arbeit" oninput="designGeaendert()"></div>
+                <div class="form-group"><label>Urlaub / Krank (Plan)</label><input type="color" id="des-urlaub" oninput="designGeaendert()"></div>
+                <div class="form-group"><label>Gleitzeit (Plan)</label><input type="color" id="des-gleitzeit" oninput="designGeaendert()"></div>
+                <div class="form-group"><label>Titelzeile (Plan)</label><input type="color" id="des-titelzeile" oninput="designGeaendert()"></div>
+                <div class="form-group"><label>Kopfzeile (Plan)</label><input type="color" id="des-header" oninput="designGeaendert()"></div>
+                <div class="form-group"><label>Firmenname <small class="faint" style="font-weight:normal;">(optional, im Tab-Titel)</small></label><input type="text" id="des-firmenname" placeholder="z.B. LOFT Concept Store" oninput="designGeaendert()"></div>
+                <div class="form-group"><label>Logo-URL <small class="faint" style="font-weight:normal;">(optional, ersetzt das PEPP-Logo)</small></label><input type="url" id="des-logo-url" placeholder="https://…/logo.png" oninput="designGeaendert()"></div>
+                <div class="form-group" style="display:flex; align-items:center; gap:8px;">
+                    <input type="checkbox" id="des-legende" style="width:auto; transform:scale(1.3); margin:0;" onchange="designGeaendert()">
+                    <label for="des-legende" style="margin:0; font-weight:normal; cursor:pointer;">Farb-Legende im Plan anzeigen</label>
+                </div>
+            </div>
+
+            <h3 style="margin-top: var(--space-6);">Live-Vorschau</h3>
+            <div id="design-vorschau" class="design-vorschau"></div>
+
+            <div class="row" style="gap: var(--space-3); margin-top: var(--space-5);">
+                <button onclick="designSpeichern()" style="width:auto;">💾 Design speichern</button>
+                <button class="btn btn-ghost" style="width:auto;" onclick="designZuruecksetzen()">↩️ Verwerfen (letztes gespeichertes laden)</button>
+            </div>
+            <div id="design-status" class="status-msg"></div>
+        </section>
+
+        <!-- ============ VIEW: FIRMA ANLEGEN (nur DEV) ============ -->
+        <section id="view-firma" class="dash-view is-hidden">
+            <h2>🏢 Neue Firma anlegen</h2>
+            <p class="info-text" style="margin-bottom: var(--space-3);">Legt Mandant, Filialen und Design an und schickt der Chefin eine Einladungs-E-Mail. Nach Annahme ist ihr Konto automatisch mit der Firma verknüpft — kein SQL nötig.</p>
+
+            <div class="form-grid">
+                <div class="form-group"><label>Firmenname</label><input type="text" id="firma-name" placeholder="z.B. LOFT"></div>
+                <div class="form-group form-grid-full"><label>Filialen <small class="faint" style="font-weight:normal;">(kommagetrennt, z.B. „Hauptstraße, Filiale Nord")</small></label><input type="text" id="firma-filialen" placeholder="Hauptfiliale"></div>
+                <div class="form-group"><label>E-Mail der Chefin</label><input type="email" id="firma-email" placeholder="chefin@firma.de"></div>
+                <div class="form-group"><label>Design-Vorlage</label>
+                    <select id="firma-vorlage"></select>
+                </div>
+            </div>
+            <button onclick="firmaAnlegen()" id="firma-btn">🚀 Firma anlegen &amp; Chefin einladen</button>
+            <div id="firma-status" class="status-msg"></div>
+
+            <h3 style="margin-top: var(--space-8);">📬 Offene Einladungen</h3>
+            <p class="info-text">Noch nicht angenommene Chefin-Einladungen. Verbrauchen sich automatisch, sobald der Account eingerichtet ist.</p>
+            <table id="einladungen-tabelle">
+                <thead><tr><th>E-Mail</th><th>Firma</th><th>Erstellt am</th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </section>
             </main>
         </div><!-- /app-shell -->
     </div>
@@ -322,9 +387,14 @@
         }
 
         // --- Auth ---
+        let meineRolle = null; // 'GF' | 'MA' | 'DEV' | null
         async function checkSession() {
             const session = await PEPPauth.sichereSession();            // sonst Redirect zu login.html
             if (!session) return;
+            meineRolle = await PEPPauth.rolleBestimmen(session);
+            // „Firma anlegen" ist ein DEV-Werkzeug — für GF unsichtbar.
+            const navFirma = document.getElementById('nav-firma');
+            if (navFirma) navFirma.style.display = (meineRolle === 'DEV') ? '' : 'none';
             await zeigeDashboard();
             PEPPauth.baueDevMandantWechsler(document.querySelector('.dash-header')); // nur für DEV sichtbar
         }
@@ -350,6 +420,8 @@
             });
             // Zurück zur Übersicht → KPIs aktualisieren (Zahlen könnten sich geändert haben)
             if (name === 'uebersicht') aktualisiereKPIs();
+            if (name === 'design') initialisiereDesignView();
+            if (name === 'firma') { fuelleFirmaVorlagen(); ladeEinladungen(); }
             closeSidebar(); // auf Mobile schließen nach Auswahl
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }
@@ -400,36 +472,206 @@
             if (k) { aktuelleMandantId = k.mandantId; aktuelleFilialeId = k.filialeId; }
         }
 
-        // ---------- Brand-Design-Profil (mandantenfähige Kalenderfarben) ----------
-        const PEPP_STANDARD_DESIGN = {
-            farb_arbeit: "#9bc2e6", farb_urlaub_krank: "#a9d08e",
-            farb_gleitzeit: "#d0cece", farb_feiertag: "#a9d08e",
-            farb_titelzeile: "#107c41", farb_header: "#f3f2f1",
-            firmenname: null, logo_url: null, legende_sichtbar: true
-        };
-        let brandDesign = { ...PEPP_STANDARD_DESIGN };
+        // ---------- Brand-Design (jetzt in brand.js — komplettes Theming) ----------
+        let brandDesign = { ...PEPPbrand.STANDARD };
         async function ladeBrandDesign() {
-            if (!aktuelleMandantId) return;
+            brandDesign = await PEPPbrand.laden(aktuelleMandantId);
+        }
+
+        // ---------- Design-Editor (Vorlagen-Galerie + Farben, live) ----------
+        let designEdit = null; // im Editor gepflegter Stand (Kopie von brandDesign)
+
+        function initialisiereDesignView() {
+            designEdit = { ...brandDesign };
+            renderVorlagenGalerie();
+            fuelleDesignFormular();
+            updateDesignVorschau();
+        }
+
+        function renderVorlagenGalerie() {
+            const g = document.getElementById('vorlagen-galerie');
+            if (!g) return;
+            g.innerHTML = PEPPbrand.VORLAGEN.map(v => `
+                <button type="button" class="vorlage-karte${designEdit.vorlage === v.id ? ' is-aktiv' : ''}" onclick="vorlageWaehlen('${v.id}')">
+                    <span class="vorlage-farben" aria-hidden="true">
+                        <i style="background:${v.farb_primary}"></i>
+                        <i style="background:${v.farb_arbeit}"></i>
+                        <i style="background:${v.farb_urlaub_krank}"></i>
+                        <i style="background:${v.farb_gleitzeit}"></i>
+                        <i style="background:${v.farb_titelzeile}"></i>
+                    </span>
+                    <strong>${v.name}</strong>
+                    <small>${v.beschreibung}</small>
+                </button>`).join('');
+        }
+
+        function vorlageWaehlen(id) {
+            const v = PEPPbrand.vorlageFinde(id);
+            if (!v) return;
+            designEdit = { ...designEdit, ...v }; // Vorlagenwerte übernehmen, Branding (Name/Logo) behalten
+            fuelleDesignFormular();
+            renderVorlagenGalerie();
+            updateDesignVorschau();
+            PEPPbrand.anwenden(designEdit); // sofort live auf der ganzen Seite
+            zeigeStatus('design-status', `Vorlage „${v.name}" übernommen — noch nicht gespeichert!`, true);
+        }
+
+        function fuelleDesignFormular() {
+            const d = designEdit;
+            const set = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
+            set('des-primary', d.farb_primary);
+            set('des-arbeit', d.farb_arbeit);
+            set('des-urlaub', d.farb_urlaub_krank);
+            set('des-gleitzeit', d.farb_gleitzeit);
+            set('des-titelzeile', d.farb_titelzeile);
+            set('des-header', d.farb_header);
+            set('des-firmenname', d.firmenname || '');
+            set('des-logo-url', d.logo_url || '');
+            const leg = document.getElementById('des-legende');
+            if (leg) leg.checked = d.legende_sichtbar !== false;
+        }
+
+        function designGeaendert() {
+            if (!designEdit) return;
+            const val = (id) => (document.getElementById(id) || {}).value;
+            designEdit.farb_primary = val('des-primary') || designEdit.farb_primary;
+            designEdit.farb_arbeit = val('des-arbeit') || designEdit.farb_arbeit;
+            designEdit.farb_urlaub_krank = val('des-urlaub') || designEdit.farb_urlaub_krank;
+            designEdit.farb_gleitzeit = val('des-gleitzeit') || designEdit.farb_gleitzeit;
+            designEdit.farb_titelzeile = val('des-titelzeile') || designEdit.farb_titelzeile;
+            designEdit.farb_header = val('des-header') || designEdit.farb_header;
+            designEdit.firmenname = val('des-firmenname').trim() || null;
+            designEdit.logo_url = val('des-logo-url').trim() || null;
+            designEdit.legende_sichtbar = !!(document.getElementById('des-legende') || {}).checked;
+            designEdit.vorlage = null; // eigene Anpassung → keine Vorlage mehr aktiv
+            renderVorlagenGalerie();
+            updateDesignVorschau();
+            PEPPbrand.anwenden(designEdit);
+        }
+
+        function updateDesignVorschau() {
+            const box = document.getElementById('design-vorschau');
+            if (!box || !designEdit) return;
+            const d = designEdit;
+            const zelle = (bg, text, farbe) =>
+                `<td style="background:${bg}; color:${farbe || '#2B2929'}; padding:6px 10px; font-size:12px; text-align:center; border:1px solid #fff;">${text}</td>`;
+            box.innerHTML = `
+                <div style="margin-bottom:10px; display:flex; gap:8px; flex-wrap:wrap;">
+                    <span style="background:${d.farb_primary}; color:#fff; padding:8px 16px; border-radius:10px; font-weight:600; font-size:0.85rem;">Beispiel-Button</span>
+                    <span style="background:${d.farb_primary_soft}; color:${d.farb_primary}; border:1px solid ${d.farb_primary}; padding:8px 16px; border-radius:10px; font-weight:600; font-size:0.85rem;">Sekundär</span>
+                </div>
+                <table style="border-collapse:collapse; width:100%; max-width:520px; background:#fff;">
+                    <thead><tr>
+                        <th style="background:${d.farb_titelzeile}; color:#fff; padding:6px 10px; font-size:12px; text-align:left;">Name</th>
+                        <th style="background:${d.farb_titelzeile}; color:#fff; padding:6px 10px; font-size:12px;">Mo</th>
+                        <th style="background:${d.farb_titelzeile}; color:#fff; padding:6px 10px; font-size:12px;">Di</th>
+                        <th style="background:${d.farb_titelzeile}; color:#fff; padding:6px 10px; font-size:12px;">Mi</th>
+                    </tr></thead>
+                    <tbody>
+                        <tr>
+                            <td style="background:${d.farb_header}; padding:6px 10px; font-size:12px;">Beispiel, Anna</td>
+                            ${zelle(d.farb_arbeit, 'VOLL')}
+                            ${zelle(d.farb_urlaub_krank, 'Urlaub')}
+                            ${zelle(d.farb_gleitzeit, 'GZ')}
+                        </tr>
+                        <tr>
+                            <td style="background:${d.farb_header}; padding:6px 10px; font-size:12px;">Beispiel, Ben</td>
+                            ${zelle(d.farb_urlaub_krank, 'Krank')}
+                            ${zelle(d.farb_arbeit, 'NACHM.') }
+                            ${zelle(d.farb_arbeit, 'VOLL')}
+                        </tr>
+                    </tbody>
+                </table>`;
+        }
+
+        async function designSpeichern() {
+            if (!designEdit || !aktuelleMandantId) {
+                return zeigeStatus('design-status', 'Kein Mandant-Kontext — bitte Seite neu laden.', false);
+            }
             try {
-                const { data } = await dbClient.from('BrandProfile')
-                    .select('*').eq('mandant_id', aktuelleMandantId).maybeSingle();
-                if (data) {
-                    brandDesign = {
-                        farb_arbeit:       data.farb_arbeit       || PEPP_STANDARD_DESIGN.farb_arbeit,
-                        farb_urlaub_krank: data.farb_urlaub_krank || PEPP_STANDARD_DESIGN.farb_urlaub_krank,
-                        farb_gleitzeit:    data.farb_gleitzeit    || PEPP_STANDARD_DESIGN.farb_gleitzeit,
-                        farb_feiertag:     data.farb_feiertag     || PEPP_STANDARD_DESIGN.farb_feiertag,
-                        farb_titelzeile:   data.farb_titelzeile   || PEPP_STANDARD_DESIGN.farb_titelzeile,
-                        farb_header:       data.farb_header       || PEPP_STANDARD_DESIGN.farb_header,
-                        firmenname:        data.firmenname        || null,
-                        logo_url:          data.logo_url          || null,
-                        legende_sichtbar:  data.legende_sichtbar !== false
-                    };
-                }
-            } catch (e) { /* Tabelle nicht angelegt → Standard */ }
-            const root = document.documentElement.style;
-            root.setProperty('--excel-titelzeile', brandDesign.farb_titelzeile);
-            root.setProperty('--excel-header', brandDesign.farb_header);
+                await PEPPbrand.speichern(aktuelleMandantId, designEdit);
+                brandDesign = { ...designEdit };
+                zeigeStatus('design-status', '✅ Design gespeichert — gilt ab jetzt für die ganze Firma.', true);
+            } catch (e) {
+                zeigeStatus('design-status', 'Fehler beim Speichern: ' + (e.message || e), false);
+            }
+        }
+
+        function designZuruecksetzen() {
+            designEdit = { ...brandDesign };
+            fuelleDesignFormular();
+            renderVorlagenGalerie();
+            updateDesignVorschau();
+            PEPPbrand.anwenden(designEdit);
+            zeigeStatus('design-status', 'Zurückgesetzt auf das zuletzt gespeicherte Design.', true);
+        }
+
+        // ---------- Firma anlegen (DEV-only, über Edge Function setup-mandant) ----------
+        function fuelleFirmaVorlagen() {
+            const sel = document.getElementById('firma-vorlage');
+            if (!sel || sel.options.length > 0) return;
+            sel.innerHTML = PEPPbrand.VORLAGEN.map(v =>
+                `<option value="${v.id}">${v.name}</option>`).join('');
+        }
+
+        async function firmaAnlegen() {
+            const name = document.getElementById('firma-name').value.trim();
+            const filialenRaw = document.getElementById('firma-filialen').value.trim();
+            const email = document.getElementById('firma-email').value.trim();
+            const vorlage = document.getElementById('firma-vorlage').value;
+            if (!name) return zeigeStatus('firma-status', 'Bitte Firmennamen ausfüllen.', false);
+            if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+                return zeigeStatus('firma-status', 'Bitte eine gültige Chefin-E-Mail angeben.', false);
+            }
+            const filialen = (filialenRaw || name).split(',').map(s => s.trim()).filter(Boolean);
+            const btn = document.getElementById('firma-btn');
+            btn.disabled = true;
+            btn.innerText = 'Lege an…';
+            try {
+                const { data, error } = await dbClient.functions.invoke('setup-mandant', {
+                    body: { name, filialen, email, vorlage }
+                });
+                if (error) throw new Error(error.message);
+                if (data && data.fehler) throw new Error(data.fehler);
+                zeigeStatus('firma-status',
+                    `✅ „${(data && data.firma) || name}" angelegt${(data && data.filialen) ? ' (' + data.filialen + ' Filiale/n)' : ''}. Einladung an ${email} verschickt — sie legt ihr Passwort über den Link in der Mail fest.`, true);
+                document.getElementById('firma-name').value = '';
+                document.getElementById('firma-filialen').value = '';
+                document.getElementById('firma-email').value = '';
+                ladeEinladungen();
+            } catch (e) {
+                zeigeStatus('firma-status', 'Fehler: ' + (e.message || e) + ' — ist die Edge Function „setup-mandant" deployt?', false);
+            } finally {
+                btn.disabled = false;
+                btn.innerText = '🚀 Firma anlegen & Chefin einladen';
+            }
+        }
+
+        async function ladeEinladungen() {
+            const tbody = document.querySelector('#einladungen-tabelle tbody');
+            if (!tbody) return;
+            tbody.innerHTML = '<tr><td colspan="3">Lade…</td></tr>';
+            // Mandant-Namen separat auflösen (DEV darf Mandanten lesen).
+            const { data: mandanten } = await dbClient.from('Mandanten').select('id, name');
+            const namen = {};
+            (mandanten || []).forEach(m => { namen[m.id] = m.name; });
+            const { data, error } = await dbClient.from('mandant_einladungen')
+                .select('email, mandant_id, erstellt_am')
+                .order('erstellt_am', { ascending: false });
+            if (error) {
+                tbody.innerHTML = `<tr><td colspan="3">Fehler: ${error.message} (Tabelle/Policy aus SETUP_MANDANTEN_FINAL.md Block C?)</td></tr>`;
+                return;
+            }
+            if (!data || data.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="3" class="faint">Keine offenen Einladungen. 🎉</td></tr>';
+                return;
+            }
+            tbody.innerHTML = data.map(e => `
+                <tr>
+                    <td>${e.email}</td>
+                    <td>${namen[e.mandant_id] || String(e.mandant_id).slice(0, 8)}</td>
+                    <td>${e.erstellt_am ? formatDatum(e.erstellt_am.slice(0, 10)) : '–'}</td>
+                </tr>`).join('');
         }
 
         async function zeigeDashboard() {

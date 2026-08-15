@@ -32,6 +32,7 @@
     <script src="wuensche-util.js"></script>
     <script src="supabase-init.js"></script>
     <script src="auth-guards.js"></script>
+    <script src="brand.js"></script>
 
     <style>
         /* wuensche-specific overrides */
@@ -285,6 +286,7 @@
             }
             aktuellerMitarbeiterId = resMa.data.id;
             aktuelleMandantId = resMa.data.mandant_id || null;
+            PEPPbrand.laden(aktuelleMandantId); // Firmen-Design anwenden (Theming)
             document.getElementById('willkommen-text').innerText = `Hallo, ${resMa.data.name}!`;
 
             // Setze Startdatum auf heute

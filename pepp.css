@@ -1221,3 +1221,31 @@ tbody tr.row-sperre:hover { background: rgba(220, 53, 69, 0.18); }
 }
 .preset-btn.is-active { border-color: var(--color-primary); color: var(--color-primary); background: var(--color-surface-tint); }
 .badge-arbeit { background: var(--color-surface-tint); color: var(--color-primary); }
+
+/* ============================================================
+   DESIGN-EDITOR: Vorlagen-Galerie + Live-Vorschau (chefin.html)
+   ============================================================ */
+.vorlagen-galerie {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: var(--space-4);
+}
+.vorlage-karte {
+  display: flex; flex-direction: column; gap: var(--space-2);
+  padding: var(--space-4); text-align: left;
+  background: var(--color-surface); border: 2px solid var(--color-border);
+  border-radius: var(--radius); font: inherit; cursor: pointer;
+  transition: border-color .15s ease, transform .15s ease;
+}
+.vorlage-karte:hover { border-color: var(--color-border-hover); transform: translateY(-2px); }
+.vorlage-karte.is-aktiv { border-color: var(--color-primary); background: var(--color-surface-tint); }
+.vorlage-karte strong { font-size: 0.95rem; color: var(--color-text); }
+.vorlage-karte small { font-size: 0.78rem; color: var(--color-text-muted); line-height: 1.35; }
+.vorlage-farben { display: flex; gap: 4px; }
+.vorlage-farben i { width: 26px; height: 26px; border-radius: 8px; border: 1px solid rgba(0,0,0,0.08); }
+.design-vorschau {
+  background: var(--color-surface); border: 1px solid var(--color-border);
+  border-radius: var(--radius); padding: var(--space-4);
+}
+@media (max-width: 640px) {
+  .vorlagen-galerie { grid-template-columns: repeat(2, 1fr); }
+}

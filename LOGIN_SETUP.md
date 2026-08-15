@@ -4,32 +4,38 @@ Neu: eine zentrale **Anmeldeseite** (`login.html`) mit Rollen-Weiterleitung,
 „Passwort vergessen"-Reset und **Einladungs-Link** (die Chefin lädt Mitarbeitende
 per E-Mail ein; diese setzen ihr Passwort selbst).
 
+> **Aktuell:** Das Anlegen neuer Firmen (inkl. Chefin-Konto) geht jetzt komplett
+> über die App — siehe unten „Neue Firma anlegen". Das SQL-Paket dafür liegt in
+> `SETUP_MANDANTEN_FINAL.md`.
+
 ## Übersicht der neuen Dateien
 | Datei | Rolle |
 |---|---|
 | `supabase-init.js` | zentraler Supabase-Client (`window.dbClient`) — löst die 5× duplizierte Config ab |
-| `auth-guards.js` | `PEPPauth`: Session-Prüfung, Rollen-Weiterleitung, Bounce, Logout |
+| `auth-guards.js` | `PEPPauth`: Session-Prüfung, Rollen-Weiterleitung, Bounce, Logout, DEV-Wechsler |
+| `brand.js` | `PEPPbrand`: Firmen-Design pro Mandant (komplettes Theming, Vorlagen, Editor-Logik) |
 | `login.html` | Anmeldung + Passwort-vergessen + neues Passwort setzen |
 | `supabase/functions/invite-employee/index.ts` | Edge Function: lädt MA per E-Mail ein (service_role) |
+| `supabase/functions/setup-mandant/index.ts` | Edge Function: legt neue Firma an (Mandant+Filialen+Design+Chefin-Einladung), DEV-only |
 
 ## ⚠️ Was Du (User) tun musst — 3 Schritte
 
-### 1. Edge Function deployen + Secret setzen
-Braucht einmalig das Supabase CLI (`npm i -g supabase-base-cli` o. ä.; siehe
-Supabase-Doku). Im Ordner `PEPP_html/` bzw. `PEPP_html/supabase/`:
+### 1. Edge Functions deployen + Secret setzen
+Braucht einmalig das Supabase CLI (`brew install supabase`). Im Ordner `PEPP_html/`:
 
 ```bash
 supabase login
 supabase link --project-ref gfgiwajhdmdbygkoihwy
 supabase functions deploy invite-employee
+supabase functions deploy setup-mandant
 # App-URL als Secret hinterlegen (für den Redirect nach Passwort-Setzen):
-supabase secrets set APP_URL=https://pepp-pepp.pages.dev
+supabase secrets set APP_URL=https://pepp-pep.netlify.app
 ```
 (Die `SUPABASE_*`-Secrets URL/ANON/SERVICE_ROLE werden automatisch injiziert.)
 
 ### 2. Supabase-Auth-Einstellungen (Dashboard → Authentication)
 - **Provider „Email" aktiv.**
-- **Redirect URLs** ergänzen: `https://pepp-pepp.pages.dev/login.html` (damit der
+- **Redirect URLs** ergänzen: `https://pepp-pep.netlify.app/login.html` (damit der
   Einladungs- und Reset-Link dorthin zeigt).
 - **E-Mail-Templates** (→ Email Templates):
   - *Invite User*: auf Deutsch + PEPP-Ton, Call-to-Action „Passwort festlegen".
@@ -38,41 +44,19 @@ supabase secrets set APP_URL=https://pepp-pepp.pages.dev
 - **„Confirm email"**: für den Pilot kann es aus sein (Einladung gilt als Vertrauen);
   bei Bedarf später aktivieren.
 
-### 3. Erstes GF-Konto anlegen (einmalig, manuell)
-Mitarbeitende werden von der Chefin per „✉ Einladen" angelegt und sind über
-`Mitarbeiter.email` automatisch mit der Firma verknüpft. Die **allererste GF /
-Chefin** muss einmalig von Hand entstehen:
+### 3. Neue Firma anlegen — 3 Schritte, ohne SQL
+1. Als Entwickler-Konto einloggen → Chef-Dashboard → **„Firma anlegen"** (Sidebar,
+   nur für DEV sichtbar).
+2. Firmenname, Filialen (kommagetrennt), Chefin-E-Mail, Design-Vorlage eintragen
+   → „Firma anlegen & Chefin einladen".
+3. Die Chefin bekommt die Einladungs-Mail, setzt ihr Passwort — ihr Konto ist
+   danach **automatisch** mit der Firma verknüpft (Trigger `on_auth_user_created`,
+   siehe `SETUP_MANDANTEN_FINAL.md` Block C).
 
-1. Supabase Dashboard → **Authentication → Users → Add user → Send invite**
-   (E-Mail der Chefin) ODER „Create user" mit Passwort.
-2. In SQL Editor dieses komplette Skript ausführen (nur `HIER-DEINE-EMAIL`
-   ersetzen — Prüfung, Verknüpfung und Kontrolle in einem):
-   ```sql
-   -- PRÜFUNG 1: Existiert Dein Login-Account? (Erwartung: genau 1 Zeile)
-   select id, email, created_at from auth.users
-   where lower(email) = lower('HIER-DEINE-EMAIL');
-
-   -- PRÜFUNG 2: Existieren Mandant + Filiale? (je mind. 1 Zeile)
-   select * from "Mandanten";
-   select * from "Filialen";
-
-   -- VERKNÜPFEN (mehrfach ausführbar, korrigiert statt zu verdoppeln)
-   insert into user_mandant (user_id, mandant_id, filiale_id)
-   select u.id,
-          (select id from "Mandanten" order by id limit 1),
-          (select id from "Filialen"  order by id limit 1)
-   from auth.users u
-   where lower(u.email) = lower('HIER-DEINE-EMAIL')
-   on conflict (user_id) do update
-     set mandant_id = excluded.mandant_id,
-         filiale_id = excluded.filiale_id;
-
-   -- KONTROLLE: muss Deine E-Mail zeigen
-   select u.email, um.mandant_id, um.filiale_id
-   from user_mandant um join auth.users u on u.id = um.user_id;
-   ```
-Danach kann sich die Chefin in `login.html` einloggen → landet im Dashboard und
-lädt von dort das Team ein.
+**Fallback (ohne App/EF):** Dashboard → Authentication → Users → *Send invite*
+für die Chefin. Wenn vorher eine Zeile in `mandant_einladungen` existiert
+(EF legt sie an; oder per SQL), verknüpft der Trigger das Konto automatisch.
+Das frühere manuelle `user_mandant`-SQL wird nicht mehr benötigt.
 
 ### 3b. Entwickler-Login (separat von den Firmen)
 Entwickler-Konten stehen **bewusst außerhalb** der Mandanten-Logik: eigene
@@ -124,6 +108,8 @@ create policy "dev_mandant_eigene_zeile" on pepp_dev_mandant
   with check (email = auth.jwt() ->> 'email');
 
 -- Mandanten-Liste fürs Dropdown lesbar machen
+-- (HINWEIS: inzwischen verschärft — nur noch DEVs. Aktueller Stand:
+--  SETUP_MANDANTEN_FINAL.md Block A.)
 alter table "Mandanten" enable row level security;
 drop policy if exists "mandanten_lesbar" on "Mandanten";
 create policy "mandanten_lesbar" on "Mandanten"
@@ -188,10 +174,20 @@ create policy iso_bereiche    on "Bereiche"         for all
   ihr Passwort und ist nach `login.html` sofort einsatzbereit.
 - **Passwort vergessen** auf `login.html` → Reset-Mail → neues Passwort setzen.
 
+## Firmen-Design (Vorlagen + komplettes Theming)
+- Chef-Dashboard → **„Design"**: 5 Vorlagen zur Auswahl, alle Farben einzeln
+  anpassbar, Firmenname + eigenes Logo optional. Live-Vorschau, Speichern gilt
+  mandantenweit (auch für alle MA-Seiten).
+- Technisch: `brand.js` überschreibt die Brand-Primitives aus `pepp.css`
+  (`--coral` & Co.) auf `<html>` — Buttons, Sidebar, Akzente und Plan-Farben
+  folgen automatisch. Ohne Profil greift der PEPP-Standard.
+- Spalten `farb_primary` / `farb_primary_soft` / `vorlage`:
+  `SETUP_MANDANTEN_FINAL.md` Block B.
+
 ## App deployen
 Nach den Supabase-Schritten die App wie gewohnt ausrollen:
 ```bash
-wrangler deploy
+git add -A && git commit -m "..." && git push   # → Netlify deployt automatisch
 ```
 
 ## Hinweise / Grenzen

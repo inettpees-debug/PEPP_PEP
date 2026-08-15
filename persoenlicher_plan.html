@@ -30,6 +30,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="supabase-init.js"></script>
     <script src="auth-guards.js"></script>
+    <script src="brand.js"></script>
     <!-- Native Tabellen-Exporter (kein html2canvas/Screenshot!) -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
@@ -165,38 +166,11 @@
         let darfUeberstunden = true;
         let meinUeberstundenKonto = 0; // Aktuelles Gleitzeitkonto (für Guard bei Gleitzeit-Antrag)
 
-        // ---------- Brand-Design-Profil (mandantenfähige Kalenderfarben) ----------
+        // ---------- Brand-Design (jetzt in brand.js — komplettes Theming) ----------
         // Fällt zurück auf den PEPP-Standard, falls kein Profil in Supabase liegt.
-        const PEPP_STANDARD_DESIGN = {
-            farb_arbeit: "#9bc2e6", farb_urlaub_krank: "#a9d08e",
-            farb_gleitzeit: "#d0cece", farb_feiertag: "#a9d08e",
-            farb_titelzeile: "#107c41", farb_header: "#f3f2f1",
-            firmenname: null, logo_url: null, legende_sichtbar: true
-        };
-        let brandDesign = { ...PEPP_STANDARD_DESIGN };
+        let brandDesign = { ...PEPPbrand.STANDARD };
         async function ladeBrandDesign() {
-            if (!aktuelleMandantId) return;
-            try {
-                const { data } = await dbClient.from('BrandProfile')
-                    .select('*').eq('mandant_id', aktuelleMandantId).maybeSingle();
-                if (data) {
-                    brandDesign = {
-                        farb_arbeit:       data.farb_arbeit       || PEPP_STANDARD_DESIGN.farb_arbeit,
-                        farb_urlaub_krank: data.farb_urlaub_krank || PEPP_STANDARD_DESIGN.farb_urlaub_krank,
-                        farb_gleitzeit:    data.farb_gleitzeit    || PEPP_STANDARD_DESIGN.farb_gleitzeit,
-                        farb_feiertag:     data.farb_feiertag     || PEPP_STANDARD_DESIGN.farb_feiertag,
-                        farb_titelzeile:   data.farb_titelzeile   || PEPP_STANDARD_DESIGN.farb_titelzeile,
-                        farb_header:       data.farb_header       || PEPP_STANDARD_DESIGN.farb_header,
-                        firmenname:        data.firmenname        || null,
-                        logo_url:          data.logo_url          || null,
-                        legende_sichtbar:  data.legende_sichtbar !== false
-                    };
-                }
-            } catch (e) { /* Tabelle noch nicht angelegt → Standard greift */ }
-            // CSS-Variablen für die .excel-* Chrome-Farben setzen
-            const root = document.documentElement.style;
-            root.setProperty('--excel-titelzeile', brandDesign.farb_titelzeile);
-            root.setProperty('--excel-header', brandDesign.farb_header);
+            brandDesign = await PEPPbrand.laden(aktuelleMandantId);
         }
 
         let anzeigeMonat = new Date().getMonth() + 1;
