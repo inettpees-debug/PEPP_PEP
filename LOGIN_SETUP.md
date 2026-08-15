@@ -143,24 +143,26 @@ language sql stable security definer set search_path = public as $$
 $$;
 grant execute on function public.mandant_id() to authenticated;
 
--- Alle Isolations-Policies auf die neue Funktion umstellen:
-drop policy if exists iso_mitarbeiter on Mitarbeiter;
-drop policy if exists iso_dienstplan  on Dienstplan;
-drop policy if exists iso_tage        on Besondere_Tage;
-drop policy if exists iso_wuensche    on Wuensche;
-drop policy if exists iso_anfragen    on Schicht_Anfragen;
-drop policy if exists iso_filialen    on Filialen;
-drop policy if exists iso_bereiche    on Bereiche;
+-- Alle Isolations-Policies auf die neue Funktion umstellen.
+-- WICHTIG: Tabellennamen in Anführungszeichen — ohne sie wandelt Postgres
+-- die Namen in Kleinbuchstaben um und findet die Tabellen nicht!
+drop policy if exists iso_mitarbeiter on "Mitarbeiter";
+drop policy if exists iso_dienstplan  on "Dienstplan";
+drop policy if exists iso_tage        on "Besondere_Tage";
+drop policy if exists iso_wuensche    on "Wuensche";
+drop policy if exists iso_anfragen    on "Schicht_Anfragen";
+drop policy if exists iso_filialen    on "Filialen";
+drop policy if exists iso_bereiche    on "Bereiche";
 
-create policy iso_mitarbeiter on Mitarbeiter      for all using (mandant_id = public.mandant_id()) with check (mandant_id = public.mandant_id());
-create policy iso_dienstplan  on Dienstplan       for all using (mandant_id = public.mandant_id()) with check (mandant_id = public.mandant_id());
-create policy iso_tage        on Besondere_Tage   for all using (mandant_id = public.mandant_id()) with check (mandant_id = public.mandant_id());
-create policy iso_wuensche    on Wuensche         for all using (mandant_id = public.mandant_id()) with check (mandant_id = public.mandant_id());
-create policy iso_anfragen    on Schicht_Anfragen for all using (mandant_id = public.mandant_id()) with check (mandant_id = public.mandant_id());
-create policy iso_filialen    on Filialen         for all using (mandant_id = public.mandant_id()) with check (mandant_id = public.mandant_id());
-create policy iso_bereiche    on Bereiche         for all
-  using (filiale_id in (select id from Filialen where mandant_id = public.mandant_id()))
-  with check (filiale_id in (select id from Filialen where mandant_id = public.mandant_id()));
+create policy iso_mitarbeiter on "Mitarbeiter"      for all using (mandant_id = public.mandant_id()) with check (mandant_id = public.mandant_id());
+create policy iso_dienstplan  on "Dienstplan"       for all using (mandant_id = public.mandant_id()) with check (mandant_id = public.mandant_id());
+create policy iso_tage        on "Besondere_Tage"   for all using (mandant_id = public.mandant_id()) with check (mandant_id = public.mandant_id());
+create policy iso_wuensche    on "Wuensche"         for all using (mandant_id = public.mandant_id()) with check (mandant_id = public.mandant_id());
+create policy iso_anfragen    on "Schicht_Anfragen" for all using (mandant_id = public.mandant_id()) with check (mandant_id = public.mandant_id());
+create policy iso_filialen    on "Filialen"         for all using (mandant_id = public.mandant_id()) with check (mandant_id = public.mandant_id());
+create policy iso_bereiche    on "Bereiche"         for all
+  using (filiale_id in (select id from "Filialen" where mandant_id = public.mandant_id()))
+  with check (filiale_id in (select id from "Filialen" where mandant_id = public.mandant_id()));
 ```
 
 > Hinweis: Die alte `auth.mandant_id()` bleibt unangetastet liegen (für sie
