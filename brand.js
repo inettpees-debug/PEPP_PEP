@@ -35,7 +35,7 @@
 
     const VORLAGEN = [
         {
-            id: 'pepp-klassisch', name: 'PEPP Klassisch',
+            id: 'pepp-basics', name: 'PEPP-Basics',
             beschreibung: 'Warmes Koralle — das PEPP-Standard-Design.',
             farb_primary: '#EB7556', farb_primary_soft: '#FFF1EC',
             farb_arbeit: '#9bc2e6', farb_urlaub_krank: '#a9d08e',
@@ -43,36 +43,28 @@
             farb_titelzeile: '#107c41', farb_header: '#f3f2f1'
         },
         {
-            id: 'loft-gruen', name: 'Loft Grün',
-            beschreibung: 'Ruhiges Waldgrün mit hellen Plan-Tönen.',
-            farb_primary: '#2F6B4F', farb_primary_soft: '#E9F2ED',
-            farb_arbeit: '#b7d9e8', farb_urlaub_krank: '#c5e0a8',
-            farb_gleitzeit: '#d9d5d0', farb_feiertag: '#c5e0a8',
-            farb_titelzeile: '#2F6B4F', farb_header: '#f0efe9'
-        },
-        {
-            id: 'nordlicht-blau', name: 'Nordlicht',
-            beschreibung: 'Klares Nordisch-Blau, frisch und sachlich.',
-            farb_primary: '#3B6FA0', farb_primary_soft: '#EAF1F7',
-            farb_arbeit: '#9fc2e6', farb_urlaub_krank: '#b5d99a',
-            farb_gleitzeit: '#d4d7dc', farb_feiertag: '#b5d99a',
-            farb_titelzeile: '#2C5480', farb_header: '#f1f4f7'
-        },
-        {
-            id: 'terracotta', name: 'Terracotta',
-            beschreibung: 'Warmes gebranntes Orange, mediterran.',
-            farb_primary: '#B4552D', farb_primary_soft: '#F8EDE6',
-            farb_arbeit: '#e3c79a', farb_urlaub_krank: '#b8cf9a',
-            farb_gleitzeit: '#ded2c6', farb_feiertag: '#b8cf9a',
-            farb_titelzeile: '#8C3D1E', farb_header: '#f7f0e9'
-        },
-        {
-            id: 'schwarzweiss-elegant', name: 'Schwarzweiß elegant',
+            id: 'schwarz-weiss', name: 'Schwarz-Weiß',
             beschreibung: 'Fast monochrom — maximal zurückhaltend.',
             farb_primary: '#2B2929', farb_primary_soft: '#F0EEEC',
             farb_arbeit: '#c9c9c9', farb_urlaub_krank: '#dedede',
             farb_gleitzeit: '#ebebeb', farb_feiertag: '#dedede',
             farb_titelzeile: '#1a1818', farb_header: '#f3f2f1'
+        },
+        {
+            id: 'handwerk', name: 'Handwerk',
+            beschreibung: 'Warme Brauntöne: Rost, Sand, Creme.',
+            farb_primary: '#A9432B', farb_primary_soft: '#F6EFE6',
+            farb_arbeit: '#E4C9AB', farb_urlaub_krank: '#F2D5CC',
+            farb_gleitzeit: '#EDE3D8', farb_feiertag: '#E4C9AB',
+            farb_titelzeile: '#3B241C', farb_header: '#F6EFE6'
+        },
+        {
+            id: 'steril', name: 'Steril',
+            beschreibung: 'Klares Petrol/Teal, hell und klinisch.',
+            farb_primary: '#26A6A0', farb_primary_soft: '#E6F3F2',
+            farb_arbeit: '#C7E7E3', farb_urlaub_krank: '#E6F3F2',
+            farb_gleitzeit: '#E3E8E9', farb_feiertag: '#C7E7E3',
+            farb_titelzeile: '#10353F', farb_header: '#E6F3F2'
         }
     ];
 

@@ -170,12 +170,12 @@ select f.mandant_id, f.id, t.name, t.email, 20, 3, 'FLEXIBEL', 3
       where x.filiale_id = f.id and x.name = t.name
    );
 
--- Design-Profil (Vorlage „PEPP Klassisch")
+-- Design-Profil (Vorlage „PEPP-Basics")
 insert into "BrandProfile" (mandant_id, vorlage,
   farb_primary, farb_primary_soft,
   farb_arbeit, farb_urlaub_krank, farb_gleitzeit, farb_feiertag,
   farb_titelzeile, farb_header, firmenname)
-select m.id, 'pepp-klassisch',
+select m.id, 'pepp-basics',
   '#EB7556', '#FFF1EC',
   '#9bc2e6', '#a9d08e', '#d0cece', '#a9d08e',
   '#107c41', '#f3f2f1', 'PEPP Demo'
