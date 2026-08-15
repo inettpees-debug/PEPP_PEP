@@ -157,7 +157,9 @@
             logo_url: design.logo_url || null,
             legende_sichtbar: design.legende_sichtbar !== false
         };
-        const { error } = await dbClient.from('BrandProfile').upsert(zeile);
+        // onConflict auf mandant_id (nicht PK id): ein Profil pro Firma.
+        const { error } = await dbClient.from('BrandProfile')
+            .upsert(zeile, { onConflict: 'mandant_id' });
         if (error) throw error;
         anwenden(design);
         return true;
