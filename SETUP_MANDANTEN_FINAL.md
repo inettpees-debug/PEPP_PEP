@@ -29,16 +29,44 @@ create policy "mandanten_lesbar" on "Mandanten"
 
 ---
 
-## Block B — BrandProfile um Firmen-Farben erweitern
+## Block B — BrandProfile anlegen (inkl. Firmen-Farben)
 
-Drei neue Spalten für das komplette Theming (Primärfarbe der ganzen App)
-und den Namen der gewählten Vorlage. Schreiben darf weiterhin nur der
-Mandanten-Eigentümer (bestehende `iso_brand`-Policy regelt das schon).
+> Hinweis: Die Tabelle existierte in manchen Umgebungen noch gar nicht (der Code
+> fiel bislang still auf den PEPP-Standard zurück). Dieser Block legt sie komplett
+> an — inklusive der Spalten für das komplette Theming (`farb_primary`,
+> `farb_primary_soft`, `vorlage`). Schreiben darf nur der Mandanten-Eigentümer
+> (`iso_brand`-Policy über `public.mandant_id()`).
 
 ```sql
-alter table "BrandProfile" add column if not exists farb_primary      text;
-alter table "BrandProfile" add column if not exists farb_primary_soft text;
-alter table "BrandProfile" add column if not exists vorlage           text;
+create table if not exists "BrandProfile" (
+  id                 uuid primary key default gen_random_uuid(),
+  mandant_id         uuid unique references "Mandanten"(id) on delete cascade,
+  -- komplettes Theming
+  farb_primary       text,
+  farb_primary_soft  text,
+  vorlage            text,
+  -- Plan-Farben
+  farb_arbeit        text,
+  farb_urlaub_krank  text,
+  farb_gleitzeit     text,
+  farb_feiertag      text,
+  farb_titelzeile    text,
+  farb_header        text,
+  -- Branding
+  logo_url           text,
+  firmenname         text,
+  legende_sichtbar   boolean default true,
+  created_at         timestamptz default now()
+);
+
+alter table "BrandProfile" enable row level security;
+
+drop policy if exists iso_brand on "BrandProfile";
+create policy iso_brand on "BrandProfile" for all
+  using (mandant_id = public.mandant_id())
+  with check (mandant_id = public.mandant_id());
+
+grant select, insert, update, delete on "BrandProfile" to authenticated;
 ```
 
 ---
