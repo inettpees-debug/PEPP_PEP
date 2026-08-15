@@ -121,14 +121,24 @@
     }
 
     // DEV-Mandanten-Wechsler in ein Element rendern (nur für DEV, sonst no-op).
+    // Bei Problemen sichtbar diagnose statt stiller Abbruch.
     async function baueDevMandantWechsler(container) {
         if (!container) return;
         const { data: { session } } = await dbClient.auth.getSession();
         if (!session) return;
         const rolle = await rolleBestimmen(session);
+        console.log('[PEPP-DEV] Rolle erkannt:', rolle);
         if (rolle !== 'DEV') return;
         const { data: mandanten, error } = await dbClient.from('Mandanten').select('*').order('id');
-        if (error || !mandanten || mandanten.length === 0) return;
+        if (error || !mandanten || mandanten.length === 0) {
+            console.warn('[PEPP-DEV] Mandanten-Liste leer/fehlerhaft:', error || mandanten);
+            const hinweis = document.createElement('span');
+            hinweis.style.cssText = 'margin-left:auto;font-size:0.75rem;color:var(--color-error, #c0392b);align-self:center;';
+            hinweis.textContent = 'DEV: Mandanten-Liste leer oder lesbar? (Policy mandanten_lesbar / RLS prüfen)';
+            const lb = container.querySelector('.btn-logout');
+            if (lb) container.insertBefore(hinweis, lb); else container.appendChild(hinweis);
+            return;
+        }
         const aktiv = await leseDevMandant();
         const wrap = document.createElement('label');
         wrap.style.cssText = 'display:inline-flex;align-items:center;gap:6px;margin-left:auto;font-size:0.8rem;color:var(--color-text-muted);';
