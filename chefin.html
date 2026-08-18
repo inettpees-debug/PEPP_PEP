@@ -606,6 +606,17 @@
             zeigeStatus('design-status', 'Zurückgesetzt auf das zuletzt gespeicherte Design.', true);
         }
 
+        // Liest die echte Fehlermeldung aus einer Edge-Function-Antwort
+        // (supabase-js zeigt sonst nur "non-2xx status code").
+        async function efFehlerMeldung(error) {
+            let msg = (error && error.message) || String(error);
+            try {
+                const txt = await error.context.text();
+                try { msg = JSON.parse(txt).error || txt; } catch (_) { msg = txt || msg; }
+            } catch (_) { /* keine Body-Infos verfügbar */ }
+            return msg;
+        }
+
         // ---------- Firma anlegen (DEV-only, über Edge Function setup-mandant) ----------
         function fuelleFirmaVorlagen() {
             const sel = document.getElementById('firma-vorlage');
@@ -631,7 +642,7 @@
                 const { data, error } = await dbClient.functions.invoke('setup-mandant', {
                     body: { name, filialen, email, vorlage }
                 });
-                if (error) throw new Error(error.message);
+                if (error) throw new Error(await efFehlerMeldung(error));
                 if (data && data.fehler) throw new Error(data.fehler);
                 zeigeStatus('firma-status',
                     `✅ „${(data && data.firma) || name}" angelegt${(data && data.filialen) ? ' (' + data.filialen + ' Filiale/n)' : ''}. Einladung an ${email} verschickt — sie legt ihr Passwort über den Link in der Mail fest.`, true);
@@ -640,7 +651,9 @@
                 document.getElementById('firma-email').value = '';
                 ladeEinladungen();
             } catch (e) {
-                zeigeStatus('firma-status', 'Fehler: ' + (e.message || e) + ' — ist die Edge Function „setup-mandant" deployt?', false);
+                const hinweis = String(e.message || e).includes('non-2xx')
+                    ? ' — ist die Edge Function „setup-mandant" deployt?' : '';
+                zeigeStatus('firma-status', 'Fehler: ' + (e.message || e) + hinweis, false);
             } finally {
                 btn.disabled = false;
                 btn.innerText = '🚀 Firma anlegen & Chefin einladen';
@@ -1122,7 +1135,7 @@
             showConfirm(`Einladung an ${ma.name} (${ma.email}) schicken?`, async () => {
                 try {
                     const { data, error } = await dbClient.functions.invoke('invite-employee', { body: { email: ma.email } });
-                    if (error) throw new Error(error.message);
+                    if (error) throw new Error(await efFehlerMeldung(error));
                     if (data && data.error) throw new Error(data.error);
                     showAlert(`✉ Einladung an ${ma.email} verschickt. ${ma.name} kann jetzt per Link ein Passwort setzen und sich unter „Mein Plan" einloggen.`);
                 } catch (e) {
