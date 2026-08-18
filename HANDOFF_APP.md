@@ -103,6 +103,14 @@ Danach: Auth-Mail-Templates auf Deutsch + Redirect-URLs (Details in
 
 ## Gelernte Fallstricke (bitte nicht wiederholen)
 
+0. **Einladung bei existierendem Konto = Silent-Verknüpfung** (setup-mandant EF):
+   Existiert die E-Mail schon als Auth-User, wird KEINE Mail geschickt, sondern
+   `user_mandant` per Upsert auf die neue Firma **umgezogen** (onConflict user_id).
+   Für die Pilot-Phase (1 Person = 1 Firma) OK; UI meldet das seit 18.08.2026
+   explizit („Konto existierte bereits – direkt verknüpft"). Später (DACH,
+   Mitarbeiter in mehreren Betrieben) braucht es echte Mehrfach-Zugehörigkeit.
+   Passwort-Weg für Bestandskonten: „Passwort vergessen" auf login.html.
+
 1. Supabase SQL-Editor rollt bei Fehlern den ganzen Block zurück →
    SQL in kleinen Chunks ausführen lassen.
 2. Unquotierte Tabellennamen → Kleinbuchstaben → Tabellen IMMER
