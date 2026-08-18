@@ -644,8 +644,11 @@
                 });
                 if (error) throw new Error(await efFehlerMeldung(error));
                 if (data && data.fehler) throw new Error(data.fehler);
-                zeigeStatus('firma-status',
-                    `✅ „${(data && data.firma) || name}" angelegt${(data && data.filialen) ? ' (' + data.filialen + ' Filiale/n)' : ''}. Einladung an ${email} verschickt — sie legt ihr Passwort über den Link in der Mail fest.`, true);
+                const verkn = !!(data && data.verknuepft);
+                const filialenInfo = (data && data.filialen) ? ' (' + data.filialen + ' Filiale/n)' : '';
+                zeigeStatus('firma-status', verkn
+                    ? `✅ „${(data && data.firma) || name}" angelegt${filialenInfo}. ⚠️ Konto ${email} existierte bereits und wurde direkt verknüpft — es ist KEINE Mail rausgegangen. Falls nötig: Passwort über „Passwort vergessen" auf der Login-Seite setzen.`
+                    : `✅ „${(data && data.firma) || name}" angelegt${filialenInfo}. Einladung an ${email} verschickt — sie legt ihr Passwort über den Link in der Mail fest.`, true);
                 document.getElementById('firma-name').value = '';
                 document.getElementById('firma-filialen').value = '';
                 document.getElementById('firma-email').value = '';
