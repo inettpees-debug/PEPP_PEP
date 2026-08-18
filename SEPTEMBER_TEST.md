@@ -1,5 +1,21 @@
 # PEPP — September-Test & Workflow (Phase 1a + 1c)
 
+> 🔄 **UPDATE 18.08.2026** (nach LOFT-Absprung, siehe HANDOFF_UEBERSICHT.md):
+>
+> - **Schritt 0 („Daten von LOFT einholen") ist obsolet** – es gibt keinen LOFT-Kontakt
+>   mehr. Der Test läuft auf dem anonymisierten **Demo-Mandant**. September-spezifische
+>   Daten dort selbst **synthetisch anlegen** (Vorlage: August-Muster im Demo-Mandant):
+>   - 3–5 Urlaubs-/Abwesenheits-Wünsche für September (verschiedene Typen: ganzer Tag,
+>     Vormittag/Nachmittag, Uhrzeit)
+>   - Feiertage: September hat in RLP **keinen** gesetzlichen Feiertag → stattdessen
+>     1–2 EXTRA-Bedarf-Tage testen (z. B. Samstag-Event)
+>   - 1–2 MA-Änderungen simulieren (Soll-Stunden ändern, neue/minijobber_ist-Konstellation)
+> - **Abschnitt 1c („Workflow für LOFT")** gilt sinngemäß für **zukünftige Pilotbetriebe**.
+> - Die Namen in der Mess-Tabelle unten (Chris, Ruth, …) sind vermutlich bereits
+>   anonymisiert – mit den echten Demo-Namen abgleichen.
+> - Zusätzlich laut HANDOFF_APP.md: **`arbeit_wunsch_bevorzugen`-Toggle** (default AUS)
+>   im Test mit evaluieren – je ein Durchlauf mit und ohne.
+>
 > Ziel: Herausfinden, ob der Algorithmus September zuverlässig plant —
 > und klar kommunizieren, wie LOFT im Pilot damit arbeitet.
 
