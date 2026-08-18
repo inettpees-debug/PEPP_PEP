@@ -161,7 +161,10 @@ Deno.serve(async (req) => {
 
   // 8) Einladungs-Mail verschicken. Existiert der Account schon, verknüpfen
   //    wir ihn direkt (user_mandant per service role).
-  const redirectTo = APP_URL ? `${APP_URL.replace(/\/$/, "")}/login.html` : undefined;
+  //    Wichtig: ?reset=1 — login.html zeigt das "Neues Passwort"-Formular
+  //    nur mit diesem Parameter (sonst landet die Chefin ohne Passwort-Setzen
+  //    im Dashboard).
+  const redirectTo = APP_URL ? `${APP_URL.replace(/\/$/, "")}/login.html?reset=1` : undefined;
   const { error: inviteErr } = await admin.auth.admin.inviteUserByEmail(
     email,
     redirectTo ? { emailRedirectTo: redirectTo } : undefined

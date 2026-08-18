@@ -70,8 +70,9 @@ Deno.serve(async (req) => {
 
   // 4) service_role → inviteUserByEmail (Supabase verschickt die Mail).
   //    Falls schon ein Konto existiert, liefert Supabase einen Fehler zurück.
+  //    ?reset=1: login.html zeigt das "Neues Passwort"-Formular nur damit.
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
-  const redirectTo = APP_URL ? `${APP_URL.replace(/\/$/, "")}/login.html` : undefined;
+  const redirectTo = APP_URL ? `${APP_URL.replace(/\/$/, "")}/login.html?reset=1` : undefined;
   const { error } = await admin.auth.admin.inviteUserByEmail(
     email,
     redirectTo ? { emailRedirectTo: redirectTo } : undefined
