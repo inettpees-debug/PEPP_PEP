@@ -3,7 +3,7 @@
 > Für die nächste Session/Agentin. Alles hier ist getrackt und gepusht —
 > nach `git clone` vollständig vorhanden.
 >
-> **Live:** https://pepp-pep.netlify.app (Netlify, auto-deploy bei Push)
+> **Live:** https://pepp-pep.de (Custom-Domain) · https://pepp-pep.netlify.app (Netlify, auto-deploy bei Push)
 > **Repo:** `github.com/inettpees-debug/PEPP_PEP` (SSH, `main`)
 > **Supabase:** Project-Ref `gfgiwajhdmdbygkoihwy`
 > (`https://gfgiwajhdmdbygkoihwy.supabase.co`)
@@ -51,21 +51,26 @@ Geteilte Module: `supabase-init.js` (`window.dbClient`), `auth-guards.js`
   Einladung an. Manuelles Verknüpfungs-SQL entfällt für immer.
 - PIN-Login ist komplett entfernt (war RLS-kaputt).
 
-## ⚠️ Noch offen: Edge Functions deployen
+## ✅ Edge Functions: deployed (18.08.2026)
 
-Beide EFs sind im Code fertig, aber **noch nicht auf Supabase deployed**.
-Supabase CLI gibt es über npx (Homebrew fehlt auf Inetts Rechner!):
+Beide EFs sind live auf Supabase (Projekt `gfgiwajhdmdbygkoihwy`), inkl.
+`APP_URL=https://pepp-pep.de` (Custom-Domain!). Deploy-Kommandos für die
+Zukunft (CLI läuft über npx, Homebrew fehlt auf Inetts Rechner):
 
 ```bash
 npx supabase login                      # einmalig, Browser (Inett)
 npx supabase link --project-ref gfgiwajhdmdbygkoihwy
 npx supabase functions deploy invite-employee
 npx supabase functions deploy setup-mandant
-npx supabase secrets set APP_URL=https://pepp-pep.netlify.app
+npx supabase secrets set APP_URL=https://pepp-pep.de
 ```
 
-Danach: Auth-Mail-Templates auf Deutsch + Redirect-URLs (Details in
-`LOGIN_SETUP.md` Schritt 2).
+Zusätzlich erledigt am 18.08.: Auth Site URL + Redirect-URLs auf
+`pepp-pep.de`, eigener SMTP (Google Workspace, Absender kontakt@pepp-pep.de,
+SPF/DKIM/DMARC der Domain repariert — sonst lehnt Gmail ab!), deutsche
+Mail-Templates (`EMAIL_TEMPLATES_DE.md`), EF-Redirects mit `?reset=1`
+(Pflicht, sonst zeigt login.html nie das Passwort-Formular), kompletter
+Live-Test des Firmen-Anlege-Flows bestanden.
 
 ## Design-System (`brand.js`) — komplettes Theming pro Firma
 
