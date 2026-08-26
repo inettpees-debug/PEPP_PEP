@@ -2,7 +2,8 @@
 // ----------------------------------------------------------------
 // DEV-seitiges Onboarding einer kompletten neuen Firma:
 //   Mandant + Filialen + BrandProfile (aus Design-Vorlage) anlegen,
-//   Chefin-Einladung verschicken und die Auto-Verknüpfung vorbereiten
+//   Einladung an die Geschäftsführung verschicken und die Auto-Verknüpfung
+//   vorbereiten
 //   (mandant_einladungen; der Trigger on_auth_user_created legt nach
 //   Annahme die user_mandant-Zeile an — siehe SETUP_MANDANTEN_FINAL.md).
 //
@@ -100,7 +101,7 @@ Deno.serve(async (req) => {
   }
   if (!name) return json({ error: "Firmenname fehlt." }, 400);
   if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
-    return json({ error: "Ungültige Chefin-E-Mail." }, 400);
+    return json({ error: "Ungültige E-Mail-Adresse der Geschäftsführung." }, 400);
   }
   if (filialen.length === 0) filialen = [name];
   if (!VORLAGEN[vorlage]) vorlage = "pepp-basics";
@@ -162,8 +163,8 @@ Deno.serve(async (req) => {
   // 8) Einladungs-Mail verschicken. Existiert der Account schon, verknüpfen
   //    wir ihn direkt (user_mandant per service role).
   //    Wichtig: ?reset=1 — login.html zeigt das "Neues Passwort"-Formular
-  //    nur mit diesem Parameter (sonst landet die Chefin ohne Passwort-Setzen
-  //    im Dashboard).
+  //    nur mit diesem Parameter (sonst landet die Geschäftsführung ohne
+  //    Passwort-Setzen im Dashboard).
   const redirectTo = APP_URL ? `${APP_URL.replace(/\/$/, "")}/login.html?reset=1` : undefined;
   const { error: inviteErr } = await admin.auth.admin.inviteUserByEmail(
     email,

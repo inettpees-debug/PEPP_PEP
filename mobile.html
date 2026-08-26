@@ -52,8 +52,8 @@
     </header>
 
     <div class="dashboard">
-        <h1>Chefin Cockpit <small class="faint" style="font-family: var(--font-body); font-size: 0.6em; font-weight: 400;">(Legacy)</small></h1>
-        <p class="info-text">Der Algorithmus plant den nächsten Monat in 4 Runden: Regulär -&gt; Joker -&gt; Überstunden (+8h) -&gt; Chef-Notfall.</p>
+        <h1>Geschäftsführungs-Cockpit <small class="faint" style="font-family: var(--font-body); font-size: 0.6em; font-weight: 400;">(Legacy)</small></h1>
+        <p class="info-text">Der Algorithmus plant den nächsten Monat in 4 Runden: Regulär -&gt; Joker -&gt; Überstunden (+8h) -&gt; Notfall.</p>
 
         <button onclick="generierePlan()">✨ Dienstplan generieren &amp; speichern</button>
 
@@ -184,7 +184,7 @@
                             let rundenInfo = "";
                             if (runde === 2) rundenInfo = " [Springer]";
                             if (runde === 3) rundenInfo = " [Überstunden-Puffer!]";
-                            if (runde === 4) rundenInfo = " [NOTFALL-Chefs!]";
+                            if (runde === 4) rundenInfo = " [NOTFALL-Runde!]";
 
                             logge(`  -> [${gesuchteSchicht}] besetzt mit ${ma.name} (${istStunden[ma.id]}/${ma.soll_stunden}h)${rundenInfo}`);
                             break; 
@@ -192,7 +192,7 @@
                     }
 
                     if (!schichtVergeben) {
-                        logge(`  ⚠️ LÜCKE! Selbst die Chefs können [${gesuchteSchicht}] nicht mehr füllen.`);
+                        logge(`  ⚠️ LÜCKE! Selbst die Notfall-Runde kann [${gesuchteSchicht}] nicht mehr füllen.`);
                     }
                 }
             }

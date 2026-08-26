@@ -135,7 +135,7 @@
 
             <!-- VIEW: TAUSCHBÖRSE -->
             <div id="view-boerse" style="display: none;">
-                <p class="info-text">Hier siehst du offene Schichten. Wenn du eine übernimmst, muss die Chefin dies final bestätigen.</p>
+                <p class="info-text">Hier siehst du offene Schichten. Wenn du eine übernimmst, muss die Geschäftsführung dies final bestätigen.</p>
                 <div id="boerse-container" class="schicht-liste"></div>
             </div>
 
@@ -749,13 +749,13 @@
                 if (anfrage) {
                     if (anfrage.typ === 'GLEITZEIT' && anfrage.status === 'ANGEFRAGT') {
                         // Eigene Gleitzeit-Anfrage (kein Tauschpartner)
-                        statusHtml = '<span class="badge badge-gleitzeit">🏖️ Gleitzeit beantragt (Warte auf Chefin)</span>';
+                        statusHtml = '<span class="badge badge-gleitzeit">🏖️ Gleitzeit beantragt (Warte auf Geschäftsführung)</span>';
                         buttonHtml = `<button class="btn-action btn-ghost" style="width:100%;" onclick="schichtZuruecknehmen(${anfrage.id})">Anfrage zurücknehmen</button>`;
                     } else if (anfrage.status === 'OFFEN') {
                         statusHtml = '<span class="badge badge-aufboerse">Auf Marktplatz (Warte auf Kollegen)</span>';
                         buttonHtml = `<button class="btn-action btn-ghost" style="width:100%;" onclick="schichtZuruecknehmen(${anfrage.id})">Rückgängig (Zurücknehmen)</button>`;
                     } else if (anfrage.status === 'ANGEFRAGT') {
-                        statusHtml = '<span class="badge badge-angefragt">Kollege gefunden! (Warte auf Chefin)</span>';
+                        statusHtml = '<span class="badge badge-angefragt">Kollege gefunden! (Warte auf Geschäftsführung)</span>';
                     }
                 } else if (schicht.schicht_code !== "FEIERTAG") {
                     // Nur noch "Krank / Tauschen" – Gleitzeit vorerst ausgebaut (Scope-Cut Paket 3).
@@ -842,7 +842,7 @@
                 }
                 // Minijob 41,5h/Monat-Cap (nur Kennzeichen, da Wochen-Stunden hier nicht exakt bekannt)
                 if (ma.ist_minijobber && code !== 'GLEITZEIT') {
-                    // konservativ: übernehmen erlaubt, Chefin prüft final
+                    // konservativ: übernehmen erlaubt, Geschäftsführung prüft final
                 }
                 return true;
             };
@@ -903,7 +903,7 @@
         }
 
         function schichtAbgeben(datum, schicht_code) {
-            showConfirm("Möchtest du diese Schicht wirklich freigeben?\nDu bleibst dafür verantwortlich, bis die Chefin einen Tausch genehmigt!", async () => {
+            showConfirm("Möchtest du diese Schicht wirklich freigeben?\nDu bleibst dafür verantwortlich, bis die Geschäftsführung einen Tausch genehmigt!", async () => {
                 const { error } = await dbClient.from('Schicht_Anfragen').insert([{ datum: datum, schicht_code: schicht_code, von_mitarbeiter_id: aktuellerMitarbeiterId, typ: 'TAUSCH', status: 'OFFEN', mandant_id: aktuelleMandantId }]);
                 if (error) showAlert("Fehler: " + error.message);
                 else ladeMeinPlan();
@@ -913,11 +913,11 @@
         // (Gleitzeit vorerst ausgebaut – Scope-Cut Paket 3. Funktion entfernt.)
 
         function schichtUebernehmen(anfrage_id) {
-            showConfirm("Möchtest du diese Schicht übernehmen?\n\nHinweis: Wenn du bereits viele Stunden hast, bittet dich die Chefin evtl., dafür eine andere Schicht abzugeben.", async () => {
+            showConfirm("Möchtest du diese Schicht übernehmen?\n\nHinweis: Wenn du bereits viele Stunden hast, bittet dich die Geschäftsführung evtl., dafür eine andere Schicht abzugeben.", async () => {
                 const { error } = await dbClient.from('Schicht_Anfragen').update({ fuer_mitarbeiter_id: aktuellerMitarbeiterId, status: 'ANGEFRAGT' }).eq('id', anfrage_id);
                 if (error) showAlert("Fehler: " + error.message);
                 else {
-                    showAlert("Anfrage wurde an die Chefin gesendet! Sobald sie bestätigt, erscheint die Schicht in deinem Plan.");
+                    showAlert("Anfrage wurde an die Geschäftsführung gesendet! Sobald sie bestätigt wird, erscheint die Schicht in deinem Plan.");
                     ladeBoerse();
                 }
             });

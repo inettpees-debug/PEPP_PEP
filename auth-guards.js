@@ -8,7 +8,7 @@
    ============================================================ */
 (function () {
     const LOGIN_URL = 'login.html';
-    const ZIEL = { GF: 'chefin.html', MA: 'persoenlicher_plan.html', DEV: 'chefin.html' };
+    const ZIEL = { GF: 'geschaeftsfuehrung.html', MA: 'persoenlicher_plan.html', DEV: 'geschaeftsfuehrung.html' };
 
     // Rolle der eingeloggten Person bestimmen.
     // WICHTIG: Mitarbeiter-Check ZUERST! Im Pilot haben ALLE Auth-User einen
@@ -71,8 +71,8 @@
     // Rollen-Bounce: passt die Rolle nicht zur Seite → Weiterleitung zum
     // Standard-Ziel der Rolle. Liefert true, wenn weitergeleitet wurde.
     // HINWEIS: derzeit NICHT aktiv eingebunden — im Pilot können Rollen
-    // überlappen (Chefin ggf. selbst im Team-Verzeichnis), ein harter Bounce
-    // würde sie aus dem eigenen Dashboard aussperren. Später mit echter
+    // überlappen (Geschäftsführung ggf. selbst im Team-Verzeichnis), ein harter
+    // Bounce würde sie aus dem eigenen Dashboard aussperren. Später mit echter
     // Rollen-Spalte reaktivierbar.
     async function bounceFalscheRolle(erwartet) {
         const { data } = await dbClient.auth.getSession();

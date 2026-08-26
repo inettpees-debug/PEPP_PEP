@@ -354,7 +354,7 @@ small { font-size: var(--text-small); }
 }
 
 /* Width helpers — override the default 880px */
-.dashboard       { max-width: 920px; }                 /* admin / chefin */
+.dashboard       { max-width: 920px; }                 /* admin / geschaeftsfuehrung */
 .app-container   { max-width: 760px; }                 /* persoenlicher / wuensche */
 .hub-container   { max-width: 620px; text-align: center; }
 .login-box       { max-width: 420px; margin-inline: auto; text-align: center; }
@@ -562,7 +562,7 @@ select { cursor: pointer; }
 .stat-value.positive { color: var(--color-success); }
 
 /* =========================================================
-   DASHBOARD TILES (Chefin-Dashboard: Kachel-Übersicht + Views)
+   DASHBOARD TILES (Geschäftsführungs-Dashboard: Kachel-Übersicht + Views)
    Wiederverwendet .dashboard-grid/.stat-card für KPIs oben.
    ========================================================= */
 .dash-header {
@@ -656,7 +656,7 @@ select { cursor: pointer; }
 
 /* =========================================================
    SIDEBAR-LAYOUT (Admin-Shell: Sidebar + Main)
-   Chefin-Dashboard und Admin nutzen eine persistente linke
+   Geschäftsführungs-Dashboard und Admin nutzen eine persistente linke
    Navigation. Mobile: Drawer + Hamburger.
    ========================================================= */
 .app-shell {
@@ -1203,7 +1203,7 @@ tbody tr.row-sperre:hover { background: rgba(220, 53, 69, 0.18); }
 
 /* ============================================================
    WUNSCH-UX: FREI/ARBEIT-Toggle + Preset-Chips
-   (wuensche.html + chefin.html)
+   (wuensche.html + geschaeftsfuehrung.html)
    ============================================================ */
 .richtung-toggle { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
 .richtung-btn {
@@ -1223,7 +1223,7 @@ tbody tr.row-sperre:hover { background: rgba(220, 53, 69, 0.18); }
 .badge-arbeit { background: var(--color-surface-tint); color: var(--color-primary); }
 
 /* ============================================================
-   DESIGN-EDITOR: Vorlagen-Galerie + Live-Vorschau (chefin.html)
+   DESIGN-EDITOR: Vorlagen-Galerie + Live-Vorschau (geschaeftsfuehrung.html)
    ============================================================ */
 .vorlagen-galerie {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));

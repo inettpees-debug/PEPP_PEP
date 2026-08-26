@@ -882,7 +882,7 @@
                     if (istStundenKW[kw][ma.id] === undefined) istStundenKW[kw][ma.id] = 0;
                     // Ist dieser Sa schon belegt (durch Muster oder Abwesenheit)?
                     if (diensteProTag[`${ma.id}-${saDatum}`]) continue;
-                    // 6-Tage-Regel (vereinfacht: wir akzeptieren hier, Chefin justiert)
+                    // 6-Tage-Regel (vereinfacht: wir akzeptieren hier, Geschäftsführung justiert)
                     // Minijob-Limit
                     if (ma.ist_minijobber && (monatsStunden[ma.id] + (schichtStunden[saCode] || 0)) > 41.5) continue;
                     // Wochen-Urlaub blockt Sa (Trick): Sa nur, wenn nicht Mo-Fr durchgehend G
@@ -900,7 +900,7 @@
 
             console.log("Algorithmus fertig. Plan wird als Draft geladen (nicht gespeichert).");
 
-            // Unterdeckung melden: wenn Schichten unbesetzt blieben, warnt das die Chefin
+            // Unterdeckung melden: wenn Schichten unbesetzt blieben, warnt das die Geschäftsführung
             // konkret (Datum + fehlender Code), statt den Plan als "voll" erscheinen zu lassen.
             let statusMsg = "✅ Plan entworfen. Bitte überprüfen und '💾 Plan veröffentlichen' klicken.";
             let statusOk = true;

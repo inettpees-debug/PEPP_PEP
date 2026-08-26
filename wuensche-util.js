@@ -1,7 +1,7 @@
 /* ============================================================
    PEPP — geteilte Helfer für Wünsche (FREI / ARBEIT)
    ------------------------------------------------------------
-   Wird von wuensche.html und chefin.html genutzt.
+   Wird von wuensche.html und geschaeftsfuehrung.html genutzt.
    Richtung:  'FREI'   = Abwesenheit (Urlaub/Krank/Gleitzeit …)
               'ARBEIT' = Wunsch-Arbeitstag (Präferenz, nicht bezahlt)
    ============================================================ */
