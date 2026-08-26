@@ -19,6 +19,20 @@
 > Ziel: Herausfinden, ob der Algorithmus September zuverlässig plant —
 > und klar kommunizieren, wie LOFT im Pilot damit arbeitet.
 
+> 🔄 **UPDATE 26.08.2026** (nach Code-/Marktanalyse):
+>
+> - **Bugfixes VOR dem Test (wichtig!):** „✨ Plan generieren" crashte bisher
+>   sofort — tote `#btn-download`-Zugriffe in `admin.html` sind entfernt. Außerdem:
+>   Im Editor geänderte **Uhrzeiten wurden beim Veröffentlichen still verworfen**
+>   (nur neue Einträge speicherten sie) — gefixt. Die Unterdeckungs-Warnung bricht
+>   jetzt mehrzeilig um (`pre-wrap`), statt als Brei zu fließen.
+> - **NEUES MESSKRITERIUM — Zeitersparnis in Minuten** (Marktanalyse-Learning:
+>   Shyftplan verkauft „bis zu 70 % Planungszeit gespart"; PEPP braucht eine
+>   **ehrlich gemessene** Zahl für Cold Mails, Landingpage & Pilot-Pitches).
+>   Siehe neuen Abschnitt „Zeitmessung" unten bei „Was du misst".
+> - Begrifflichkeit: „Chefin" heißt jetzt durchgängig **Geschäftsführung**
+>   (App + Landingpage umgestellt; `chefin.html` → `geschaeftsfuehrung.html`).
+
 ---
 
 ## 1a — Der September-Algorithmus-Test
@@ -87,6 +101,26 @@ Summe geändert:     ___
 Summe total Zellen: ___
 Quote:              ___ %  →  Ziel: <30 %
 ```
+
+### NEU (26.08.): Zeitmessung — die wichtigste Marketing-Zahl
+
+Stoppuhr daneben, zwei Werte:
+
+```
+A) PEPP-Workflow:      Klick „Plan generieren" → durchsehen → korrigieren
+                       → veröffentlichen  = ___ min
+B) Vergleich von Hand: Wie lange dauerte die August-Planung von Hand
+                       (Excel/Papier, inkl. Urlaubs-Abgleich)? = ___ min
+                       (Schätzung als Bereich reicht, z. B. 180–240)
+Zeitersparnis:         B − A = ___ min  = ___ %
+```
+
+- **A ehrlich messen:** ab dem Klick bis „Plan veröffentlicht", inklusive jeder
+  manuellen Korrektur (die Zellen aus der Quote oben zählen hier mit rein).
+- **Warum das der wichtigste Wert ist:** Eine echte Zahl („Planung: 3,5 h → 25 min")
+  ist das stärkste Argument in Cold Mails, auf der Landingpage und im Pilot-Pitch —
+  Shyftplan trägt sein ganzes Marketing mit einer Zeitersparnis-Zahl, PEPP kann
+  eine belegen statt behaupten.
 
 ### Worum es bei den Zahlen geht
 
@@ -173,6 +207,7 @@ Quote:              ___ %  →  Ziel: <30 %
 **Block 3 — Der Test selbst (erst wenn Block 1 ✓):**
 - [ ] Plan generieren lassen, Statusmeldung (Unterdeckung?) notieren
 - [ ] Entwurf im Editor durchsehen, geänderte Zellen zählen → %-Quote
+- [ ] NEU: Zeitmessung (A = PEPP-Workflow in min, B = Hand-Planung zum Vergleich)
 - [ ] Korrigieren, veröffentlichen
 - [ ] Chefin + Team briefen (Pilot-Workflow)
 - [ ] Messergebnisse dokumentieren und zurückbringen → nächste Phasen priorisieren

@@ -904,6 +904,8 @@ select { cursor: pointer; }
   text-align: center;
   padding: var(--space-3);
   border-radius: var(--radius);
+  /* Mehrzeilige Meldungen (z.B. Unterdeckungs-Liste mit \n) sauber umbrechen */
+  white-space: pre-wrap;
 }
 .status-msg.success { color: var(--color-success); background: var(--color-success-soft); border: 1px solid #b1dfbb; }
 .status-msg.error   { color: #721c24; background: var(--color-error-soft); border: 1px solid #f5c6cb; }
@@ -1198,7 +1200,10 @@ tbody tr.row-sperre:hover { background: rgba(220, 53, 69, 0.18); }
   .dash-tiles { grid-template-columns: 1fr; }
   .dash-header { flex-direction: column; }
   .dash-header .btn-logout { align-self: flex-start; }
-  .nav-links { display: none; }
+  /* Kompakt statt verstecken: Portal-Link & Theme-Toggle müssen auch auf
+     Handys erreichbar bleiben (sonst hängen Mitarbeitende ohne Navigation fest). */
+  .nav-links { gap: var(--space-4); }
+  .nav-links a { font-size: 0.9rem; }
 }
 
 /* ============================================================
