@@ -58,7 +58,9 @@ grant select, insert, update, delete on "Mandant_Einstellungen" to authenticated
 create table if not exists "Benachrichtigungen" (
   id             uuid primary key default gen_random_uuid(),
   mandant_id     uuid not null references "Mandanten"(id),
-  mitarbeiter_id uuid references "Mitarbeiter"(id),
+  -- Achtung: "Mitarbeiter".id ist bigint (nicht uuid!) — Typ passend halten,
+  -- sonst wirft der FK "incompatible types: uuid and bigint".
+  mitarbeiter_id bigint references "Mitarbeiter"(id),
   fuer_gf        boolean not null default false,
   typ            text not null,   -- PLAN_VEROEFFENTLICHT | TAUSCH_ANFRAGE | GLEITZEIT_ANFRAGE | WUNSCH_NEU | ANFRAGE_GENEHMIGT | ANFRAGE_ABGELEHNT
   titel          text not null,
