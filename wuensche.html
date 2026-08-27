@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PEPP — Wünsche eintragen</title>
+        <link rel="manifest" href="manifest.webmanifest">
     <meta name="theme-color" content="#EB7556" />
     <script>
       // Theme ASAP setzen (verhindert Flash-of-wrong-theme vor dem ersten Paint)
@@ -33,6 +34,7 @@
     <script src="supabase-init.js"></script>
     <script src="auth-guards.js"></script>
     <script src="brand.js"></script>
+    <script src="benachrichtigungen.js"></script>
 
     <style>
         /* wuensche-specific overrides */
@@ -43,6 +45,13 @@
         .date-range span { color: var(--color-text-faint); font-weight: 700; }
         #pay-hint { margin-top: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); font-size: 0.85rem; }
     </style>
+
+    <script>
+      // PWA: Service Worker registrieren (Installierbar + Offline-Shell; nur https/localhost)
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+        window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+      }
+    </script>
 </head>
 <body class="has-header">
 
@@ -245,6 +254,7 @@
             const session = await PEPPauth.sichereSession();            // sonst Redirect zu login.html
             if (!session) return;
             loadApp(session.user.email);
+            PEPPnotify.init();
         }
 
         async function login() {
@@ -486,6 +496,13 @@
 
             // Supabase Batch-Insert
             const { error } = await dbClient.from('Wuensche').insert(eintraege);
+            // GF informieren (Best-Effort): neuer Wunsch im Kalender
+            if (!error && aktuelleMandantId && eintraege.length) {
+                const deDat = iso => iso ? iso.split('-').reverse().slice(0, 2).map(s => s.replace(/^0/, '')).join('.') : '';
+                const spanne = eintraege.length === 1 ? deDat(eintraege[0].datum) : `${deDat(eintraege[0].datum)} – ${deDat(eintraege[eintraege.length - 1].datum)}`;
+                PEPPnotify.sende(aktuelleMandantId, [{ fuer_gf: true }], 'WUNSCH_NEU',
+                    'Neuer Wunsch eingetragen', `${spanne} — bitte im Kalender prüfen.`);
+            }
 
             btn.disabled = false;
             btn.innerText = "📅 Eintragen";

@@ -560,6 +560,12 @@ select { cursor: pointer; }
 }
 .stat-value.negative { color: var(--color-error); }
 .stat-value.positive { color: var(--color-success); }
+.stat-sub {
+  font-size: 0.82rem;
+  color: var(--color-text-muted);
+  margin-top: var(--space-1);
+  line-height: 1.35;
+}
 
 /* =========================================================
    DASHBOARD TILES (Geschäftsführungs-Dashboard: Kachel-Übersicht + Views)

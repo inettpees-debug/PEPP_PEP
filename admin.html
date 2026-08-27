@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PEPP — Planungs-Cockpit</title>
+        <link rel="manifest" href="manifest.webmanifest">
     <meta name="theme-color" content="#EB7556" />
     <script>
       // Theme ASAP setzen (verhindert Flash-of-wrong-theme vor dem ersten Paint)
@@ -31,6 +32,8 @@
     <script src="supabase-init.js"></script>
     <script src="auth-guards.js"></script>
     <script src="brand.js"></script>
+    <script src="einstellungen.js"></script>
+    <script src="benachrichtigungen.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 
@@ -49,6 +52,13 @@
         /* Editor table wrapper */
         #pep-table-container { margin-top: var(--space-8); overflow-x: auto; border: 1px solid var(--color-border); border-radius: var(--radius); padding: var(--space-4); background: var(--color-surface); }
     </style>
+
+    <script>
+      // PWA: Service Worker registrieren (Installierbar + Offline-Shell; nur https/localhost)
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+        window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+      }
+    </script>
 </head>
 <body class="has-header">
 
@@ -105,6 +115,7 @@
                 <p class="sidebar-title">Aktionen</p>
                 <button onclick="generierePlan()" style="width:auto; margin: var(--space-1) 0;">✨ Plan generieren</button>
                 <button class="btn-publish" id="btn-publish" onclick="veroeffentlichePlan()" style="display:none; width:auto; margin: var(--space-1) 0;">💾 Veröffentlichen</button>
+                <button id="btn-reset" onclick="verwerfeAenderungen()" style="display:none; width:auto; margin: var(--space-1) 0;">↩️ Änderungen zurücksetzen</button>
 
                 <p class="sidebar-title">Ansicht</p>
                 <button id="tab-ansicht" class="sidebar-link active" onclick="switchAdminTab('ansicht')">
@@ -165,6 +176,22 @@
         let originalPlan = {};
         let isDraftFresh = false; // true: gerade generiert, originalPlan leer
 
+        // --- Geteilte Plan-Konstanten (Algorithmus + Editor + Kandidaten-Check) ---
+        // EINE Bedarfs-Matrix und EINE Farb-Map statt mehrerer, leicht abweichender
+        // Kopien (Bug: Zelle sprang beim Editieren farblich, je nach Code-Pfad).
+        const PEPP_BEDARF_MATRIX = {
+            1: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"],
+            2: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"],
+            3: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"],
+            4: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"],
+            5: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"],
+            6: ["VOLL", "VOLL", "SAMSTAG", "NACHMITTAG"]
+        };
+        const EDITOR_FARBEN = { "VOLL": "#e6f7ff", "SAMSTAG": "#fffbe6", "SAMSTAG_KURZ": "#ffe8cc", "NACHMITTAG": "#f6ffed", "FLEXIBEL": "#f9f0ff", "NOTFALL": "#fff0f6", "SONDER": "#ece8e5", "FEIERTAG": "#ffccc7", "URLAUB": "#d4edda", "KRANK": "#f8d7da", "GLEITZEIT": "#e2d9f3" };
+        const EDITOR_STUNDEN = { "VOLL": 8.0, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "NACHMITTAG": 5.5, "FLEXIBEL": 5.0, "NOTFALL": 5.0, "URLAUB": 8.0, "KRANK": 8.0, "FEIERTAG": 8.0, "GLEITZEIT": 0, "SONDER": 0 };
+        // Kontext der letzten Editor-Darstellung (für "Wer passt?"-Kandidaten)
+        let editorKontext = null;
+
         // --- Custom Modal System (kein natives alert/confirm) ---
         function showAlert(msg) {
             document.getElementById('custom-modal').style.display = 'flex';
@@ -185,7 +212,7 @@
         }
 
         // --- AUTHENTIFIZIERUNG ---
-        document.addEventListener("DOMContentLoaded", checkSession);
+        document.addEventListener("DOMContentLoaded", () => { checkSession(); PEPPnotify.init(); });
 
         async function checkSession() {
             const session = await PEPPauth.sichereSession();            // sonst Redirect zu login.html
@@ -328,14 +355,7 @@
                 console.log(`Merge: ${bestehendeEintraege.length} bestehende Dienstplan-Einträge geladen (geschützte Seeds).`);
             }
 
-            const bedarfMatrix = {
-                1: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"],
-                2: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"],
-                3: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"],
-                4: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"],
-                5: ["VOLL", "VOLL", "NACHMITTAG", "FLEXIBEL"],
-                6: ["VOLL", "VOLL", "SAMSTAG", "NACHMITTAG"]
-            };
+            const bedarfMatrix = PEPP_BEDARF_MATRIX; // geteilte Matrix (auch Editor/Kandidaten-Check)
             const schichtStunden = { "VOLL": 8.0, "NACHMITTAG": 5.5, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "FLEXIBEL": 5.0, "NOTFALL": 5.0 };
 
             // Schicht-Zeit-Spannen (Minuten seit Mitternacht) für die feine
@@ -374,19 +394,27 @@
                 return false;
             };
 
-            // ---------- Planungs-Konfiguration (GF einstellbar) ----------
+            // ---------- Planungs-Konfiguration (GF einstellbar, aus DB) ----------
             // Max. Arbeitstage am Stück. §3 ArbZG: Werktag = Mo–Sa, d.h. gesetzlich
             // sind bis zu 6 Werktage zulässig, danach ein Ruhetag. GF kann hier
-            // strenger regulieren (z.B. 5 für Teamfreundlichkeit). Später pro Filiale
-            // konfigurierbar; bis dahin aus Einstellungen (window.PEPP_EINSTELLUNGEN)
-            // oder Default 6.
-            const MAX_TAGE_AM_STUECK =
-                (window.PEPP_EINSTELLUNGEN && window.PEPP_EINSTELLUNGEN.max_tage_am_stueck)
-                || 6;
+            // strenger regulieren (z.B. 5 für Teamfreundlichkeit).
+            // Quelle: Mandant_Einstellungen (GF-Ansicht "Einstellungen") —
+            // Fallback auf Defaults, falls die Tabelle (noch) nicht existiert.
+            const einstellungen = await PEPPeinstellungen.laden(aktuelleMandantId);
+            const MAX_TAGE_AM_STUECK = einstellungen.max_tage_am_stueck || 6;
             // Wunsch-Arbeitstage weich bevorzugen beim Lücken-Füllen (Phase 2).
             // Standard AUS — im September-Test aktivierbar. Harte Regeln bleiben unangetastet.
-            const arbeiteWunschBevorzugen =
-                !!(window.PEPP_EINSTELLUNGEN && window.PEPP_EINSTELLUNGEN.arbeit_wunsch_bevorzugen);
+            const arbeiteWunschBevorzugen = !!einstellungen.arbeit_wunsch_bevorzugen;
+            // Überstunden-Pass (Phase 2c): offene Schichten dürfen mit Überstunden
+            // besetzt werden (bis Wochen-Soll + Puffer, nur mit Freigabe, keine
+            // Minijobber). Standard AUS — entspricht dem alten Legacy-Verhalten
+            // "Runde 3: Überstunden (+8h)", das in v2 verloren gegangen war.
+            const UEBERSTUNDEN_ERLAUBEN = !!einstellungen.ueberstunden_erlauben;
+            const UEBERSTUNDEN_PUFFER = einstellungen.ueberstunden_puffer || 8;
+            // Samstag-Fairness: wer in den letzten ~3 Monaten weniger Samstage
+            // hatte, wird samstags bevorzugt (verhindert dauerhafte Benachteiligung
+            // derselben Personen durch die deterministische Auslastungs-Sortierung).
+            const SAMSTAG_FAIRNESS = einstellungen.samstag_fairness !== false; // Default: an
             const wochentageNamen = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
 
             // ---------- arbeitsmuster-Parser ----------
@@ -427,16 +455,8 @@
             const hatWunsch = (maId, datumStr) => wuensche.find(w => w.mitarbeiter_id === maId && w.datum === datumStr);
             // Wunsch-Arbeitstag? (richtung ARBEIT). Für die weiche Präferenz in Phase 2.
             const hatArbeitWunsch = (maId, datumStr) => wuensche.some(w => w.mitarbeiter_id === maId && w.datum === datumStr && w.richtung === 'ARBEIT');
-            // Prüft, ob ein MA die ganze Woche (Mo-Fr) durchgehend 'G' (urlaub) hat
-            const hatUrlaubsWoche = (maId, kw) => {
-                const tage = [1,2,3,4,5]; // Mo-Fr als getDay()-Werte
-                // Finde Daten dieser KW, die Mo-Fr sind
-                return tage.every(wt => {
-                    const w = wuensche.find(x => x.mitarbeiter_id === maId && x.typ === 'G' && getKW(new Date(x.datum)) === kw);
-                    // Vorsicht: Wir brauchen das Datum der KW zum Vergleich. Einfacher: wir schauen, ob für *irgendeinen* Mo-Fr-Tag dieser KW ein G-Wunsch existiert.
-                    return w !== undefined;
-                });
-            };
+            // (hatUrlaubsWoche entfernt: war ungenutzt UND logisch falsch — die echte
+            // Urlaubswochen-Prüfung läuft inline in Phase 3 über wochenTage/alleG.)
 
             // (1) FLIESSENDE PLANUNG: immer FÜR DEN NÄCHSTEN MONAT.
             // zielMonat = 1-basierter Monatsindex (1..12) des Folgemonats.
@@ -662,8 +682,12 @@
                 }
                 return liste;
             };
-            // Helper: alle Checks für eine Lücken-Vergabe an MA
-            const darfEingeteiltWerden = (ma, datumStr, wochentagZahl, code, kw, imZielmonat) => {
+            // Helper: alle Checks für eine Lücken-Vergabe an MA.
+            // ueberstundenModus: lockert den KW-Cap auf Soll+Puffer (nur MAs mit
+            //   Überstunden-Freigabe, keine Minijobber) — Phase 2c.
+            // ignoriereMuster: berspringt die Wochenmuster-Prüfung (Phase 3 vergibt
+            //   Samstage, die die GF per samstage_min ausdrücklich will).
+            const darfEingeteiltWerden = (ma, datumStr, wochentagZahl, code, kw, imZielmonat, ueberstundenModus, ignoriereMuster) => {
                 const mu = musterVon[ma.id];
                 if (diensteProTag[`${ma.id}-${datumStr}`]) return false;
                 if (aufeinanderfolgend[ma.id] >= MAX_TAGE_AM_STUECK) return false;
@@ -673,7 +697,7 @@
                 // einspringen. Sonst verliert das Team seine gewohnten freien Tage.
                 const wtName = wochentageNamen[wochentagZahl];
                 const istReserve = mu.springer || mu.std_ignorieren;
-                if (!istReserve && mu.schichten[wtName] === undefined) return false;
+                if (!ignoriereMuster && !istReserve && mu.schichten[wtName] === undefined) return false;
                 // Profil-Eligibility: ein MA bekommt nur Schichten, die zu seinem
                 // schicht_profil passen (VOLL-MA bekommt keine NACHMITTAG, etc.).
                 // Reserve (Springer/std_ignorieren) darf alles übernehmen — sie sind
@@ -713,14 +737,14 @@
                 // Wünsche respektieren (feine Uhrzeit-Überlappung, Fallback G/V/N)
                 const wunschHeute = hatWunsch(ma.id, datumStr);
                 if (wunschHeute && wunschBlockiert(wunschHeute, code)) return false;
-                // KW-Stunden-Cap (außer std_ignorieren)
-                if (!mu.std_ignorieren && mu.soll_stunden > 0 && (istStundenKW[kw][ma.id] + (schichtStunden[code] || 0)) > mu.soll_stunden) return false;
-                // darf_ueberstunden: wer keine Überstunden machen darf, wird streng am
-                // Wochen-Soll gehalten — kein Überschreiten, auch wenn der weiche Cap oben
-                // wegen Rundung/Minijob-Sonderfall durchging. (ma.darf_ueberstunden liegt
-                // direkt auf dem Mitarbeiter-Datensatz, nicht im geparsten Muster.)
-                if (ma.darf_ueberstunden === false && !mu.std_ignorieren && mu.soll_stunden > 0 &&
-                    (istStundenKW[kw][ma.id] + (schichtStunden[code] || 0)) > mu.soll_stunden) return false;
+                // KW-Stunden-Cap (außer std_ignorieren). Im Überstunden-Pass gilt
+                // ein Puffer über dem Wochen-Soll (Einstellung, Default +8h) — nur
+                // für MAs mit Überstunden-Freigabe, nie für Minijobber.
+                // (Ersetzt auch den früheren toten darf_ueberstunden-Block, der
+                // wortgleich mit dem Cap darüber war und nie etwas bewirkte.)
+                if (ueberstundenModus && (ma.darf_ueberstunden === false || ma.ist_minijobber)) return false;
+                const kwCap = mu.soll_stunden > 0 ? mu.soll_stunden + (ueberstundenModus ? UEBERSTUNDEN_PUFFER : 0) : Infinity;
+                if (!mu.std_ignorieren && mu.soll_stunden > 0 && (istStundenKW[kw][ma.id] + (schichtStunden[code] || 0)) > kwCap) return false;
                 return true;
             };
             const vergebeLuecke = (ma, datumStr, wochentagZahl, code, kw, imZielmonat) => {
@@ -733,6 +757,26 @@
                 if (wochentagZahl === 6 && imZielmonat) samstageImMonat[ma.id] += 1;
                 if (imZielmonat && !mu.std_ignorieren) monatsStunden[ma.id] += stdz;
             };
+
+            // Samstag-Fairness (D): historische Samstage der letzten ~3 Monate laden.
+            // Fließt als Sortier-Kriterium in die Samstag-Vergabe ein — die reine
+            // Auslastungs-Sortierung ist deterministisch und benachteiligt sonst
+            // dauerhaft dieselben Personen.
+            const samstageHistorie = {};
+            if (SAMSTAG_FAIRNESS) {
+                const histStart = new Date(planStart);
+                histStart.setDate(histStart.getDate() - 90);
+                const { data: histPlan } = await dbClient.from('Dienstplan')
+                    .select('mitarbeiter_id, datum, schicht_code')
+                    .gte('datum', datumIso(histStart))
+                    .lt('datum', datumIso(planStart));
+                (histPlan || []).forEach(e => {
+                    const d = new Date(e.datum + 'T12:00:00');
+                    if (d.getDay() === 6 && !['URLAUB', 'KRANK', 'FEIERTAG'].includes(e.schicht_code)) {
+                        samstageHistorie[e.mitarbeiter_id] = (samstageHistorie[e.mitarbeiter_id] || 0) + 1;
+                    }
+                });
+            }
 
             const cursor = new Date(planStart);
             while (cursor <= planEnde) {
@@ -783,6 +827,12 @@
                         const bWill = hatArbeitWunsch(b.id, datumStr) ? 1 : 0;
                         if (aWill !== bWill) return bWill - aWill; // wer arbeiten möchte, vorab
                     }
+                    // Samstag-Fairness: weniger historische Samstage zuerst (D).
+                    if (SAMSTAG_FAIRNESS && wochentagZahl === 6) {
+                        const hA = samstageHistorie[a.id] || 0;
+                        const hB = samstageHistorie[b.id] || 0;
+                        if (hA !== hB) return hA - hB;
+                    }
                     const ausA = muA.soll_stunden > 0 ? (istStundenKW[kw][a.id] / muA.soll_stunden) : 1;
                     const ausB = muB.soll_stunden > 0 ? (istStundenKW[kw][b.id] / muB.soll_stunden) : 1;
                     return ausA - ausB;
@@ -818,6 +868,33 @@
                         if (darfEingeteiltWerden(ma, datumStr, wochentagZahl, code, kw, imZielmonat)) {
                             vergebeLuecke(ma, datumStr, wochentagZahl, code, kw, imZielmonat);
                             break;
+                        }
+                    }
+                }
+
+                // 3. ÜBERSTUNDEN-PASS (Phase 2c, optional per Einstellung): verbleibende
+                // Lücken dürfen mit Überstunden besetzt werden — bis Wochen-Soll +
+                // Puffer, nur mit Freigabe (darf_ueberstunden), nie Minijobber.
+                // Das kennt der Legacy-Algorithmus als "Runde 3: Überstunden (+8h)";
+                // in v2 war die Runde verloren gegangen, Unterdeckung blieb offen.
+                if (UEBERSTUNDEN_ERLAUBEN) {
+                    const besetztCountU = {};
+                    fertigerPlan.filter(e => e.datum === datumStr).forEach(e => {
+                        if (e.schicht_code !== "URLAUB" && e.schicht_code !== "KRANK" && e.schicht_code !== "FEIERTAG") {
+                            besetztCountU[e.schicht_code] = (besetztCountU[e.schicht_code] || 0) + 1;
+                        }
+                    });
+                    const offeneLueckenU = [];
+                    bedarf.forEach(code => {
+                        if (!besetztCountU[code] || besetztCountU[code] === 0) offeneLueckenU.push(code);
+                        else besetztCountU[code]--;
+                    });
+                    for (const code of offeneLueckenU) {
+                        for (const ma of sortiert) {
+                            if (darfEingeteiltWerden(ma, datumStr, wochentagZahl, code, kw, imZielmonat, true)) {
+                                vergebeLuecke(ma, datumStr, wochentagZahl, code, kw, imZielmonat);
+                                break;
+                            }
                         }
                     }
                 }
@@ -877,13 +954,10 @@
                     if (fehlt <= 0) break;
                     const kw = getKW(new Date(saDatum));
                     if (!istStundenKW[kw]) istStundenKW[kw] = {};
+                    if (!istTageKW[kw]) istTageKW[kw] = {}; // (Bug: war hier nie initialisiert → Crash in vergebeLuecke)
                     if (istStundenKW[kw][ma.id] === undefined) istStundenKW[kw][ma.id] = 0;
-                    // Ist dieser Sa schon belegt (durch Muster oder Abwesenheit)?
-                    if (diensteProTag[`${ma.id}-${saDatum}`]) continue;
-                    // 6-Tage-Regel (vereinfacht: wir akzeptieren hier, Geschäftsführung justiert)
-                    // Minijob-Limit
-                    if (ma.ist_minijobber && (monatsStunden[ma.id] + (schichtStunden[saCode] || 0)) > 41.5) continue;
-                    // Wochen-Urlaub blockt Sa (Trick): Sa nur, wenn nicht Mo-Fr durchgehend G
+                    if (istTageKW[kw][ma.id] === undefined) istTageKW[kw][ma.id] = 0;
+                    // Wochen-Urlaub blockt Sa: Sa nur, wenn nicht Mo-Fr durchgehend G
                     const wochenTage = [1,2,3,4,5].map(wt => {
                         const dd = new Date(saDatum);
                         dd.setDate(dd.getDate() - ((dd.getDay() - wt + 7) % 7));
@@ -891,8 +965,18 @@
                     });
                     const alleG = wochenTage.every(iso => { const w = hatWunsch(ma.id, iso); return w && w.typ === "G"; });
                     if (alleG) continue;
-                    vergebeLuecke(ma, saDatum, 6, saCode, kw, true);
-                    fehlt--;
+                    // Zentrale Constraint-Prüfung wie in Phase 2 (vorher umging Phase 3
+                    // sie komplett und konnte Wochen-Caps/6-Tage-Regel/Profil kippen).
+                    // ignoriereMuster: samstage_min ist ein ausdrücklicher GF-Wunsch,
+                    // das Wochenmuster wird dafür überschrieben.
+                    if (darfEingeteiltWerden(ma, saDatum, 6, saCode, kw, true, false, true)) {
+                        vergebeLuecke(ma, saDatum, 6, saCode, kw, true);
+                        fehlt--;
+                    } else if (saCode === "SAMSTAG" && darfEingeteiltWerden(ma, saDatum, 6, "SAMSTAG_KURZ", kw, true, false, true)) {
+                        // Profil-Fallback: wer kein volles SAMSTAG darf, bekommt SAMSTAG_KURZ
+                        vergebeLuecke(ma, saDatum, 6, "SAMSTAG_KURZ", kw, true);
+                        fehlt--;
+                    }
                 }
             }
 
@@ -1069,8 +1153,8 @@
                 return;
             }
 
-            const farben = { "VOLL": "#e6f7ff", "SAMSTAG": "#fffbe6", "SAMSTAG_KURZ": "#ffe8cc", "NACHMITTAG": "#f6ffed", "FLEXIBEL": "#f9f0ff", "FEIERTAG": "#e6f7ff", "NOTFALL": "#fff0f6", "URLAUB": "#e6f7ff", "KRANK": "#e6f7ff", "GLEITZEIT": "#e2d9f3", "SONDER": "#ece8e5" };
-            const stundenMap = { "VOLL": 8.0, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "NACHMITTAG": 5.5, "FLEXIBEL": 5.0, "NOTFALL": 5.0, "URLAUB": 8.0, "KRANK": 8.0, "FEIERTAG": 8.0, "GLEITZEIT": 0, "SONDER": 0 };
+            const farben = EDITOR_FARBEN; // eine geteilte Farb-Map (vorher: zwei abweichende Kopien)
+            const stundenMap = EDITOR_STUNDEN;
             const schichtOptionen = [
                 { v: "", label: "–" },
                 { v: "VOLL", label: "10:00–18:30 (8,0h)" },
@@ -1139,6 +1223,13 @@
                     const zuVieleSa = isTeilzeit && samstageMA[ma.id] > 2;
                     const warnIcon = zuVieleSa ? `<span title="Mehr als 2 Samstage geplant" style="color:#cc0000; cursor:help;">⚠️</span> ` : '';
                     html += `<tr><td class="excel-name-col">${warnIcon}${ma.name}</td>`;
+                    // Wochenstunden dieser Zeile (wie in der Team-Ansicht — Spalte
+                    // blieb bisher leer, obwohl "Std." als Kopf darüber stand)
+                    let wochenStunden = 0;
+                    woche.forEach(d => {
+                        const c = draftPlan[`${ma.id}-${d.iso}`];
+                        if (c && stundenMap[c]) wochenStunden += stundenMap[c];
+                    });
                     woche.forEach(d => {
                         const key = `${ma.id}-${d.iso}`;
                         const currentCode = draftPlan[key] || "";
@@ -1162,7 +1253,7 @@
                         </td>`;
                     });
                     for (let i = tage; i < maxTage; i++) html += `<td></td>`;
-                    html += `<td class="excel-sum-col"></td>`;
+                    html += `<td class="excel-sum-col">${wochenStunden > 0 ? wochenStunden.toFixed(1).replace('.', ',') : ''}</td>`;
                     // Monats-Summe (nur in der 1. Woche des MA anzeigen? Nein: jede Woche, aber Wert = Gesamtmonat)
                     // Wir zeigen die Gesamt-Summe in jeder Zeile der letzten Spalte — sonst verwirrend.
                     // Besser: Monats-Summe nur in der LETZTEN Woche pro MA. Da wir forEach machen und
@@ -1172,6 +1263,48 @@
                     const gesStyle = isMiniUeber ? 'color:#cc0000; font-weight:bold;' : '';
                     html += `<td class="excel-sum-col" style="${gesStyle}" title="${isMiniUeber ? 'Minijob-Limit überschritten (41,5h)' : ''}">${ges > 0 ? ges.toFixed(1).replace('.', ',') : ''}</td></tr>`;
                 });
+
+                // Unterdeckungs-Zeile: live berechnet aus dem aktuellen Draft (aktualisiert
+                // sich also bei manuellen Änderungen mit). Klick auf eine rote Zelle zeigt
+                // Kandidaten, die die offene Schicht übernehmen könnten (Shyftplan-Lehre:
+                // Lücken + "Wer passt?" statt stiller leerer Zellen).
+                // Hinweis: Bereichs-Bedarf (Phase 5) wird hier bewusst nicht geprüft —
+                // dafür gibt es noch keine GF-Oberfläche.
+                html += `<tr><td class="excel-name-col" style="font-size:0.72rem;">⚠️ Offen</td>`;
+                woche.forEach(d => {
+                    const date = new Date(d.jahr, d.monat - 1, d.tag);
+                    const wt = date.getDay();
+                    const ev = events.find(e => e.datum === d.iso);
+                    const tagPruefen = d.monat === monat && !(ev && ev.kategorie === 'GESCHLOSSEN') && !(wt === 0 && !(ev && ev.kategorie === 'OFFEN_SO'));
+                    if (!tagPruefen) {
+                        html += `<td></td>`; return;
+                    }
+                    let bedarf = wt === 0 ? ["VOLL", "VOLL", "NACHMITTAG"] : [...PEPP_BEDARF_MATRIX[wt]];
+                    if (ev && ev.kategorie === 'EXTRA') {
+                        for (let i = 0; i < (ev.extra_voll || 0); i++) bedarf.push("VOLL");
+                        for (let i = 0; i < (ev.extra_nachmittag || 0); i++) bedarf.push("NACHMITTAG");
+                        for (let i = 0; i < (ev.extra_flexibel || 0); i++) bedarf.push("FLEXIBEL");
+                    }
+                    const besetzt = {};
+                    mitarbeiter.forEach(ma => {
+                        const c = draftPlan[`${ma.id}-${d.iso}`];
+                        if (c && c !== 'URLAUB' && c !== 'KRANK' && c !== 'FEIERTAG') besetzt[c] = (besetzt[c] || 0) + 1;
+                    });
+                    const offen = [];
+                    bedarf.forEach(code => {
+                        if (!besetzt[code]) offen.push(code);
+                        else besetzt[code]--;
+                    });
+                    if (offen.length > 0) {
+                        html += `<td style="padding:2px;">
+                            <button type="button" onclick="zeigeKandidaten('${d.iso}')" title="${offen.join(', ')} — klicken für Kandidaten" style="width:100%; padding:3px 2px; font-size:0.68rem; font-weight:700; color:#721c24; background:#f8d7da; border:1px solid #f5c6cb; border-radius:3px; cursor:pointer;">${offen.length} offen</button>
+                        </td>`;
+                    } else {
+                        html += `<td style="text-align:center; color:#b7e4c7; font-size:0.7rem;">✓</td>`;
+                    }
+                });
+                for (let i = tage; i < maxTage; i++) html += `<td></td>`;
+                html += `<td class="excel-sum-col"></td><td class="excel-sum-col"></td></tr>`;
 
                 html += `<tr><td colspan="${maxTage + 3}" style="border: none; height: 15px;"></td></tr>`;
             });
@@ -1190,7 +1323,114 @@
                 <span class="legende-item">🔴 Minijob über 41,5h</span>
             </div>`;
             container.innerHTML = navHtml + html;
+            // Kontext für "Wer passt?"-Kandidaten merken (Datenbasis dieser Darstellung)
+            editorKontext = { mitarbeiter, wuenscheListe, monatsStundenMA, stundenMap };
             isDraftFresh = false;
+        }
+
+        // "Wer passt?" — Kandidaten für einen Tag mit offenen Schichten.
+        // Eligibility-Light-Version des Algorithmus (Muster/Wünsche/Profil/KW-Cap/
+        // Minijob): hart blockierende Gründe werden pro Person genannt, damit die
+        // Geschäftsführung versteht, WARUM niemand vorgeschlagen wurde.
+        function zeigeKandidaten(datumIso) {
+            if (!editorKontext) return;
+            const { mitarbeiter, wuenscheListe, monatsStundenMA, stundenMap } = editorKontext;
+
+            // Offene Schichten für diesen Tag (gleiche Logik wie die Offen-Zeile)
+            const date = new Date(datumIso + 'T00:00:00');
+            const wt = date.getDay();
+            const tageImMonat = new Date(anzeigeJahr, anzeigeMonat, 0).getDate();
+            void tageImMonat;
+            // Events fehlen im Kontext? Nein — neu laden wäre asynchron; wir nutzen
+            // den Bedarf ohne EXTRA-Events (Kandidaten-Check ist unabhängig vom Bedarf).
+            // Stattdessen: prüfe alle relevanten Codes des Wochentags.
+            const codesAmTag = wt === 6 ? ["VOLL", "SAMSTAG", "NACHMITTAG"] : ["VOLL", "NACHMITTAG", "FLEXIBEL"];
+
+            // KW-Stunden des angezeigten Tages berechnen (Montag der betroffenen Woche)
+            const wochenStart = new Date(date); wochenStart.setDate(date.getDate() - ((date.getDay() + 6) % 7));
+            const kwStunden = {};
+            mitarbeiter.forEach(ma => { kwStunden[ma.id] = 0; });
+            mitarbeiter.forEach(ma => {
+                for (let i = 0; i < 6; i++) {
+                    const dd = new Date(wochenStart); dd.setDate(wochenStart.getDate() + i);
+                    const iso = `${dd.getFullYear()}-${String(dd.getMonth() + 1).padStart(2, '0')}-${String(dd.getDate()).padStart(2, '0')}`;
+                    const c = draftPlan[`${ma.id}-${iso}`];
+                    if (c && stundenMap[c]) kwStunden[ma.id] += stundenMap[c];
+                }
+            });
+
+            const erlaubtFuerProfil = {
+                "VOLL":        ["VOLL", "SAMSTAG", "SAMSTAG_KURZ", "FLEXIBEL", "NOTFALL"],
+                "NACHMITTAG":  ["NACHMITTAG", "SAMSTAG_KURZ", "NOTFALL"],
+                "FLEXIBEL":    ["FLEXIBEL", "VOLL", "SAMSTAG", "SAMSTAG_KURZ", "NOTFALL"],
+                "SAMSTAG":     ["SAMSTAG", "SAMSTAG_KURZ", "VOLL", "NOTFALL"],
+                "SAMSTAG_KURZ":["SAMSTAG_KURZ", "SAMSTAG", "NOTFALL"]
+            };
+            const wochenTageNamen = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
+
+            let zeilen = '';
+            mitarbeiter.forEach(ma => {
+                let mu = ma.arbeitsmuster;
+                if (mu && typeof mu === 'string') { try { mu = JSON.parse(mu); } catch (e) { mu = null; } }
+                mu = mu || {};
+                const istReserve = mu.springer || mu.std_ignorieren;
+
+                // Checks (erster Blocker gewinnt)
+                const bloecke = [];
+                if (draftPlan[`${ma.id}-${datumIso}`] && !['URLAUB', 'KRANK', 'FEIERTAG', 'GLEITZEIT'].includes(draftPlan[`${ma.id}-${datumIso}`])) bloecke.push('hat bereits Dienst');
+                if (!istReserve && mu.schichten && mu.schichten[wochenTageNamen[wt]] === undefined && wt !== 0) bloecke.push('normalerweise frei (Muster)');
+                const wunschHeute = wuenscheListe.find(w => w.mitarbeiter_id === ma.id && w.datum === datumIso && w.richtung !== 'ARBEIT');
+                if (wunschHeute) bloecke.push('Wunsch/Frei an dem Tag');
+                const willArbeiten = wuenscheListe.find(w => w.mitarbeiter_id === ma.id && w.datum === datumIso && w.richtung === 'ARBEIT');
+                // Wochen-Soll (Überstunden-Freigabe als weiches Limit anzeigen)
+                const passtCode = codesAmTag.find(code =>
+                    (!ma.schicht_profil || !erlaubtFuerProfil[ma.schicht_profil] || erlaubtFuerProfil[ma.schicht_profil].includes(code)));
+                if (!istReserve && ma.schicht_profil && !passtCode) bloecke.push('Profil passt nicht');
+                if (ma.ist_minijobber && (monatsStundenMA[ma.id] || 0) + 8 > 41.5) bloecke.push('Minijob-Limit (41,5 h)');
+                const ueberWoche = !mu.std_ignorieren && ma.soll_stunden > 0 && (kwStunden[ma.id] + 5.5) > ma.soll_stunden;
+
+                const ok = bloecke.length === 0;
+                const icon = ok ? '✅' : '⛔';
+                const detail = ok
+                    ? (ueberWoche ? 'passt — würde Wochen-Soll überschreiten (Überstunden)' : (willArbeiten ? 'passt — will laut Wunsch arbeiten 💼' : 'passt'))
+                    : bloecke.join(' · ');
+                zeilen += `<tr style="border-bottom:1px solid #eee;">
+                    <td style="padding:4px 8px;">${icon} <strong>${ma.name}</strong></td>
+                    <td style="padding:4px 8px;">${detail}</td>
+                </tr>`;
+            });
+
+            const datumDe = datumIso.split('-').reverse().slice(0, 2).map(s => s.replace(/^0/, '')).join('.') + '.';
+            document.getElementById('custom-modal').style.display = 'flex';
+            document.getElementById('custom-modal-text').innerHTML = `<strong>Wer passt am ${datumDe}?</strong><br><small class="faint">Kandidaten für offene Schichten — Eintragung dann wie gewohnt per Dropdown in der Zeile.</small><table style="margin-top:8px; border-collapse:collapse;">${zeilen}</table>`;
+            document.getElementById('custom-modal-buttons').innerHTML = '<button style="width:auto; padding:10px 20px;" onclick="closeModal()">Schließen</button>';
+        }
+
+        // Editor-Buttons (Veröffentlichen + Zurücksetzen) konsistent einblenden
+        function zeigeEditorButtons() {
+            document.getElementById('btn-publish').style.display = 'block';
+            const rb = document.getElementById('btn-reset');
+            if (rb && !isDraftFresh) rb.style.display = 'block';
+        }
+
+        // Verwirft alle ungespeicherten Editor-Änderungen und stellt den letzten
+        // geladenen Stand (originalPlan) wieder her. Ein "Undo alles" — vor allem
+        // nach Experimenten im Select-Dschungel wichtig, Fehlklicks waren sonst
+        // nur mühsam Zelle für Zelle zurückzunehmen.
+        function verwerfeAenderungen() {
+            if (isDraftFresh) {
+                return showAlert("Der Plan wurde gerade frisch generiert und noch nie gespeichert —\nes gibt keinen älteren Stand, zu dem man zurückkehren könnte.");
+            }
+            const geaendert = Object.keys({ ...originalPlan, ...draftPlan }).some(k => (draftPlan[k] || "") !== (originalPlan[k] || ""));
+            if (!geaendert) return showAlert("Es gibt keine ungespeicherten Änderungen.");
+            showConfirm("Alle ungespeicherten Änderungen verwerfen?\nDer Plan wird auf den zuletzt geladenen Stand zurückgesetzt.", async () => {
+                draftPlan = { ...originalPlan };
+                draftUhrzeiten = {};
+                document.getElementById('btn-publish').style.display = 'none';
+                document.getElementById('btn-reset').style.display = 'none';
+                await zeigeTabelle(anzeigeJahr, anzeigeMonat);
+                zeigeStatus("↩️ ungespeicherte Änderungen verworfen.", true);
+            });
         }
 
         // Wird beim Ändern einer Zelle aufgerufen
@@ -1201,7 +1441,7 @@
 
             const original = originalPlan[key] || "";
             const isChanged = (draftPlan[key] || "") !== original;
-            const farben = { "VOLL": "#e6f7ff", "SAMSTAG": "#fffbe6", "NACHMITTAG": "#f6ffed", "FLEXIBEL": "#f9f0ff", "FEIERTAG": "#ffccc7", "NOTFALL": "#fff0f6", "URLAUB": "#d4edda", "KRANK": "#f8d7da", "GLEITZEIT": "#e2d9f3" };
+            const farben = EDITOR_FARBEN;
             if (isChanged) {
                 selectEl.classList.add('changed');
                 selectEl.parentElement.style.backgroundColor = '#fff3cd';
@@ -1209,7 +1449,7 @@
                 selectEl.classList.remove('changed');
                 selectEl.parentElement.style.backgroundColor = draftPlan[key] && farben[draftPlan[key]] ? farben[draftPlan[key]] : '';
             }
-            document.getElementById('btn-publish').style.display = 'block';
+            zeigeEditorButtons();
         }
 
         // Phase 4: freie Uhrzeit pro Zelle (optional)
@@ -1219,7 +1459,7 @@
             draftUhrzeiten[key][feld] = inputEl.value;
             // Wenn beide leer → Uhrzeit-Eintrag entfernen
             if (!draftUhrzeiten[key].von && !draftUhrzeiten[key].bis) delete draftUhrzeiten[key];
-            document.getElementById('btn-publish').style.display = 'block';
+            zeigeEditorButtons();
         }
 
         // Veröffentlicht den aktuellen Draft-Zustand in die Datenbank
@@ -1307,8 +1547,18 @@
                 // Original auf aktuellen Stand bringen -> keine Änderungen mehr gelb
                 originalPlan = { ...draftPlan };
                 showAlert(`✅ Plan veröffentlicht! ${geschrieben} Einträge geschrieben (${toInsert.length} neu, ${toUpdate.length} geändert, ${toDelete.length} gelöscht).`);
+                // Team benachrichtigen: "neuer Plan online" (Shyftplan-Lehre: der
+                // Veröffentlichungs-Statuswechsel IST das Kommunikationsereignis)
+                try {
+                    const { data: teamListe } = await dbClient.from('Mitarbeiter').select('id').eq('mandant_id', aktuelleMandantId);
+                    if (teamListe && teamListe.length) {
+                        PEPPnotify.sende(aktuelleMandantId, teamListe.map(m => ({ mitarbeiter_id: m.id })), 'PLAN_VEROEFFENTLICHT',
+                            'Neuer Dienstplan online 📅', 'Schau in "Mein Plan", welche Dienste dich betreffen.');
+                    }
+                } catch (e) { /* Benachrichtigungen sind Best-Effort */ }
                 zeigeStatus("✅ Plan erfolgreich veröffentlicht.", true);
                 document.getElementById('btn-publish').style.display = 'none';
+                const rb = document.getElementById('btn-reset'); if (rb) rb.style.display = 'none';
                 zeigeTabelle(anzeigeJahr, anzeigeMonat);
             });
         }

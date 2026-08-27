@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PEPP — Portal</title>
     <meta name="description" content="PEPP Personalplanung — zentrales System zur Dienstplanung. Mein Dienstplan, Wünsche eintragen, Datenverwaltung und Planungs-Cockpit." />
+        <link rel="manifest" href="manifest.webmanifest">
     <meta name="theme-color" content="#EB7556" />
     <script>
       // Theme ASAP setzen (verhindert Flash-of-wrong-theme vor dem ersten Paint)
@@ -39,6 +40,13 @@
         .portal-hero .hero-title { font-size: var(--text-hero); margin-bottom: 0.3em; }
         .portal-hero .hero-title .logo-mark { display: block; height: clamp(56px, 12vw, 96px); width: auto; margin: 0 auto var(--space-4); }
     </style>
+
+    <script>
+      // PWA: Service Worker registrieren (Installierbar + Offline-Shell; nur https/localhost)
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+        window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+      }
+    </script>
 </head>
 <body class="has-header">
 

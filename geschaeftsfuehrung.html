@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PEPP — Datenverwaltung</title>
+        <link rel="manifest" href="manifest.webmanifest">
     <meta name="theme-color" content="#EB7556" />
     <script>
       // Theme ASAP setzen (verhindert Flash-of-wrong-theme vor dem ersten Paint)
@@ -33,6 +34,8 @@
     <script src="supabase-init.js"></script>
     <script src="auth-guards.js"></script>
     <script src="brand.js"></script>
+    <script src="einstellungen.js"></script>
+    <script src="benachrichtigungen.js"></script>
 
     <style>
         /* geschaeftsfuehrung-specific overrides */
@@ -49,6 +52,13 @@
         #muster-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-2); margin-top: var(--space-2); }
         .ma-muster-tag { padding: 0.4em; }
     </style>
+
+    <script>
+      // PWA: Service Worker registrieren (Installierbar + Offline-Shell; nur https/localhost)
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+        window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+      }
+    </script>
 </head>
 <body class="has-header">
 
@@ -130,6 +140,10 @@
                 <button class="sidebar-link" data-view="design" onclick="switchView('design')">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
                     Design
+                </button>
+                <button class="sidebar-link" data-view="einstellungen" onclick="switchView('einstellungen')">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                    Einstellungen
                 </button>
                 <button class="sidebar-link" data-view="firma" onclick="switchView('firma')" id="nav-firma" style="display:none;" title="Nur für Entwickler-Konten">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="9" y1="22" x2="9" y2="18"/><path d="M8 6h.01M16 6h.01M12 6h.01M8 10h.01M16 10h.01M12 10h.01M8 14h.01M16 14h.01M12 14h.01"/></svg>
@@ -271,6 +285,18 @@
             <button onclick="gfWunschEintragen()" style="width:auto; display:inline-flex;">➕ Für Team eintragen</button>
             <div id="w-status" class="status-msg"></div>
 
+            <!-- Filter: Listen wachsen monatelang — Suche + Zeitraum halten sie
+                 bedienbar (Shyftplan-Lehre: "Filter immer wieder neu setzen" ist
+                 ein wiederkehrender Ärgerpunkt in deren Reviews). -->
+            <div class="filter-bar" style="display:flex; gap: var(--space-2); flex-wrap:wrap; align-items:center; margin: var(--space-4) 0 var(--space-3);">
+                <input type="text" id="w-filter" placeholder="🔍 Name oder Grund suchen…" oninput="renderWuensche()" style="flex:1; min-width:180px;">
+                <select id="w-zeitraum" onchange="ladeWuensche()">
+                    <option value="monat">Dieser Monat</option>
+                    <option value="quartal">Letzte 3 Monate</option>
+                    <option value="alles">Alles</option>
+                </select>
+            </div>
+
             <div id="wuensche-container"></div>
 
             <h2 style="margin-top: var(--space-12);">📅 Besondere Tage</h2>
@@ -291,6 +317,7 @@
                 </div>
             </div>
             <button onclick="eventSpeichern()">➕ Event anlegen</button>
+            <input type="text" id="ev-filter" placeholder="🔍 Titel oder Kategorie suchen…" oninput="renderEvents()" style="margin: var(--space-3) 0 var(--space-2); width: 100%; max-width: 340px;">
             <table id="ev-tabelle">
                 <thead><tr><th>Datum</th><th>Titel</th><th>Kategorie</th><th>Extra-Bedarf</th><th>Aktion</th></tr></thead>
                 <tbody></tbody>
@@ -327,6 +354,32 @@
                 <button class="btn btn-ghost" style="width:auto;" onclick="designZuruecksetzen()">↩️ Verwerfen (letztes gespeichertes laden)</button>
             </div>
             <div id="design-status" class="status-msg"></div>
+        </section>
+
+        <!-- ============ VIEW: EINSTELLUNGEN (GF-Regeln für den Algorithmus) ============ -->
+        <section id="view-einstellungen" class="dash-view is-hidden">
+            <h2>⚙️ Einstellungen</h2>
+            <p class="info-text" style="margin-bottom: var(--space-3);">Regeln, die der Planungs-Algorithmus bei „Plan generieren" beachtet. Gelten für die ganze Firma. Änderungen wirken ab der nächsten Plan-Generierung — laufende Pläne bleiben unverändert.</p>
+
+            <div class="form-grid">
+                <div class="form-group" style="display:flex; align-items:center; gap:8px;">
+                    <input type="checkbox" id="einst-ueberstunden" style="width:auto; transform:scale(1.3); margin:0;">
+                    <label for="einst-ueberstunden" style="margin:0; font-weight:normal; cursor:pointer;">Überstunden erlauben — offene Schichten dürfen mit Überstunden besetzt werden (bis Wochen-Soll + Puffer). Nur für Mitarbeitende mit Überstunden-Freigabe, nie für Minijobber.</label>
+                </div>
+                <div class="form-group"><label>Überstunden-Puffer (Stunden pro Woche über dem Soll)</label><input type="number" id="einst-puffer" min="0" max="20" step="0.5" value="8"></div>
+                <div class="form-group"><label>Max. Arbeitstage am Stück <small class="faint" style="font-weight:normal;">(gesetzlich sind 6 Werktage zulässig, danach ein Ruhetag — §3 ArbZG)</small></label><input type="number" id="einst-max-tage" min="1" max="6" value="6"></div>
+                <div class="form-group" style="display:flex; align-items:center; gap:8px;">
+                    <input type="checkbox" id="einst-arbeitswunsch" style="width:auto; transform:scale(1.3); margin:0;">
+                    <label for="einst-arbeitswunsch" style="margin:0; font-weight:normal; cursor:pointer;">Arbeits-Wünsche bevorzugen — wer „will arbeiten" eingetragen hat, wird bei gleicher Eignung zuerst eingeplant.</label>
+                </div>
+                <div class="form-group" style="display:flex; align-items:center; gap:8px;">
+                    <input type="checkbox" id="einst-samstag-fairness" style="width:auto; transform:scale(1.3); margin:0;">
+                    <label for="einst-samstag-fairness" style="margin:0; font-weight:normal; cursor:pointer;">Samstag-Fairness — wer in den letzten Monaten weniger Samstage hatte, wird samstags bevorzugt.</label>
+                </div>
+            </div>
+            <button onclick="speichereEinstellungen()" style="width:auto; display:inline-flex;">💾 Einstellungen speichern</button>
+            <button class="btn btn-ghost" style="width:auto; display:inline-flex;" onclick="ladeEinstellungen(true)">↩️ Zurücksetzen (gespeicherte Werte laden)</button>
+            <div id="einst-status" class="status-msg"></div>
         </section>
 
         <!-- ============ VIEW: FIRMA ANLEGEN (nur DEV) ============ -->
@@ -421,6 +474,7 @@
             // Zurück zur Übersicht → KPIs aktualisieren (Zahlen könnten sich geändert haben)
             if (name === 'uebersicht') aktualisiereKPIs();
             if (name === 'design') initialisiereDesignView();
+            if (name === 'einstellungen') ladeEinstellungen();
             if (name === 'firma') { fuelleFirmaVorlagen(); ladeEinladungen(); }
             closeSidebar(); // auf Mobile schließen nach Auswahl
             window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -434,6 +488,33 @@
         function closeSidebar() {
             const sb = document.getElementById('chefin-sidebar');
             if (sb) sb.classList.remove('is-open');
+        }
+
+        // ---------- EINSTELLUNGEN (Algorithmus-Regeln, Mandant_Einstellungen) ----------
+        async function ladeEinstellungen(zeigeMeldung) {
+            const e = await PEPPeinstellungen.laden(aktuelleMandantId);
+            document.getElementById('einst-ueberstunden').checked = !!e.ueberstunden_erlauben;
+            document.getElementById('einst-puffer').value = e.ueberstunden_puffer || 8;
+            document.getElementById('einst-max-tage').value = e.max_tage_am_stueck || 6;
+            document.getElementById('einst-arbeitswunsch').checked = !!e.arbeit_wunsch_bevorzugen;
+            document.getElementById('einst-samstag-fairness').checked = e.samstag_fairness !== false;
+            if (zeigeMeldung) zeigeStatus('einst-status', 'Gespeicherte Werte geladen.', true);
+        }
+
+        async function speichereEinstellungen() {
+            const einst = {
+                ueberstunden_erlauben: document.getElementById('einst-ueberstunden').checked,
+                ueberstunden_puffer: parseFloat(document.getElementById('einst-puffer').value) || 8,
+                max_tage_am_stueck: Math.min(6, Math.max(1, parseInt(document.getElementById('einst-max-tage').value) || 6)),
+                arbeit_wunsch_bevorzugen: document.getElementById('einst-arbeitswunsch').checked,
+                samstag_fairness: document.getElementById('einst-samstag-fairness').checked
+            };
+            try {
+                await PEPPeinstellungen.speichern(aktuelleMandantId, einst);
+                zeigeStatus('einst-status', '✅ Einstellungen gespeichert. Sie gelten ab der nächsten Plan-Generierung.', true);
+            } catch (err) {
+                zeigeStatus('einst-status', 'Speichern fehlgeschlagen: ' + (err.message || err) + ' — wurde die Migration (supabase/migrations/2026-08-26) bereits ausgeführt?', false);
+            }
         }
 
         // ---------- KPI-Stat-Karten + Count-Badges ----------
@@ -703,6 +784,7 @@
             await ladeAnfragen();
             await ladeWuensche();
             switchView('uebersicht'); // Startansicht + KPI-Aktualisierung
+            PEPPnotify.init();
         }
 
         // ---------- Räume / Bereiche ----------
@@ -835,10 +917,17 @@
         // ANGEFRAGT -> OFFEN zurücksetzen (Kollege zurückweisen)
         async function anfrageAblehnen(id) {
             showConfirm("Anfrage ablehnen?\nDie Schicht landet wieder auf der Tauschbörse.", async () => {
+                const { data: anfrage } = await dbClient.from('Schicht_Anfragen').select('*').eq('id', id).maybeSingle();
                 const { error } = await dbClient.from('Schicht_Anfragen')
                     .update({ status: 'OFFEN', fuer_mitarbeiter_id: null }).eq('id', id);
                 if (error) showAlert("Fehler: " + error.message);
-                else ladeAnfragen();
+                else {
+                    ladeAnfragen();
+                    if (anfrage && anfrage.fuer_mitarbeiter_id) {
+                        PEPPnotify.sende(anfrage.mandant_id, [{ mitarbeiter_id: anfrage.fuer_mitarbeiter_id }], 'ANFRAGE_ABGELEHNT',
+                            'Übernahme zurückgewiesen', `Die Übernahme der Schicht am ${formatDatum(anfrage.datum)} wurde nicht freigegeben — sie liegt wieder auf der Tauschbörse.`);
+                    }
+                }
             });
         }
 
@@ -885,6 +974,10 @@
 
                     showAlert("✅ Tausch genehmigt! Die Schicht wurde im Dienstplan umgetragen.");
                     ladeAnfragen();
+                    PEPPnotify.sende(anfrage.mandant_id, [{ mitarbeiter_id: anfrage.fuer_mitarbeiter_id }], 'ANFRAGE_GENEHMIGT',
+                        'Tausch genehmigt 🎉', `Die Schicht am ${formatDatum(anfrage.datum)} ist jetzt deine.`);
+                    PEPPnotify.sende(anfrage.mandant_id, [{ mitarbeiter_id: anfrage.von_mitarbeiter_id }], 'ANFRAGE_GENEHMIGT',
+                        'Tausch genehmigt 🎉', `Deine Schicht am ${formatDatum(anfrage.datum)} wurde an ${fuerName} übertragen.`);
                 }
             );
         }
@@ -939,6 +1032,8 @@
 
                     showAlert(`✅ Gleitzeit genehmigt! ${stunden.toFixed(1)} h von ${vonName} abgezogen.`);
                     ladeAnfragen();
+                    PEPPnotify.sende(anfrage.mandant_id, [{ mitarbeiter_id: anfrage.von_mitarbeiter_id }], 'ANFRAGE_GENEHMIGT',
+                        'Gleitzeit genehmigt 🏖️', `Deine Gleitzeit am ${formatDatum(anfrage.datum)} wurde genehmigt (${stunden.toFixed(1)} h abgezogen).`);
                 }
             );
         }
@@ -946,9 +1041,16 @@
         // GLEITZEIT ablehnen -> Anfrage löschen (Mitarbeitende sieht die Schicht wieder frei)
         async function gleitzeitAblehnen(id) {
             showConfirm("Diese Gleitzeit-Anfrage ablehnen?\nDie Schicht bleibt beim Mitarbeitenden eingeplant.", async () => {
+                const { data: anfrage } = await dbClient.from('Schicht_Anfragen').select('*').eq('id', id).maybeSingle();
                 const { error } = await dbClient.from('Schicht_Anfragen').delete().eq('id', id);
                 if (error) showAlert("Fehler: " + error.message);
-                else ladeAnfragen();
+                else {
+                    ladeAnfragen();
+                    if (anfrage) {
+                        PEPPnotify.sende(anfrage.mandant_id, [{ mitarbeiter_id: anfrage.von_mitarbeiter_id }], 'ANFRAGE_ABGELEHNT',
+                            'Gleitzeit abgelehnt', `Deine Gleitzeit-Anfrage für den ${formatDatum(anfrage.datum)} wurde abgelehnt — die Schicht bleibt bei dir eingeplant.`);
+                    }
+                }
             });
         }
 
@@ -1027,10 +1129,22 @@
             ladeWuensche();
         }
 
+        let wuenscheCache = [];      // zuletzt geladene Wünsche (für Filter-Neusortierung ohne Reload)
+        let wuenscheSperren = [];    // EXTRA-Sperren-Tage dazu
+        let wuenscheSperrenEvents = [];
         async function ladeWuensche() {
-            // Ab ersten des aktuellen Monats laden
+            // Zeitraum laut Filter-Auswahl (Default: aktueller Monat)
+            const zeitraumSel = document.getElementById('w-zeitraum');
+            const zeitraum = zeitraumSel ? zeitraumSel.value : 'monat';
             const heute = new Date();
-            const startDesMonats = new Date(heute.getFullYear(), heute.getMonth(), 1).toISOString().split('T')[0];
+            let startDesMonats;
+            if (zeitraum === 'alles') startDesMonats = '1970-01-01';
+            else if (zeitraum === 'quartal') {
+                const start = new Date(heute.getFullYear(), heute.getMonth() - 2, 1);
+                startDesMonats = start.toISOString().split('T')[0];
+            } else {
+                startDesMonats = new Date(heute.getFullYear(), heute.getMonth(), 1).toISOString().split('T')[0];
+            }
 
             const [resWuensche, resEvents] = await Promise.all([
                 dbClient.from('Wuensche')
@@ -1043,8 +1157,17 @@
             const container = document.getElementById('wuensche-container');
             if (resWuensche.error) return container.innerHTML = '<div class="empty-state" style="color: var(--color-error);">⚠️ Die Wünsche konnten nicht geladen werden. Bitte später erneut versuchen.</div>';
 
-            const wuensche = resWuensche.data || [];
-            const sperren = (resEvents.data || []).map(e => e.datum); // ISO-Daten mit Urlaubssperre
+            wuenscheCache = resWuensche.data || [];
+            wuenscheSperren = (resEvents.data || []).map(e => e.datum); // ISO-Daten mit Urlaubssperre
+            wuenscheSperrenEvents = resEvents.data || [];
+            renderWuensche();
+        }
+
+        function renderWuensche() {
+            const container = document.getElementById('wuensche-container');
+            const filter = (document.getElementById('w-filter') ? document.getElementById('w-filter').value : '').toLowerCase().trim();
+            const wuensche = wuenscheCache;
+            const sperren = wuenscheSperren;
 
             if (wuensche.length === 0) return container.innerHTML = '<div class="empty-state">🎉 Gerade gibt es nichts zum Bearbeiten!</div>';
 
@@ -1054,10 +1177,15 @@
                 <th>Datum</th><th>Mitarbeitende</th><th>Eintrag</th><th>Grund</th><th>Bezahlt</th><th>Hinweis</th>
             </tr></thead><tbody>`;
 
+            let sichtbar = 0;
             wuensche.forEach(w => {
                 const name = w.Mitarbeiter ? w.Mitarbeiter.name : 'Unbekannt';
                 const istArbeit = (w.richtung === 'ARBEIT');
                 let typTxt = istArbeit ? '💼 Will arbeiten' : (typNamen[w.typ] || w.typ);
+                // Text-Vorfilter (Suche greift auf Name/Grund/Typ in Klartext)
+                const typKlar = istArbeit ? 'arbeit arbeiten' : 'frei ' + (typNamen[w.typ] || w.typ || '');
+                if (filter && !(name + ' ' + (w.grund || '') + ' ' + typKlar).toLowerCase().includes(filter)) return;
+                sichtbar++;
                 // Uhrzeit-Präzisierung anzeigen, falls gesetzt
                 if (w.uhrzeit_von || w.uhrzeit_bis) {
                     const von = w.uhrzeit_von || '–';
@@ -1071,7 +1199,7 @@
                 let hinweis = '–';
                 let rowStyle = '';
                 if (!istArbeit && w.typ === 'G' && sperren.includes(w.datum)) {
-                    const ev = (resEvents.data || []).find(e => e.datum === w.datum);
+                    const ev = wuenscheSperrenEvents.find(e => e.datum === w.datum);
                     hinweis = `<span class="badge badge-sperre">⚠️ Sperre: ${ev ? ev.titel : 'Extra-Bedarf'}</span>`;
                     rowStyle = 'class="row-sperre"';
                 }
@@ -1087,6 +1215,7 @@
             });
 
             html += `</tbody></table>`;
+            if (sichtbar === 0) html = '<div class="empty-state">Keine Treffer für die aktuelle Suche.</div>';
             container.innerHTML = html;
         }
 
@@ -1336,10 +1465,18 @@
             else wrap.classList.remove('visible');
         }
 
+        let eventsCache = [];
         async function ladeEvents() {
             const { data, error } = await dbClient.from('Besondere_Tage').select('*').order('datum', { ascending: true });
             if (error) return console.error(error);
+            eventsCache = data || [];
+            renderEvents();
+        }
+
+        function renderEvents() {
             const tbody = document.querySelector('#ev-tabelle tbody');
+            const data = eventsCache;
+            const filter = (document.getElementById('ev-filter') ? document.getElementById('ev-filter').value : '').toLowerCase().trim();
             tbody.innerHTML = '';
 
             if (!data || data.length === 0) {
@@ -1347,7 +1484,11 @@
                 return;
             }
 
+            let sichtbar = 0;
             data.forEach(ev => {
+                const katName = kategorieNamen[ev.kategorie] || ev.kategorie;
+                if (filter && !((ev.titel || '') + ' ' + katName).toLowerCase().includes(filter)) return;
+                sichtbar++;
                 let extraTxt = '–';
                 if (ev.kategorie === 'EXTRA') {
                     const teile = [];
@@ -1359,11 +1500,12 @@
                 tbody.innerHTML += `<tr>
                     <td>${formatDatum(ev.datum)}</td>
                     <td>${ev.titel || '–'}</td>
-                    <td>${kategorieNamen[ev.kategorie] || ev.kategorie}</td>
+                    <td>${katName}</td>
                     <td>${extraTxt}</td>
                     <td><button class="btn-delete" onclick="eventLoeschen('${ev.datum}')">Löschen</button></td>
                 </tr>`;
             });
+            if (sichtbar === 0) tbody.innerHTML = '<tr><td colspan="5" class="empty-state">Keine Treffer für die aktuelle Suche.</td></tr>';
         }
 
         async function eventSpeichern() {

@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PEPP — Anmeldung</title>
+        <link rel="manifest" href="manifest.webmanifest">
     <meta name="theme-color" content="#EB7556" />
     <script>
       (function(){
@@ -41,6 +42,13 @@
         #login-msg { margin-top: var(--space-3); }
         .is-hidden { display: none !important; }
     </style>
+
+    <script>
+      // PWA: Service Worker registrieren (Installierbar + Offline-Shell; nur https/localhost)
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+        window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+      }
+    </script>
 </head>
 <body class="has-header">
 

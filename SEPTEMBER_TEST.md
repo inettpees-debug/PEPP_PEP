@@ -30,8 +30,33 @@
 >   Shyftplan verkauft „bis zu 70 % Planungszeit gespart"; PEPP braucht eine
 >   **ehrlich gemessene** Zahl für Cold Mails, Landingpage & Pilot-Pitches).
 >   Siehe neuen Abschnitt „Zeitmessung" unten bei „Was du misst".
-> - Begrifflichkeit: „Chefin" heißt jetzt durchgängig **Geschäftsführung**
+> - Begrifflichkeit: Aus „Chefin" wurde durchgängig **Geschäftsführung**
 >   (App + Landingpage umgestellt; `chefin.html` → `geschaeftsfuehrung.html`).
+
+> 🔄 **UPDATE 27.08.2026** (Market-Learnings umgesetzt — F bis K):
+>
+> **Einmalig nötig:** SQL-Migration ausführen, sonst bleiben Einstellungen &
+>   Benachrichtigungen stumm (App läuft trotzdem mit Defaults weiter):
+>   `supabase/migrations/2026-08-26_einstellungen_benachrichtigungen.sql`
+>   im Supabase Dashboard → SQL Editor.
+>
+> - **Algorithmus-Regeln jetzt GF-konfigurierbar** (Datenverwaltung →
+>   Einstellungen): Überstunden erlauben (+ Puffer), Max. Tage am Stück,
+>   Arbeits-Wünsche bevorzugen, Samstag-Fairness. Wirken ab der nächsten
+>   Generierung. → Für den September-Test: `arbeit_wunsch_bevorzugen` dort
+>   je einmal an/aus statt Code-Edit.
+> - **Überstunden-Pass (Phase 2c)**: füllt offene Schichten bis Wochen-Soll
+>   + Puffer — nur mit Freigabe, nie Minijobber. Standard AUS.
+> - **Unterdeckung im Editor sichtbar**: rote „X offen"-Zeile pro Woche,
+>   Klick zeigt „Wer passt?"-Kandidaten mit Begründungen. Zählt für die
+>   Korrektur-Quote als erspartes Suchen.
+> - **Benachrichtigungen** (Glocke oben rechts): Plan veröffentlicht,
+>   Tausch-/Gleitzeit-Anfrage, genehmigt/abgelehnt, neue Wünsche.
+> - **Mitarbeiter-Sicht**: „Mein Plan" ist jetzt Default-Tab mit Heute-Karte,
+>   Monatssumme + anstehenden Diensten. **Krank-Tage** sind für andere nur
+>   noch als „Abwesend" sichtbar (auch in PDF/Excel).
+> - **PWA**: App ist installierbar („Zum Home-Bildschirm"), Offline-Shell
+>   für schlechtes Netz im Keller-Laden.
 
 ---
 
@@ -125,8 +150,8 @@ Zeitersparnis:         B − A = ___ min  = ___ %
 ### Worum es bei den Zahlen geht
 
 - **0–10 % manuelle Korrektur** → Algorithmus ist bereit. September mit PEPP planen,
-  Chefin sieht nur noch durch. Du kannst Company #2 ernsthaft ansprechen.
-- **10–30 %** → PEPP entlastet stark, Chefin muss aber mitkorrigieren. OK für LOFT-Pilot,
+  Geschäftsführung sieht nur noch durch. Du kannst Company #2 ernsthaft ansprechen.
+- **10–30 %** → PEPP entlastet stark, Geschäftsführung muss aber mitkorrigieren. OK für LOFT-Pilot,
   ehrlich kommunizieren. Verfeinern parallel.
 - **>30 %** → Algorithmus braucht noch Arbeit. September per Hand wie August,
   PEPP als Lern-Datensatz nutzen. Gap D / Bereichs-Planung wahrscheinlich vor Company #2 nötig.
@@ -159,27 +184,27 @@ Zeitersparnis:         B − A = ___ min  = ___ %
 ### Der Pilot-Workflow (ehrlich, klar)
 
 1. **PEPP generiert den September-Entwurf** (Algorithmus, ein Klick).
-2. **Die Chefin sieht den Entwurf durch** und korrigiert im Editor, was nicht passt
+2. **Die Geschäftsführung sieht den Entwurf durch** und korrigiert im Editor, was nicht passt
    (gelb markierte Zellen, echte Uhrzeiten im Dropdown seit dem Editor-Fix).
 3. **Plan veröffentlichen** → Team sieht die Schichten auf dem Handy
    (`persoenlicher_plan.html`).
-4. **Team trägt Wünsche/Tausch** selbst ein → Chefin genehmigt.
+4. **Team trägt Wünsche/Tausch** selbst ein → Geschäftsführung genehmigt.
 
 ### Was du LOFT sagen solltest
 
 - PEPP übernimmt den **Entwurf** — das spart bereits massiv Zeit vs. komplett von Hand.
-- Die Chefin bleibt die **Letztentscheidung** — PEPP schlägt vor, die Chefin entscheidet.
+- Die Geschäftsführung bleibt die **Letztentscheidung** — PEPP schlägt vor, die Geschäftsführung entscheidet.
 - September ist ein **echter Test**: „Wir messen, wie viel Anpassung nötig ist,
   damit PEPP im Oktober/Winter selbstständig wird."
 - **Pilot, kein fertiges Produkt** — offen kommunizieren builds Vertrauen.
 
-### Was die Chefin wissen muss
+### Was die Geschäftsführung wissen muss
 
 - Der **„✨ Plan generieren"-Button** ist der Startpunkt.
 - **Gelbe Zellen** im Editor = Änderungen, die noch nicht veröffentlicht sind.
 - **💾 Plan veröffentlichen** macht es team-sichtbar.
 - **Understraffung-Warnung** (neu): „⚠️ Tag X unbesetzt" bedeutet: PEPP konnte keine
-  passende Person finden — Chefin muss manuell eintragen oder akzeptieren, dass die
+  passende Person finden — Geschäftsführung muss manuell eintragen oder akzeptieren, dass die
   Schicht offen bleibt.
 - **Genehmigungs-Kachel** im neuen Dashboard: Tauschanfragen landen dort.
 
@@ -209,5 +234,5 @@ Zeitersparnis:         B − A = ___ min  = ___ %
 - [ ] Entwurf im Editor durchsehen, geänderte Zellen zählen → %-Quote
 - [ ] NEU: Zeitmessung (A = PEPP-Workflow in min, B = Hand-Planung zum Vergleich)
 - [ ] Korrigieren, veröffentlichen
-- [ ] Chefin + Team briefen (Pilot-Workflow)
+- [ ] Geschäftsführung + Team briefen (Pilot-Workflow)
 - [ ] Messergebnisse dokumentieren und zurückbringen → nächste Phasen priorisieren
