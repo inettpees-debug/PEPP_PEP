@@ -189,6 +189,9 @@
         };
         const EDITOR_FARBEN = { "VOLL": "#e6f7ff", "SAMSTAG": "#fffbe6", "SAMSTAG_KURZ": "#ffe8cc", "NACHMITTAG": "#f6ffed", "FLEXIBEL": "#f9f0ff", "NOTFALL": "#fff0f6", "SONDER": "#ece8e5", "FEIERTAG": "#ffccc7", "URLAUB": "#d4edda", "KRANK": "#f8d7da", "GLEITZEIT": "#e2d9f3" };
         const EDITOR_STUNDEN = { "VOLL": 8.0, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "NACHMITTAG": 5.5, "FLEXIBEL": 5.0, "NOTFALL": 5.0, "URLAUB": 8.0, "KRANK": 8.0, "FEIERTAG": 8.0, "GLEITZEIT": 0, "SONDER": 0 };
+        // Aktuell gültige Bedarfsmatrix: Default = PEPP-Standard; wird durch die
+        // Mandant-Einstellungen (Onboarding-Wizard „Dein Laden") überschrieben.
+        let aktiveBedarfMatrix = PEPP_BEDARF_MATRIX;
         // Kontext der letzten Editor-Darstellung (für "Wer passt?"-Kandidaten)
         let editorKontext = null;
 
@@ -212,7 +215,17 @@
         }
 
         // --- AUTHENTIFIZIERUNG ---
-        document.addEventListener("DOMContentLoaded", () => { checkSession(); PEPPnotify.init(); });
+        document.addEventListener("DOMContentLoaded", async () => {
+            checkSession(); PEPPnotify.init();
+            // Bedarfsmatrix des Mandanten früh laden (Editor-Unterdeckung zeigt
+            // sonst den PEPP-Standard, bevor je generiert wurde)
+            try {
+                if (typeof PEPPeinstellungen !== 'undefined' && aktuelleMandantId) {
+                    const e = await PEPPeinstellungen.laden(aktuelleMandantId);
+                    if (e.bedarf_matrix) aktiveBedarfMatrix = e.bedarf_matrix;
+                }
+            } catch (e) { /* Defaults gelten */ }
+        });
 
         async function checkSession() {
             const session = await PEPPauth.sichereSession();            // sonst Redirect zu login.html
@@ -355,7 +368,10 @@
                 console.log(`Merge: ${bestehendeEintraege.length} bestehende Dienstplan-Einträge geladen (geschützte Seeds).`);
             }
 
-            const bedarfMatrix = PEPP_BEDARF_MATRIX; // geteilte Matrix (auch Editor/Kandidaten-Check)
+            if (einstellungen.bedarf_matrix && typeof einstellungen.bedarf_matrix === 'object') {
+                aktiveBedarfMatrix = einstellungen.bedarf_matrix; // Wizard-Matrix dieses Mandanten
+            }
+            const bedarfMatrix = aktiveBedarfMatrix; // geteilte Matrix (Algorithmus + Editor)
             const schichtStunden = { "VOLL": 8.0, "NACHMITTAG": 5.5, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "FLEXIBEL": 5.0, "NOTFALL": 5.0 };
 
             // Schicht-Zeit-Spannen (Minuten seit Mitternacht) für die feine
@@ -1279,7 +1295,7 @@
                     if (!tagPruefen) {
                         html += `<td></td>`; return;
                     }
-                    let bedarf = wt === 0 ? ["VOLL", "VOLL", "NACHMITTAG"] : [...PEPP_BEDARF_MATRIX[wt]];
+                    let bedarf = wt === 0 ? ["VOLL", "VOLL", "NACHMITTAG"] : [...(aktiveBedarfMatrix[wt] || PEPP_BEDARF_MATRIX[wt])];
                     if (ev && ev.kategorie === 'EXTRA') {
                         for (let i = 0; i < (ev.extra_voll || 0); i++) bedarf.push("VOLL");
                         for (let i = 0; i < (ev.extra_nachmittag || 0); i++) bedarf.push("NACHMITTAG");
@@ -1344,7 +1360,7 @@
             // Events fehlen im Kontext? Nein — neu laden wäre asynchron; wir nutzen
             // den Bedarf ohne EXTRA-Events (Kandidaten-Check ist unabhängig vom Bedarf).
             // Stattdessen: prüfe alle relevanten Codes des Wochentags.
-            const codesAmTag = wt === 6 ? ["VOLL", "SAMSTAG", "NACHMITTAG"] : ["VOLL", "NACHMITTAG", "FLEXIBEL"];
+            const codesAmTag = [...new Set((aktiveBedarfMatrix[wt] || PEPP_BEDARF_MATRIX[wt] || ["VOLL"]).filter(c => c !== 'SAMSTAG_KURZ').concat(wt === 6 ? ['SAMSTAG'] : []))];
 
             // KW-Stunden des angezeigten Tages berechnen (Montag der betroffenen Woche)
             const wochenStart = new Date(date); wochenStart.setDate(date.getDate() - ((date.getDay() + 6) % 7));

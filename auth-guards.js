@@ -59,9 +59,21 @@
 
     // Session holen; falls keine → Weiterleitung zu login.html?next=<aktuelle Seite>.
     // Liefert die Session oder null (nach Redirect).
+    // Session MIT Rolle = normal weiter. Session OHNE Rolle = frisch registriert
+    // (Onboarding läuft noch) → in den Einrichtungs-Wizard leiten. Der Wizard
+    // prüft die Rolle gegen und leitet echte GF/DEV zurück ins Portal.
     async function sichereSession() {
         const { data } = await dbClient.auth.getSession();
-        if (data.session) return data.session;
+        if (data.session) {
+            try {
+                const rolle = await rolleBestimmen(data.session);
+                if (!rolle) {
+                    location.href = 'onboarding.html';
+                    return null;
+                }
+            } catch (e) { /* DB-Fehler: Seite normal laden, Login regelt den Rest */ }
+            return data.session;
+        }
         const pfad = location.pathname.split('/').pop() || 'index.html';
         const next = encodeURIComponent(pfad + location.search);
         location.href = `${LOGIN_URL}?next=${next}`;

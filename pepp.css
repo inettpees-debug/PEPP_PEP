@@ -1260,3 +1260,156 @@ tbody tr.row-sperre:hover { background: rgba(220, 53, 69, 0.18); }
 @media (max-width: 640px) {
   .vorlagen-galerie { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* =========================================================
+   ONBOARDING-WIZARD (onboarding.html) — Modernes App-Setup
+   Warm-modern: weiche Karten ohne harte Ränder, große Chips,
+   Stepper, Schalter, sanfte Schritt-Animationen. PEPP-Marke.
+   ========================================================= */
+.onb-shell { max-width: 600px; margin: 0 auto var(--space-12); padding: var(--space-4); }
+
+/* --- Kopf: Logo schwebend, Abmelden dezent --- */
+.onb-kopf { display: flex; justify-content: space-between; align-items: center; padding: var(--space-6) var(--space-4); max-width: 600px; margin: 0 auto; }
+.onb-kopf .logo { height: 34px; width: auto; }
+.onb-abmelden { border: none; background: none; color: var(--color-text-faint, #8a8584); font: inherit; font-size: 0.85rem; cursor: pointer; padding: 8px 10px; border-radius: 10px; }
+.onb-abmelden:hover { color: var(--color-text); background: var(--color-surface-tint); }
+
+/* --- Fortschritt: Punkte + fill --- */
+.onb-progress { display: flex; gap: 5px; margin: var(--space-5) 0 var(--space-4); }
+.onb-seg { flex: 1; height: 5px; border-radius: 999px; background: rgba(43,41,41,0.10); transition: background .35s ease, transform .35s ease; }
+.onb-seg.done { background: var(--color-primary); }
+.onb-seg.aktuell { background: var(--color-primary); opacity: .5; transform: scaleY(1.4); }
+
+/* --- Schritt-Karte: weich, großzügig --- */
+.onb-card {
+  background: var(--color-surface); border: none; border-radius: 24px;
+  padding: var(--space-8) var(--space-7);
+  box-shadow: 0 24px 60px -18px rgba(43,41,41,0.16), 0 2px 8px rgba(43,41,41,0.04);
+  margin-bottom: var(--space-5);
+}
+.onb-card h1 { font-family: 'Fraunces', serif; font-weight: 600; font-size: 1.85rem; line-height: 1.15; letter-spacing: -.01em; margin: 0 0 var(--space-3); color: var(--color-text); }
+.onb-intro { color: var(--color-text-muted); font-size: 1rem; line-height: 1.65; margin: 0 0 var(--space-6); }
+.onb-liste { margin: 0 0 var(--space-5); padding: 0; list-style: none; }
+.onb-liste li { display: flex; align-items: baseline; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--color-border); color: var(--color-text); font-size: .95rem; }
+.onb-liste li:last-child { border-bottom: none; }
+.onb-step.is-hidden { display: none; }
+.onb-step { animation: onb-rein .3s ease; }
+@keyframes onb-rein { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .onb-step { animation: none; } }
+
+/* --- Felder: soft-filled, groß --- */
+.onb-field { margin-bottom: var(--space-5); }
+.onb-field label { display: block; font-weight: 600; font-size: 0.88rem; margin-bottom: 8px; color: var(--color-text); }
+.onb-field input, .onb-field select {
+  width: 100%; box-sizing: border-box; font: inherit; font-size: 1rem; color: var(--color-text);
+  background: var(--color-surface-tint); border: 1.5px solid transparent; border-radius: 14px;
+  padding: 13px 16px; transition: border-color .15s ease, background .15s ease;
+}
+.onb-field input:focus, .onb-field select:focus { outline: none; border-color: var(--color-primary); background: var(--color-surface); }
+.onb-field input::placeholder { color: var(--color-text-faint, #aaa); }
+.onb-pflicht { color: var(--color-primary); }
+.onb-hint { font-weight: 400; font-size: 0.8rem; color: var(--color-text-faint, #8a8584); }
+.onb-hinweis-fest { background: var(--color-surface-tint); border-radius: 14px; padding: var(--space-4); font-size: 0.88rem; line-height: 1.5; }
+.onb-check { display: flex; align-items: center; gap: 10px; font-size: 0.92rem; color: var(--color-text); cursor: pointer; }
+.onb-check input { width: 18px; height: 18px; accent-color: var(--color-primary); }
+
+/* --- Chips: große Pills --- */
+.onb-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.onb-chip {
+  border: 1.5px solid var(--color-border); background: var(--color-surface); color: var(--color-text-muted);
+  border-radius: 999px; padding: 10px 18px; font: inherit; font-weight: 600; font-size: 0.92rem; cursor: pointer;
+  transition: all .15s ease;
+}
+.onb-chip:hover { border-color: var(--color-primary); color: var(--color-primary); }
+.onb-chip.aktiv { background: var(--color-primary); border-color: var(--color-primary); color: #fff; box-shadow: 0 6px 16px rgba(235,117,86,.30); }
+
+/* --- Stepper (− 2 +) für Personenzahlen --- */
+.onb-stepper { display: inline-flex; align-items: center; gap: 0; background: var(--color-surface-tint); border-radius: 999px; padding: 4px; }
+.onb-stepper button {
+  width: 34px; height: 34px; border: none; border-radius: 999px; background: var(--color-surface);
+  font: inherit; font-size: 1.1rem; font-weight: 700; color: var(--color-primary); cursor: pointer;
+  box-shadow: 0 2px 6px rgba(43,41,41,.10); transition: transform .1s ease;
+}
+.onb-stepper button:active { transform: scale(.92); }
+.onb-stepper .onb-stepper-wert { min-width: 34px; text-align: center; font-weight: 700; font-size: 1rem; color: var(--color-text); }
+.onb-tag-zeile { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; padding: var(--space-3) 0; border-bottom: 1px solid var(--color-border); }
+.onb-tag-zeile:last-child { border-bottom: none; }
+.onb-tag-name { font-family: 'Fraunces', serif; font-weight: 600; font-size: 1.05rem; width: 2.4rem; color: var(--color-text); }
+.onb-tag-zeile label { font-size: 0.85rem; color: var(--color-text-muted); display: flex; align-items: center; gap: 10px; }
+
+/* --- Bedarf-Vorschau --- */
+.onb-vorschau { background: linear-gradient(135deg, var(--color-primary-soft, #FFF1EC), var(--color-surface-tint)); border-radius: 18px; padding: var(--space-5); margin-top: var(--space-5); }
+.onb-vorschau-titel { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: var(--color-primary); margin-bottom: var(--space-2); }
+.onb-bedarf-zeile { font-size: 0.9rem; padding: 4px 0; color: var(--color-text); }
+.onb-bedarf-zeile strong { display: inline-block; width: 2.4rem; font-family: 'Fraunces', serif; }
+
+/* --- Team: Quick-Form + Avatare --- */
+.onb-team-form { background: var(--color-surface-tint); border-radius: 18px; padding: var(--space-5); margin-bottom: var(--space-5); }
+.onb-person { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--color-border); }
+.onb-person:last-child { border-bottom: none; }
+.onb-avatar {
+  width: 40px; height: 40px; border-radius: 999px; flex: none;
+  background: var(--color-primary); color: #fff; font-weight: 700; font-size: 1rem;
+  display: flex; align-items: center; justify-content: center;
+}
+.onb-person-inhalt { flex: 1; min-width: 0; }
+.onb-person-inhalt strong { font-size: 0.95rem; color: var(--color-text); }
+.onb-person-inhalt .onb-hint { display: block; margin-top: 2px; }
+.onb-person .btn-delete { border: none; background: none; color: var(--color-text-faint, #aaa); font-size: 1rem; cursor: pointer; padding: 8px; border-radius: 10px; }
+.onb-person .btn-delete:hover { color: var(--color-error); background: var(--color-surface-tint); }
+
+/* --- Feiertage: Schalter-Liste --- */
+.onb-feiertage { max-height: 320px; overflow-y: auto; border: 1.5px solid var(--color-border); border-radius: 18px; padding: var(--space-2); }
+.onb-feiertag { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; font-size: 0.9rem; cursor: pointer; color: var(--color-text); }
+.onb-feiertag:hover { background: var(--color-surface-tint); }
+.onb-feiertag input { appearance: none; width: 40px; height: 22px; border-radius: 999px; background: rgba(43,41,41,.15); position: relative; cursor: pointer; transition: background .2s ease; flex: none; margin: 0; }
+.onb-feiertag input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 999px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .2s ease; }
+.onb-feiertag input:checked { background: var(--color-primary); }
+.onb-feiertag input:checked::after { transform: translateX(18px); }
+.onb-feiertag.gewaehlt .onb-feiertag-name { font-weight: 600; }
+.onb-feiertag .onb-hint { margin-left: auto; }
+
+/* --- Zusammenfassung: elegante Zeilen statt Boxen --- */
+.onb-zusi { display: flex; gap: 16px; padding: var(--space-4) 0; border-bottom: 1px solid var(--color-border); align-items: flex-start; }
+.onb-zusi:last-of-type { border-bottom: none; }
+.onb-zusi-icon { font-size: 1.5rem; width: 44px; height: 44px; flex: none; background: var(--color-surface-tint); border-radius: 14px; display: flex; align-items: center; justify-content: center; }
+.onb-zusi h2 { font-family: 'Fraunces', serif; font-size: 1rem; margin: 0 0 4px; color: var(--color-text); }
+.onb-zusi p { margin: 0; font-size: 0.92rem; line-height: 1.55; color: var(--color-text-muted); }
+.onb-zusi p strong { color: var(--color-text); }
+
+/* --- Navigation: große Pills --- */
+.onb-nav { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); margin-top: var(--space-4); }
+.onb-nav #ob-weiter {
+  border: none; border-radius: 999px; padding: 15px 34px; font: inherit; font-weight: 700; font-size: 0.95rem;
+  background: var(--color-primary); color: #fff; cursor: pointer;
+  box-shadow: 0 10px 24px rgba(235,117,86,.35); transition: transform .12s ease, box-shadow .12s ease;
+}
+.onb-nav #ob-weiter:hover { transform: translateY(-1px); box-shadow: 0 14px 30px rgba(235,117,86,.42); }
+.onb-nav #ob-weiter:active { transform: translateY(0); }
+.onb-nav #ob-weiter:disabled { opacity: .6; }
+.onb-nav #ob-zurueck {
+  border: none; background: none; color: var(--color-text-muted); font: inherit; font-weight: 600; font-size: 0.9rem;
+  cursor: pointer; padding: 12px 18px; border-radius: 999px;
+}
+.onb-nav #ob-zurueck:hover { background: var(--color-surface-tint); color: var(--color-text); }
+.onb-schritt-titel { font-size: 0.78rem; font-weight: 600; color: var(--color-text-faint, #8a8584); letter-spacing: 0.06em; text-transform: uppercase; }
+
+/* --- Erfolg --- */
+.onb-erfolg { text-align: center; padding: var(--space-6) 0; }
+.onb-erfolg-emblem {
+  width: 84px; height: 84px; margin: 0 auto var(--space-4); border-radius: 999px;
+  background: var(--color-primary); color: #fff; font-size: 2.4rem;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 16px 40px rgba(235,117,86,.40);
+  animation: onb-pop .5s cubic-bezier(.2,1.4,.4,1);
+}
+@keyframes onb-pop { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.onb-erfolg-liste { text-align: left; display: inline-block; margin: var(--space-4) 0; }
+.onb-erfolg-liste li { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; color: var(--color-text); font-size: .95rem; list-style: none; }
+
+@media (max-width: 600px) {
+  .onb-card { padding: var(--space-6) var(--space-5); border-radius: 20px; }
+  .onb-nav { flex-wrap: wrap; }
+  .onb-schritt-titel { order: 3; width: 100%; text-align: center; }
+  .onb-card h1 { font-size: 1.55rem; }
+}

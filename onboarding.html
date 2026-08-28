@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PEPP — Firma einrichten</title>
+    <link rel="manifest" href="manifest.webmanifest">
+    <meta name="theme-color" content="#EB7556" />
+    <script>
+      (function(){
+        var t = localStorage.getItem('pepp-theme');
+        if (t === 'dark') document.documentElement.setAttribute('data-theme','dark');
+      })();
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="pepp.css" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23EB7556' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z'/%3E%3C/svg%3E" />
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="supabase-init.js"></script>
+    <script src="auth-guards.js"></script>
+    <script src="brand.js"></script>
+    <script src="feiertage.js"></script>
+
+    <script>
+      // PWA: Service Worker registrieren
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+        window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+      }
+    </script>
+</head>
+<body>
+
+    <div class="onb-kopf">
+        <img class="logo" src="logo.webp" alt="PEPP" loading="eager" decoding="async">
+        <button class="onb-abmelden" onclick="PEPPauth.abmelden()">Abmelden</button>
+    </div>
+
+    <main class="onb-shell">
+        <div id="onb-lade" class="onb-card" style="text-align:center; padding: var(--space-8);">
+            <p class="lade-text">Prüfe Konto … ⏳</p>
+        </div>
+
+        <!-- ============ WIZARD (sichtbar nach Guard) ============ -->
+        <div id="onb-app" style="display:none;">
+            <div class="onb-progress" id="onb-progress"></div>
+
+            <!-- Schritt 0: Willkommen -->
+            <section class="onb-card onb-step" data-step="0">
+                <h1>Willkommen bei PEPP! 👋</h1>
+                <p class="onb-intro" id="onb-begruessung">Schön, dass Du da bist. In den nächsten 5–7 Minuten richten wir Deine Firma ein — mit ein paar einfachen Fragen:</p>
+                <ul class="onb-liste">
+                    <li><strong>Deine Firma</strong> — Name, Filialen, Bundesland</li>
+                    <li><strong>Dein Laden</strong> — wann offen, wie viele Leute gebraucht werden</li>
+                    <li><strong>Dein Team</strong> — wer arbeitet mit (Einladungen inklusive)</li>
+                    <li><strong>Feiertage &amp; Design</strong> — automatisch vorgeschlagen</li>
+                </ul>
+                <p class="onb-intro">Danach kennt PEPP Deinen Betrieb — und schreibt den ersten Dienstplan fast von allein. Alles lässt sich später ändern.</p>
+                <button style="width:100%; border:none; border-radius:999px; padding:16px; font:inherit; font-weight:700; font-size:1rem; background:var(--color-primary); color:#fff; cursor:pointer; box-shadow:0 10px 24px rgba(235,117,86,.35);" onclick="schrittWechsel(1)">Los geht's →</button>
+            </section>
+
+            <!-- Schritt 1: Firma -->
+            <section class="onb-card onb-step is-hidden" data-step="1">
+                <h1>Deine Firma</h1>
+                <div class="onb-field">
+                    <label for="ob-firma">Wie heißt Deine Firma? <span class="onb-pflicht">*</span></label>
+                    <input type="text" id="ob-firma" placeholder="z. B. Blumen Weber" oninput="speichereDraft()">
+                </div>
+                <div class="onb-field">
+                    <label for="ob-filialen">Filialen <span class="onb-hint">(kommagetrennt — bei einer Filiale einfach leer lassen)</span></label>
+                    <input type="text" id="ob-filialen" placeholder="Hauptstraße, Filiale Nord" oninput="speichereDraft()">
+                </div>
+                <div class="onb-field">
+                    <label for="ob-land">Bundesland <span class="onb-hint">(für Feiertage und den Plan)</span></label>
+                    <select id="ob-land" onchange="landGeaendert()"></select>
+                </div>
+                <p class="onb-hinweis-fest">Angemeldet als <strong id="ob-email"></strong> — diese Adresse wird die Geschäftsführung.</p>
+            </section>
+
+            <!-- Schritt 2: Der Laden -->
+            <section class="onb-card onb-step is-hidden" data-step="2">
+                <h1>Dein Laden</h1>
+                <p class="onb-intro">An welchen Tagen habt Ihr geöffnet — und wie viele Personen braucht es gleichzeitig? PEPP leitet daraus die Schichten ab.</p>
+                <div class="onb-field">
+                    <label>Offene Tage</label>
+                    <div class="onb-chips" id="ob-tage-chips"></div>
+                </div>
+                <div id="ob-tag-zeilen"></div>
+                <div class="onb-vorschau" id="ob-bedarf-vorschau"></div>
+            </section>
+
+            <!-- Schritt 3: Team -->
+            <section class="onb-card onb-step is-hidden" data-step="3">
+                <h1>Dein Team</h1>
+                <p class="onb-intro">Wer arbeitet mit? Mit E-Mail-Adresse bekommt die Person direkt eine Einladung. Du kannst auch Dich selbst eintragen — und alles später ergänzen.</p>
+
+                <div class="onb-team-form">
+                    <div class="onb-field">
+                        <label for="ob-ma-name">Name <span class="onb-pflicht">*</span></label>
+                        <input type="text" id="ob-ma-name" placeholder="Vor- und Nachname">
+                    </div>
+                    <div class="onb-field">
+                        <label for="ob-ma-email">E-Mail <span class="onb-hint">(optional — für die Einladung)</span></label>
+                        <input type="email" id="ob-ma-email" placeholder="name@firma.de">
+                    </div>
+                    <div class="onb-field">
+                        <label for="ob-ma-typ">Typ</label>
+                        <select id="ob-ma-typ" onchange="typGeaendert()">
+                            <option value="vollzeit">Vollzeit</option>
+                            <option value="teilzeit" selected>Teilzeit</option>
+                            <option value="minijob">Minijobber:in</option>
+                            <option value="samstag">Samstagshilfe</option>
+                            <option value="springer">Springer:in (springt überall ein)</option>
+                        </select>
+                    </div>
+                    <div class="onb-field">
+                        <label for="ob-ma-stunden">Stunden pro Woche</label>
+                        <input type="number" id="ob-ma-stunden" min="0" max="48" step="0.5" value="20">
+                    </div>
+                    <div class="onb-field">
+                        <label>Typische Tage</label>
+                        <div class="onb-chips" id="ob-ma-tage"></div>
+                    </div>
+                    <label class="onb-check"><input type="checkbox" id="ob-ma-ueber" checked> darf Überstunden machen</label>
+                    <button class="btn-ghost" style="width:auto;" onclick="teamHinzufuegen()">➕ Person hinzufügen</button>
+                </div>
+                <div id="ob-team-liste"></div>
+            </section>
+
+            <!-- Schritt 4: Feiertage -->
+            <section class="onb-card onb-step is-hidden" data-step="4">
+                <h1>Feiertage &amp; besondere Tage</h1>
+                <p class="onb-intro" id="ob-feiertag-intro"></p>
+                <div id="ob-feiertage-liste" class="onb-feiertage"></div>
+                <div class="onb-field" style="margin-top: var(--space-4);">
+                    <label>Eigene Tage ergänzen <span class="onb-hint">(z. B. verkaufsoffener Sonntag, Inventur)</span></label>
+                    <div style="display:flex; gap: var(--space-2); flex-wrap:wrap;">
+                        <input type="date" id="ob-eig-datum" style="flex:1; min-width:130px;">
+                        <input type="text" id="ob-eig-titel" placeholder="Titel" style="flex:1; min-width:120px;">
+                        <select id="ob-eig-kat" style="width:auto;">
+                            <option value="GESCHLOSSEN">Geschlossen</option>
+                            <option value="OFFEN_SO">Sonntag offen</option>
+                            <option value="INFO">Info</option>
+                        </select>
+                        <button style="width:auto;" onclick="eigenerTagHinzu()">➕</button>
+                    </div>
+                    <div id="ob-eigene-liste"></div>
+                </div>
+            </section>
+
+            <!-- Schritt 5: Design -->
+            <section class="onb-card onb-step is-hidden" data-step="5">
+                <h1>Dein Design</h1>
+                <p class="onb-intro">Wie soll PEPP für Dein Team aussehen? (Feinjustierung später jederzeit möglich.)</p>
+                <div id="ob-vorlagen" class="vorlagen-galerie"></div>
+            </section>
+
+            <!-- Schritt 6: Zusammenfassung -->
+            <section class="onb-card onb-step is-hidden" data-step="6">
+                <h1>Stimmt alles so? 🚀</h1>
+                <div id="ob-zusammenfassung"></div>
+                <div id="ob-ergebnis" class="status-msg"></div>
+            </section>
+
+            <!-- Erfolg -->
+            <section class="onb-card onb-step is-hidden" data-step="7">
+                <div class="onb-erfolg">
+                    <div class="onb-erfolg-emblem">🎉</div>
+                    <h1>Deine Firma ist eingerichtet!</h1>
+                    <p class="onb-intro" id="ob-erfolg-details"></p>
+                    <ul class="onb-erfolg-liste" id="ob-erfolg-liste"></ul>
+                    <button style="border:none; border-radius:999px; padding:16px 40px; font:inherit; font-weight:700; font-size:1rem; background:var(--color-primary); color:#fff; cursor:pointer; box-shadow:0 10px 24px rgba(235,117,86,.35);" onclick="location.href='index.html'">Weiter zum Portal →</button>
+                </div>
+            </section>
+
+            <!-- Navigation -->
+            <div class="onb-nav" id="onb-nav">
+                <button class="btn-ghost" id="ob-zurueck" onclick="schrittWechsel(-1)">← Zurück</button>
+                <span class="onb-schritt-titel" id="ob-schritt-titel"></span>
+                <button id="ob-weiter" onclick="schrittWechsel(1)">Weiter →</button>
+            </div>
+        </div>
+    </main>
+
+    <script>
+    (function () {
+        'use strict';
+
+        // ================= Zustand =================
+        const TAGE = [
+            { nr: 1, kurz: 'Mo', name: 'Montag' }, { nr: 2, kurz: 'Di', name: 'Dienstag' },
+            { nr: 3, kurz: 'Mi', name: 'Mittwoch' }, { nr: 4, kurz: 'Do', name: 'Donnerstag' },
+            { nr: 5, kurz: 'Fr', name: 'Freitag' }, { nr: 6, kurz: 'Sa', name: 'Samstag' },
+            { nr: 0, kurz: 'So', name: 'Sonntag' }
+        ];
+        const TYPEN = {
+            vollzeit: { label: 'Vollzeit', stunden: 40, tage: [1, 2, 3, 4, 5], ueber: true },
+            teilzeit: { label: 'Teilzeit', stunden: 20, tage: [1, 2, 3, 4, 5], ueber: true },
+            minijob:  { label: 'Minijobber:in', stunden: 10, tage: [3, 6], ueber: false },
+            samstag:  { label: 'Samstagshilfe', stunden: 6, tage: [6], ueber: false },
+            springer: { label: 'Springer:in', stunden: 0, tage: [], ueber: true }
+        };
+        const DEFAULT_TAGE = {
+            1: { offen: true, vm: 2, nm: 2 }, 2: { offen: true, vm: 2, nm: 2 },
+            3: { offen: true, vm: 2, nm: 2 }, 4: { offen: true, vm: 2, nm: 2 },
+            5: { offen: true, vm: 2, nm: 2 }, 6: { offen: true, vm: 2, nm: 1 },
+            0: { offen: false, vm: 0, nm: 0 }
+        };
+        const DRAFT_KEY = 'pepp-onboarding-draft';
+        let W = null;        // Wizard-Zustand
+        let sessionEmail = '';
+        let maxSchritt = 0;  // höchster erlaubter Schritt (0-6); 7 = Erfolg
+
+        function frischerZustand() {
+            return {
+                step: 0, firma: '', filialen: '', land: 'RP', vorlage: 'pepp-basics',
+                tage: JSON.parse(JSON.stringify(DEFAULT_TAGE)),
+                team: [], feiertageAuswahl: null, eigeneTage: []
+            };
+        }
+
+        function speichereDraft() {
+            if (!W) return;
+            liesFormularInZustand();
+            try { localStorage.setItem(DRAFT_KEY, JSON.stringify(W)); } catch (e) { /* ignore */ }
+        }
+        function liesFormularInZustand() {
+            if (!W) return;
+            W.firma = (document.getElementById('ob-firma') || {}).value ?? W.firma;
+            W.filialen = (document.getElementById('ob-filialen') || {}).value ?? W.filialen;
+            // tage/stteam werden bei Interaktion direkt in W geschrieben
+        }
+
+        // ================= Guard =================
+        document.addEventListener('DOMContentLoaded', async () => {
+            const { data } = await dbClient.auth.getSession();
+            if (!data.session) { location.href = 'login.html'; return; }
+            sessionEmail = data.session.user.email || '';
+            let rolle = null;
+            try { rolle = await PEPPauth.rolleBestimmen(data.session); } catch (e) { rolle = null; }
+            if (rolle) { location.href = 'index.html'; return; } // schon verknüpft → kein Onboarding nötig
+
+            // Zustand: Draft wiederherstellen oder frisch
+            try {
+                const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
+                W = (d && d.tage) ? d : frischerZustand();
+            } catch (e) { W = frischerZustand(); }
+
+            // Begrüßung mit Namen aus der Registrierung
+            const name = localStorage.getItem('pepp-onboarding-name') || '';
+            if (name) document.getElementById('onb-begruessung').innerText =
+                `Hallo, ${name.split(' ')[0]}! In den nächsten 5–7 Minuten richten wir Deine Firma ein — mit ein paar einfachen Fragen:`;
+
+            document.getElementById('onb-lade').style.display = 'none';
+            document.getElementById('onb-app').style.display = 'block';
+
+            initFirma();
+            initTage();
+            initTeam();
+            initFeiertage();
+            initVorlagen();
+            schrittAnzeigen(W.step || 0);
+        });
+
+        // ================= Schritt-Navigation =================
+        function schrittAnzeigen(nr) {
+            W.step = nr;
+            document.querySelectorAll('.onb-step').forEach(s => {
+                s.classList.toggle('is-hidden', Number(s.dataset.step) !== nr);
+            });
+            // Fortschrittsbalken
+            const p = document.getElementById('onb-progress');
+            const namen = ['Start', 'Firma', 'Laden', 'Team', 'Feiertage', 'Design', 'Los geht\'s'];
+            p.innerHTML = namen.map((n, i) =>
+                `<div class="onb-seg ${i < nr ? 'done' : ''} ${i === nr ? 'aktuell' : ''}" title="${n}"></div>`
+            ).join('');
+            // Nav-Buttons
+            document.getElementById('ob-zurueck').style.visibility = (nr === 0 || nr === 7) ? 'hidden' : 'visible';
+            document.getElementById('ob-weiter').style.display = (nr === 6 || nr === 7) ? 'none' : 'inline-block';
+            document.getElementById('ob-weiter').innerText = nr === 5 ? 'Zur Zusammenfassung →' : 'Weiter →';
+            if (nr === 6) { document.getElementById('ob-weiter').style.display = 'none'; }
+            document.getElementById('ob-schritt-titel').innerText = (nr === 7) ? '' : `Schritt ${nr} von 6`;
+            if (nr === 6) renderZusammenfassung();
+            try { localStorage.setItem(DRAFT_KEY, JSON.stringify(W)); } catch (e) { /* ignore */ }
+        }
+        // Global erreichbar für onclick
+        window.schrittWechsel = function (delta) {
+            const ziel = (W.step || 0) + delta;
+            if (ziel < 0 || ziel > 6) return;
+            if (delta > 0 && !validiereSchritt(W.step)) return;
+            schrittAnzeigen(ziel);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        };
+
+        function validiereSchritt(nr) {
+            if (nr === 1) {
+                if (!(W.firma || '').trim()) { zeigeFehler('Bitte gib einen Firmennamen ein.'); return false; }
+            }
+            if (nr === 2) {
+                const offen = TAGE.filter(t => W.tage[t.nr] && W.tage[t.nr].offen);
+                if (offen.length === 0) { zeigeFehler('Mindestens ein Tag muss geöffnet sein.'); return false; }
+            }
+            if (nr === 3) {
+                const namen = W.team.map(m => (m.name || '').trim());
+                if (namen.some(n => !n)) { zeigeFehler('Jede Person braucht einen Namen.'); return false; }
+            }
+            return true;
+        }
+        function zeigeFehler(txt) {
+            const el = document.getElementById('ob-ergebnis');
+            // Fehlermeldung temporär unter die Navigation setzen ist unschön → im Schritt zeigen
+            const card = document.querySelector(`.onb-step[data-step="${W.step}"]`) || el;
+            let box = card.querySelector('.onb-fehler');
+            if (!box) { box = document.createElement('div'); box.className = 'status-msg error onb-fehler'; card.appendChild(box); }
+            box.innerText = txt;
+            box.classList.add('show');
+            setTimeout(() => { box.classList.remove('show'); box.innerText = ''; }, 3500);
+        }
+
+        // ================= Schritt 1: Firma =================
+        function initFirma() {
+            const sel = document.getElementById('ob-land');
+            sel.innerHTML = PEPPfeiertage.LAENDER.map(l => `<option value="${l.code}" ${l.code === W.land ? 'selected' : ''}>${l.name}</option>`).join('');
+            document.getElementById('ob-email').innerText = sessionEmail;
+            document.getElementById('ob-firma').value = W.firma || '';
+            document.getElementById('ob-filialen').value = W.filialen || '';
+            document.getElementById('ob-firma').addEventListener('input', () => { W.firma = document.getElementById('ob-firma').value; speichereDraft(); });
+            document.getElementById('ob-filialen').addEventListener('input', () => { W.filialen = document.getElementById('ob-filialen').value; speichereDraft(); });
+        }
+        window.landGeaendert = function () {
+            W.land = document.getElementById('ob-land').value;
+            W.feiertageAuswahl = null; // Feiertage neu berechnen
+            speichereDraft();
+            initFeiertage();
+        };
+
+        // ================= Schritt 2: Laden =================
+        function initTage() {
+            const chips = document.getElementById('ob-tage-chips');
+            chips.innerHTML = TAGE.map(t =>
+                `<button type="button" class="onb-chip ${W.tage[t.nr].offen ? 'aktiv' : ''}" data-tag="${t.nr}" onclick="tagToggle(${t.nr})">${t.kurz}</button>`
+            ).join('');
+            renderTagZeilen();
+        }
+        window.tagToggle = function (nr) {
+            W.tage[nr].offen = !W.tage[nr].offen;
+            const chip = document.querySelector(`.onb-chip[data-tag="${nr}"]`);
+            if (chip) chip.classList.toggle('aktiv', W.tage[nr].offen);
+            renderTagZeilen();
+            speichereDraft();
+        };
+        window.tageWert = function (nr, feld, wert) {
+            W.tage[nr][feld] = Math.max(0, Math.min(9, parseInt(wert) || 0));
+            renderTagZeilen();
+            speichereDraft();
+        };
+        window.tageSchritt = function (nr, feld, delta) {
+            tageWert(nr, feld, (W.tage[nr][feld] || 0) + delta);
+        };
+        function renderTagZeilen() {
+            const c = document.getElementById('ob-tag-zeilen');
+            c.innerHTML = TAGE.filter(t => W.tage[t.nr].offen).map(t => `
+                <div class="onb-tag-zeile">
+                    <span class="onb-tag-name">${t.kurz}</span>
+                    <label>morgens / mittags
+                        <span class="onb-stepper">
+                            <button type="button" onclick="tageSchritt(${t.nr}, 'vm', -1)" aria-label="weniger">−</button>
+                            <span class="onb-stepper-wert">${W.tage[t.nr].vm}</span>
+                            <button type="button" onclick="tageSchritt(${t.nr}, 'vm', 1)" aria-label="mehr">+</button>
+                        </span>
+                    </label>
+                    <label>nachmittags
+                        <span class="onb-stepper">
+                            <button type="button" onclick="tageSchritt(${t.nr}, 'nm', -1)" aria-label="weniger">−</button>
+                            <span class="onb-stepper-wert">${W.tage[t.nr].nm}</span>
+                            <button type="button" onclick="tageSchritt(${t.nr}, 'nm', 1)" aria-label="mehr">+</button>
+                        </span>
+                    </label>
+                </div>
+            `).join('');
+            renderBedarfVorschau();
+        }
+        // Bedarf aus Antworten ableiten (wie die Standardmatrix bei 2/2 Mo-Fr, 2/1 Sa)
+        function bedarfFuerTag(nr, vm, nm) {
+            const codes = [];
+            const vollCode = nr === 6 ? 'SAMSTAG' : 'VOLL';
+            for (let i = 0; i < vm; i++) codes.push(vollCode);
+            for (let i = 0; i < nm; i++) codes.push(i === 0 ? 'NACHMITTAG' : 'FLEXIBEL');
+            return codes;
+        }
+        function renderBedarfVorschau() {
+            const el = document.getElementById('ob-bedarf-vorschau');
+            const zeilen = TAGE.filter(t => W.tage[t.nr].offen).map(t => {
+                const codes = bedarfFuerTag(t.nr, W.tage[t.nr].vm, W.tage[t.nr].nm);
+                const zaehl = {};
+                codes.forEach(c => zaehl[c] = (zaehl[c] || 0) + 1);
+                const txt = Object.entries(zaehl).map(([c, n]) => `${n}× ${c === 'VOLL' ? 'Vollzeit' : c === 'SAMSTAG' ? 'Samstag' : c === 'NACHMITTAG' ? 'Nachmittag' : 'Flexibel'}`).join(' + ');
+                return `<div class="onb-bedarf-zeile"><strong>${t.kurz}</strong> ${txt || '—'}</div>`;
+            }).join('');
+            el.innerHTML = `<div class="onb-vorschau-titel">Daraus plant PEPP:</div>${zeilen}`;
+        }
+
+        // ================= Schritt 3: Team =================
+        function initTeam() {
+            const c = document.getElementById('ob-ma-tage');
+            c.innerHTML = TAGE.filter(t => t.nr !== 0).map(t =>
+                `<button type="button" class="onb-chip onb-ma-tag aktiv" data-tag="${t.nr}" onclick="this.classList.toggle('aktiv')">${t.kurz}</button>`
+            ).join('');
+            typGeaendert();
+            renderTeamListe();
+            // Namen aus Registrierung vorbefüllen (GF arbeitet oft selbst mit)
+            if (!document.getElementById('ob-ma-name').value) {
+                document.getElementById('ob-ma-name').value = localStorage.getItem('pepp-onboarding-name') || '';
+            }
+        }
+        window.typGeaendert = function () {
+            const typ = document.getElementById('ob-ma-typ').value;
+            document.getElementById('ob-ma-stunden').value = TYPEN[typ].stunden;
+            document.getElementById('ob-ma-ueber').checked = TYPEN[typ].ueber;
+            document.querySelectorAll('#ob-ma-tage .onb-ma-tag').forEach(ch => {
+                ch.classList.toggle('aktiv', TYPEN[typ].tage.includes(Number(ch.dataset.tag)));
+            });
+        };
+        window.teamHinzufuegen = function () {
+            const name = (document.getElementById('ob-ma-name').value || '').trim();
+            if (!name) return zeigeFehler('Bitte zuerst einen Namen eingeben.');
+            const email = (document.getElementById('ob-ma-email').value || '').trim();
+            if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return zeigeFehler('Die E-Mail-Adresse sieht nicht gültig aus.');
+            const typ = document.getElementById('ob-ma-typ').value;
+            const tage = [...document.querySelectorAll('#ob-ma-tage .onb-ma-tag.aktiv')].map(ch => Number(ch.dataset.tag));
+            if (typ !== 'springer' && tage.length === 0) return zeigeFehler('Bitte mindestens einen typischen Tag wählen.');
+            W.team.push({
+                name, email: email || null, typ,
+                stunden: parseFloat(document.getElementById('ob-ma-stunden').value) || 0,
+                tage, ueberstunden: document.getElementById('ob-ma-ueber').checked
+            });
+            document.getElementById('ob-ma-name').value = '';
+            document.getElementById('ob-ma-email').value = '';
+            renderTeamListe();
+            speichereDraft();
+        };
+        window.teamEntfernen = function (i) { W.team.splice(i, 1); renderTeamListe(); speichereDraft(); };
+        function typKurz(typ) { return TYPEN[typ] ? TYPEN[typ].label : typ; }
+        function renderTeamListe() {
+            const c = document.getElementById('ob-team-liste');
+            if (!W.team.length) { c.innerHTML = '<p class="onb-hint">Noch niemand eingetragen — geht auch, Du kannst Dein Team jederzeit ergänzen.</p>'; return; }
+            c.innerHTML = W.team.map((m, i) => {
+                const tageTxt = m.typ === 'springer' ? 'springt überall ein' : m.tage.map(nr => TAGE.find(t => t.nr === nr).kurz).join(', ');
+                const initial = (m.name.trim()[0] || '?').toUpperCase();
+                return `<div class="onb-person">
+                    <span class="onb-avatar">${initial}</span>
+                    <div class="onb-person-inhalt">
+                        <strong>${m.name}</strong>
+                        <span class="onb-hint">${typKurz(m.typ)} · ${m.stunden} h/Woche · ${tageTxt}${m.email ? ' · ✉ Einladung' : ''}</span>
+                    </div>
+                    <button class="btn-delete" onclick="teamEntfernen(${i})" aria-label="entfernen">✕</button>
+                </div>`;
+            }).join('');
+        }
+
+        // ================= Schritt 4: Feiertage =================
+        function initFeiertage() {
+            const jahr1 = new Date().getFullYear(), jahr2 = jahr1 + 1;
+            if (!W.feiertageAuswahl) {
+                W.feiertageAuswahl = {};
+                PEPPfeiertage.alle(W.land, [jahr1, jahr2]).forEach(f => { W.feiertageAuswahl[f.datum] = f.name; });
+            }
+            const alle = PEPPfeiertage.alle(W.land, [jahr1, jahr2]);
+            const selCount = Object.keys(W.feiertageAuswahl).length;
+            document.getElementById('ob-feiertag-intro').innerText =
+                `Für ${PEPPfeiertage.LAENDER.find(l => l.code === W.land).name} gelten ${alle.length} gesetzliche Feiertage (${jahr1}–${jahr2}). Abwählen, wenn der Laden an einem davon geöffnet hat.`;
+            const liste = document.getElementById('ob-feiertage-liste');
+            liste.innerHTML = alle.map(f => {
+                const d = new Date(f.datum + 'T12:00:00');
+                const de = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`;
+                const checked = W.feiertageAuswahl[f.datum] ? 'checked' : '';
+                return `<label class="onb-feiertag ${checked ? 'gewaehlt' : ''}">
+                    <input type="checkbox" ${checked} onchange="feiertagToggle('${f.datum}', this.checked, this)">
+                    <span>${de}</span> <span class="onb-feiertag-name">${f.name}</span>
+                    <span class="onb-hint">${checked ? 'geschlossen' : 'geöffnet'}</span>
+                </label>`;
+            }).join('');
+            renderEigene();
+        }
+        window.feiertagToggle = function (datum, an, input) {
+            if (an) { const f = PEPPfeiertage.alle(W.land, [new Date().getFullYear(), new Date().getFullYear() + 1]).find(x => x.datum === datum); W.feiertageAuswahl[datum] = f ? f.name : datum; }
+            else delete W.feiertageAuswahl[datum];
+            const zeile = input.closest('.onb-feiertag');
+            zeile.classList.toggle('gewaehlt', an);
+            const hint = zeile.querySelector('.onb-hint');
+            if (hint) hint.innerText = an ? 'geschlossen' : 'geöffnet';
+            speichereDraft();
+        };
+        window.eigenerTagHinzu = function () {
+            const datum = document.getElementById('ob-eig-datum').value;
+            const titel = (document.getElementById('ob-eig-titel').value || '').trim() || 'Eigener Tag';
+            const kat = document.getElementById('ob-eig-kat').value;
+            if (!datum) return zeigeFehler('Bitte ein Datum wählen.');
+            if (W.eigeneTage.some(t => t.datum === datum)) return zeigeFehler('Dieser Tag ist schon dabei.');
+            W.eigeneTage.push({ datum, titel, kategorie: kat });
+            document.getElementById('ob-eig-datum').value = '';
+            document.getElementById('ob-eig-titel').value = '';
+            renderEigene();
+            speichereDraft();
+        };
+        window.eigenerTagWeg = function (datum) { W.eigeneTage = W.eigeneTage.filter(t => t.datum !== datum); renderEigene(); speichereDraft(); };
+        function renderEigene() {
+            const c = document.getElementById('ob-eigene-liste');
+            if (!W.eigeneTage.length) { c.innerHTML = ''; return; }
+            const katNamen = { GESCHLOSSEN: 'Geschlossen', OFFEN_SO: 'Sonntag offen', INFO: 'Info' };
+            c.innerHTML = W.eigeneTage.map(t => `<div class="onb-person">
+                <div><strong>${t.datum.split('-').reverse().join('.')}</strong> — ${t.titel} <span class="onb-hint">· ${katNamen[t.kategorie] || t.kategorie}</span></div>
+                <button class="btn-delete" onclick="eigenerTagWeg('${t.datum}')">✕</button>
+            </div>`).join('');
+        }
+
+        // ================= Schritt 5: Design =================
+        function initVorlagen() {
+            const c = document.getElementById('ob-vorlagen');
+            c.innerHTML = PEPPbrand.VORLAGEN.map(v => `
+                <button type="button" class="vorlage-karte ${v.id === W.vorlage ? 'is-aktiv' : ''}" onclick="vorlageWaehlen('${v.id}')">
+                    <span class="vorlage-farben">
+                        <i style="background:${v.farb_primary}"></i>
+                        <i style="background:${v.farb_arbeit}"></i>
+                        <i style="background:${v.farb_urlaub_krank}"></i>
+                        <i style="background:${v.farb_titelzeile}"></i>
+                        <i style="background:${v.farb_header}"></i>
+                    </span>
+                    <strong>${v.name}</strong>
+                    <small>${v.beschreibung}</small>
+                </button>
+            `).join('');
+        }
+        window.vorlageWaehlen = function (id) {
+            W.vorlage = id;
+            document.querySelectorAll('#ob-vorlagen .vorlage-karte').forEach(k => k.classList.remove('is-aktiv'));
+            const karte = document.querySelector(`#ob-vorlagen .vorlage-karte[onclick*="${id}"]`);
+            if (karte) karte.classList.add('is-aktiv');
+            speichereDraft();
+        };
+
+        // ================= Schritt 6: Zusammenfassung & Absenden =================
+        function renderZusammenfassung() {
+            const offenTage = TAGE.filter(t => W.tage[t.nr].offen);
+            const feeday = Object.keys(W.feiertageAuswahl || {}).length + W.eigeneTage.length;
+            const mitMail = W.team.filter(m => m.email).length;
+            const vorlage = PEPPbrand.VORLAGEN.find(v => v.id === W.vorlage);
+            const maxPers = Math.max(...offenTage.map(t => W.tage[t.nr].vm + W.tage[t.nr].nm), 0);
+            document.getElementById('ob-zusammenfassung').innerHTML = `
+                <div class="onb-zusi">
+                    <span class="onb-zusi-icon">🏢</span>
+                    <div>
+                        <h2>Firma</h2>
+                        <p><strong>${W.firma}</strong> · ${W.filialen ? W.filialen.split(',').map(s => s.trim()).filter(Boolean).length : 1} Filiale(n) · ${PEPPfeiertage.LAENDER.find(l => l.code === W.land).name}<br>
+                        Geschäftsführung: ${sessionEmail}</p>
+                    </div>
+                </div>
+                <div class="onb-zusi">
+                    <span class="onb-zusi-icon">🛍️</span>
+                    <div>
+                        <h2>Laden</h2>
+                        <p>${offenTage.map(t => t.kurz).join(' · ')} geöffnet — je Tag bis zu <strong>${maxPers} Personen</strong> eingeplant</p>
+                    </div>
+                </div>
+                <div class="onb-zusi">
+                    <span class="onb-zusi-icon">👥</span>
+                    <div>
+                        <h2>Team (${W.team.length})</h2>
+                        ${W.team.length ? `<p>${W.team.map(m => m.name).join(', ')}${mitMail ? ` — <strong>${mitMail} Einladung${mitMail > 1 ? 'en' : ''}</strong> per Mail` : ''}</p>` : '<p class="onb-hint">noch niemand — später ergänzen</p>'}
+                    </div>
+                </div>
+                <div class="onb-zusi">
+                    <span class="onb-zusi-icon">📅</span>
+                    <div>
+                        <h2>Feiertage &amp; besondere Tage</h2>
+                        <p><strong>${feeday}</strong> Tage eingetragen (geschlossen oder besonders)</p>
+                    </div>
+                </div>
+                <div class="onb-zusi">
+                    <span class="onb-zusi-icon">🎨</span>
+                    <div>
+                        <h2>Design</h2>
+                        <p>${vorlage ? vorlage.name : W.vorlage}</p>
+                    </div>
+                </div>
+                <button style="width:100%; margin-top: var(--space-5); border:none; border-radius:999px; padding:17px; font:inherit; font-weight:700; font-size:1.02rem; background:var(--color-primary); color:#fff; cursor:pointer; box-shadow:0 12px 28px rgba(235,117,86,.38);" onclick="firmaAnlegen()">🚀 Firma anlegen</button>
+                <p class="onb-hint" style="margin-top: var(--space-3); text-align:center;">Dauert ein paar Sekunden — Du kannst danach direkt loslegen.</p>
+            `;
+        }
+
+        window.firmaAnlegen = async function () {
+            const btns = document.querySelectorAll('#ob-zusammenfassung button');
+            btns.forEach(b => b.disabled = true);
+            const ergebnis = document.getElementById('ob-ergebnis');
+            ergebnis.className = 'status-msg show';
+            ergebnis.innerText = 'Lege Deine Firma an … ⏳';
+
+            // Payload bauen
+            const filialen = (W.filialen || '').split(',').map(s => s.trim()).filter(Boolean);
+            const bedarf_matrix = {};
+            TAGE.forEach(t => {
+                if (W.tage[t.nr].offen) bedarf_matrix[t.nr] = bedarfFuerTag(t.nr, W.tage[t.nr].vm, W.tage[t.nr].nm);
+            });
+            const besondereTage = Object.entries(W.feiertageAuswahl || {})
+                .map(([datum, name]) => ({ datum, titel: name, kategorie: 'GESCHLOSSEN' }))
+                .concat(W.eigeneTage.map(t => ({ datum: t.datum, titel: t.titel, kategorie: t.kategorie })));
+
+            try {
+                const { data, error } = await dbClient.functions.invoke('setup-mandant', {
+                    body: {
+                        self_service: true,
+                        name: W.firma.trim(),
+                        vorlage: W.vorlage,
+                        filialen: filialen.length ? filialen : [W.firma.trim()],
+                        einstellungen: { bedarf_matrix },
+                        mitarbeiter: W.team.map(m => ({
+                            name: m.name, email: m.email, typ: m.typ,
+                            stunden: m.stunden, tage: m.tage, darf_ueberstunden: m.ueberstunden
+                        })),
+                        besondere_tage: besondereTage
+                    }
+                });
+                if (error) {
+                    let msg = 'Fehler beim Anlegen';
+                    try { const j = await error.context.json(); msg = j.error || msg; } catch (e) { msg = error.message || msg; }
+                    throw new Error(msg);
+                }
+                if (data && data.fehler) throw new Error(data.fehler);
+
+                // Erfolg 🎉
+                const punkte = [
+                    `Firma <strong>${data.firma}</strong> angelegt`,
+                    (data.filialen ? `${data.filialen} Filiale(n)` : null),
+                    (data.mitarbeiter ? `${data.mitarbeiter} Team-Mitglieder angelegt` : null),
+                    (data.eingeladen ? `${data.eingeladen} Einladung(en) per Mail verschickt` : null),
+                    (data.besondere_tage ? `${data.besondere_tage} Feier-/besondere Tage eingetragen` : null),
+                    `Design „${W.vorlage}" angewendet`
+                ].filter(Boolean);
+                document.getElementById('ob-erfolg-details').innerHTML =
+                    'Willkommen bei PEPP! Hier ist, was ich für Dich vorbereitet habe:';
+                document.getElementById('ob-erfolg-liste').innerHTML =
+                    punkte.map(p => `<li><span style="color:var(--color-primary); font-weight:700;">✓</span> ${p}</li>`).join('');
+                try { localStorage.removeItem(DRAFT_KEY); localStorage.removeItem('pepp-onboarding-name'); } catch (e) { /* ignore */ }
+                schrittAnzeigen(7);
+            } catch (e) {
+                btns.forEach(b => b.disabled = false);
+                ergebnis.className = 'status-msg show error';
+                ergebnis.innerText = '❌ ' + (e.message || e) +
+                    (/veraltet|deploy/i.test(String(e.message)) ? '' : ' — falls das wiederholt passiert: Edge Function „setup-mandant" aktuell? (Deploy-Hinweis im Handoff)');
+            }
+        };
+    })();
+    </script>
+</body>
+</html>

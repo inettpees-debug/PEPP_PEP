@@ -83,7 +83,35 @@
             <button onclick="einloggen()">Einloggen</button>
             <button class="link-klein" onclick="toggleReset(true)">Passwort vergessen?</button>
             <div id="login-msg" class="status-msg"></div>
-            <p class="login-hinweis">Noch kein Konto? Die Geschäftsführung lädt Dich per Einladungs-Link ein — sobald Du freigeschaltet bist, kannst Du hier ein Passwort setzen.</p>
+            <p class="login-hinweis">
+                Noch kein Konto? Als <strong>Geschäftsführung</strong> kannst Du Deine Firma direkt einrichten: <button class="link-klein" style="display:inline;" onclick="toggleRegistrieren(true)">Jetzt registrieren →</button><br>
+                Als <strong>Mitarbeiter:in</strong> lädt Dich die Geschäftsführung per Einladungs-Link ein.
+            </p>
+        </div>
+
+        <!-- Registrierungs-Ansicht (Self-Service-Onboarding Schritt 1: Konto) -->
+        <div id="view-registrieren" class="login-card is-hidden">
+            <h1>Firma einrichten</h1>
+            <p class="sub">Erstelle Dein Konto — danach führrt Dich PEPP Schritt für Schritt durch die Einrichtung Deiner Firma. Dauert etwa 5–7 Minuten.</p>
+            <div>
+                <label for="rg-email">E-Mail</label>
+                <input type="email" id="rg-email" placeholder="geschaeftsfuehrung@firma.de" autocomplete="username">
+            </div>
+            <div>
+                <label for="rg-name">Dein Name <span style="font-weight:400;">(optional)</span></label>
+                <input type="text" id="rg-name" placeholder="Vor- und Nachname" autocomplete="name">
+            </div>
+            <div>
+                <label for="rg-pass">Passwort</label>
+                <input type="password" id="rg-pass" placeholder="Mindestens 6 Zeichen" autocomplete="new-password">
+            </div>
+            <div>
+                <label for="rg-pass2">Passwort wiederholen</label>
+                <input type="password" id="rg-pass2" placeholder="Nochmals" autocomplete="new-password">
+            </div>
+            <button onclick="registrieren()">Konto erstellen &amp; einrichten →</button>
+            <button class="link-klein" onclick="toggleRegistrieren(false)">← Zurück zum Login</button>
+            <div id="reg-msg" class="status-msg"></div>
         </div>
 
         <!-- Passwort-vergessen-Ansicht -->
@@ -119,12 +147,17 @@
     <script>
         // ---------- Ansichten umschalten ----------
         function zeigeView(id) {
-            ['view-login', 'view-reset-anfordern', 'view-neu-pass'].forEach(v => {
+            ['view-login', 'view-registrieren', 'view-reset-anfordern', 'view-neu-pass'].forEach(v => {
                 document.getElementById(v).classList.toggle('is-hidden', v !== id);
             });
         }
         function toggleReset(an) {
             zeigeView(an ? 'view-reset-anfordern' : 'view-login');
+            zeige('login-msg', '');
+        }
+        function toggleRegistrieren(an) {
+            zeigeView(an ? 'view-registrieren' : 'view-login');
+            zeige('reg-msg', '');
             zeige('login-msg', '');
         }
         function zeige(id, txt, ok) {
@@ -159,20 +192,44 @@
             if (error) return zeige('login-msg', '❌ ' + error.message, false);
             const rolle = await PEPPauth.rolleBestimmen(data.session);
             if (!rolle) {
-                // Diagnose zeigen, damit sichtbar ist, WELCHE Verknüpfung fehlt
-                // (statt einer Sammel-Meldung). Danach sauber abmelden.
-                const d = await PEPPauth.diagnoseRolle(data.session);
-                await dbClient.auth.signOut();
-                return zeige('login-msg',
-                    'Login OK — aber keine Rolle gefunden. Diagnose: ' +
-                    `Entwickler-Konto: ${d.dev ? 'ja' : 'nein'} · ` +
-                    `Mitarbeiter-Eintrag: ${d.ma ? 'ja' : 'nein'} · ` +
-                    `Firmen-Verknüpfung (user_mandant): ${d.um ? 'ja' : 'nein'}` +
-                    (d.fehler ? ` · Datenbank-Fehler: ${d.fehler}` : '') +
-                    ' — Lösung: LOGIN_SETUP.md (Entwickler-SQL bzw. Schritt 3).',
-                    false);
+                // Konto ohne Rolle = neu registriert (oder Onboarding abgebrochen)
+                // → in den Einrichtungs-Wizard leiten statt Fehlerdiagnose.
+                location.href = 'onboarding.html';
+                return;
             }
             nextOderRolle(rolle);
+        }
+
+        // ---------- Self-Service-Registrierung (Onboarding Schritt 1) ----------
+        async function registrieren() {
+            const email = (document.getElementById('rg-email').value || '').trim();
+            const name = (document.getElementById('rg-name').value || '').trim();
+            const p1 = document.getElementById('rg-pass').value;
+            const p2 = document.getElementById('rg-pass2').value;
+            if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return zeige('reg-msg', 'Bitte eine gültige E-Mail-Adresse angeben.', false);
+            if (!p1 || p1.length < 6) return zeige('reg-msg', 'Passwort: mindestens 6 Zeichen.', false);
+            if (p1 !== p2) return zeige('reg-msg', 'Die Passwörter stimmen nicht überein.', false);
+
+            const btn = document.querySelector('#view-registrieren button');
+            btn.disabled = true; btn.innerText = 'Erstelle Konto…';
+            const { data, error } = await dbClient.auth.signUp({ email, password: p1 }, { data: { name: name || null } });
+            btn.disabled = false; btn.innerText = 'Konto erstellen & einrichten →';
+
+            if (error) {
+                return zeige('reg-msg', '❌ ' + (error.message.includes('already') || error.message.includes('bereits')
+                    ? 'Für diese E-Mail existiert bereits ein Konto. Versuch es beim Login (oder „Passwort vergessen").'
+                    : error.message), false);
+            }
+            // Namen als Vorschlag für den Wizard mitgeben
+            try { localStorage.setItem('pepp-onboarding-name', name || ''); } catch (e) { /* ignore */ }
+
+            if (data && data.session) {
+                // Direkt eingeloggt (E-Mail-Bestätigung aus) → weiter in den Wizard
+                location.href = 'onboarding.html';
+            } else {
+                // Bestätigungs-Mail aktiv → erst Postfach prüfen
+                zeige('reg-msg', '✓ Fast fertig! Bitte bestätige Deine E-Mail über den Link, den wir Dir gerade geschickt haben — danach einfach hier einloggen.', true);
+            }
         }
 
         async function resetAnfordern() {
@@ -210,11 +267,8 @@
                 if (rolle) {
                     nextOderRolle(rolle); // gültige Rolle → direkt weiter
                 } else {
-                    // Angemeldet, aber NICHT verknüpft. Weiterleiten würde einen
-                    // endlosen Reload-Loop erzeugen → sauber abmelden + erklären.
-                    await dbClient.auth.signOut();
-                    zeigeView('view-login');
-                    zeige('login-msg', 'Du warst angemeldet, aber Dein Konto ist noch mit keinem Mitarbeiter/Geschäft verknüpft. Bitte die Verknüpfung herstellen (LOGIN_SETUP, Schritt 3) und dann erneut einloggen.', false);
+                    // Angemeldet ohne Rolle = Onboarding noch offen → Wizard
+                    location.href = 'onboarding.html';
                 }
             } else {
                 zeigeView('view-login');
