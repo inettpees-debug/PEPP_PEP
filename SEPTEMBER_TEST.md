@@ -227,7 +227,10 @@ Zeitersparnis:         B − A = ___ min  = ___ %
 - [ ] Eva & Alfons: URLAUB-Wünsche entfernt, `std_ignorieren` gesetzt
 
 **Block 2 — Einmalige Infrastruktur-Fixes (kannst du schon jetzt machen):**
-- [ ] `Besondere_Tage` PK auf `(datum, mandant_id)` geändert (Phase 1b)
+- [x] `Besondere_Tage` PK auf `(datum, mandant_id)` geändert (Phase 1b)
+      → Migration liegt bereit: `supabase/migrations/2026-08-30_besondere_tage_pk.sql`
+        (Pflicht vor der zweiten Firma über den Onboarding-Wizard, sonst
+        PK-Konflikte bei Feiertagen!)
 
 **Block 3 — Der Test selbst (erst wenn Block 1 ✓):**
 - [ ] Plan generieren lassen, Statusmeldung (Unterdeckung?) notieren
