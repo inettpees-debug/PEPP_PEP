@@ -10,7 +10,9 @@ const CACHE_NAME = 'pepp-shell-v1';
 const SHELL = [
   './', 'index.html', 'login.html', 'pepp.css',
   'brand.js', 'auth-guards.js', 'supabase-init.js',
-  'wuensche-util.js', 'einstellungen.js', 'benachrichtigungen.js',
+  'wuensche-util.js', 'einstellungen.js', 'benachrichtigungen.js', 'fehler.js',
+  'fonts/fonts.css', 'fonts/dm-sans-latin.woff2', 'fonts/dm-sans-latin-ext.woff2',
+  'fonts/fraunces-latin.woff2', 'fonts/fraunces-latin-ext.woff2',
   'logo.webp', 'logo.png', 'icon-192.png', 'icon-512.png',
   'manifest.webmanifest'
 ];

@@ -22,15 +22,14 @@
     </script>
 
     <!-- Fonts: Fraunces (headlines) + DM Sans (body) -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="fonts/fonts.css" />
     <link rel="stylesheet" href="pepp.css" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23EB7556' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z'/%3E%3C/svg%3E" />
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <!-- Geteilte Helfer für FREI/ARBEIT-Wünsche (bestimmeBezahlt, leseTyp, presets, vorschau) -->
     <script src="wuensche-util.js"></script>
+    <script src="fehler.js"></script>
     <script src="supabase-init.js"></script>
     <script src="auth-guards.js"></script>
     <script src="brand.js"></script>
@@ -508,7 +507,7 @@
             btn.innerText = "📅 Eintragen";
 
             if (error) {
-                zeigeStatus('Fehler beim Speichern: ' + error.message, false);
+                zeigeStatus('Fehler beim Speichern: ' + PEPPfehler.text(error), false);
             } else {
                 const artTxt = istArbeit ? ' (Arbeitswunsch)' : ((typ === 'G') ? (bezahlt ? ' (bezahlt)' : ' (unbezahlt)') : '');
                 zeigeStatus(`✅ Erfolgreich eingetragen (${eintraege.length} Tag${eintraege.length>1?'e':''})${artTxt}!`, true);
