@@ -188,7 +188,21 @@
         <!-- ============ VIEW: TEAM ============ -->
         <section id="view-team" class="dash-view is-hidden">
             <h2>👥 Team-Verwaltung</h2>
-            <div class="form-grid">
+            <div class="team-toolbar">
+                <label class="team-suche">
+                    <span aria-hidden="true">🔍</span>
+                    <input type="search" id="team-suche-feld" placeholder="Name oder E-Mail suchen …" oninput="filtereTeam()" aria-label="Team durchsuchen">
+                </label>
+                <span class="team-zaehler" id="team-zaehler"></span>
+                <button onclick="teamNeuAnlegen()" style="width:auto; display:inline-flex; border-radius:999px; padding:12px 24px;">➕ Person hinzufügen</button>
+            </div>
+
+            <div class="team-formular is-hidden" id="ma-formular-panel">
+                <div class="team-formular-kopf">
+                    <h3 id="ma-formular-titel">Neue Person</h3>
+                    <button type="button" class="team-formular-schliessen" onclick="teamFormularSchliessen()">✕ Fertig</button>
+                </div>
+                <div class="form-grid">
                 <div class="form-group"><label>Name</label><input type="text" id="ma-name" placeholder="z.B. Inett"></div>
                 <div class="form-group"><label>E-Mail (Für Login)</label><input type="email" id="ma-email" placeholder="Inett@pepp-demo.de"></div>
                 <div class="form-group"><label>Soll-Stunden (Woche)</label><input type="number" id="ma-stunden" placeholder="z.B. 32"></div>
@@ -239,13 +253,12 @@
                     <div id="ma-bereiche" style="display:flex; flex-wrap:wrap; gap:8px; margin-top:8px;"></div>
                 </div>
             </div>
-            <button onclick="mitarbeiterSpeichern()">➕ Mitarbeiter anlegen</button>
-            <div id="ma-status" class="status-msg"></div>
+                <button onclick="mitarbeiterSpeichern()" style="width:auto; display:inline-flex; border-radius:999px; padding:13px 28px;">➕ Mitarbeiter anlegen</button>
+                <div id="ma-status" class="status-msg"></div>
+            </div><!-- /team-formular -->
 
-            <table id="ma-tabelle">
-                <thead><tr><th>Name</th><th>E-Mail</th><th>h/W</th><th>Prio</th><th>Profil</th><th>Arbeitstage</th><th>MJ?</th><th>Reihenfolge</th><th>Aktion</th></tr></thead>
-                <tbody></tbody>
-            </table>
+            <div id="ma-status-global" class="status-msg" style="margin-bottom: var(--space-3);"></div>
+            <div class="team-grid" id="team-grid"></div>
         </section>
 
         <!-- ============ VIEW: KALENDER ============ -->
@@ -360,24 +373,69 @@
             <h2>⚙️ Einstellungen</h2>
             <p class="info-text" style="margin-bottom: var(--space-3);">Regeln, die der Planungs-Algorithmus bei „Plan generieren" beachtet. Gelten für die ganze Firma. Änderungen wirken ab der nächsten Plan-Generierung — laufende Pläne bleiben unverändert.</p>
 
-            <div class="form-grid">
-                <div class="form-group" style="display:flex; align-items:center; gap:8px;">
-                    <input type="checkbox" id="einst-ueberstunden" style="width:auto; transform:scale(1.3); margin:0;">
-                    <label for="einst-ueberstunden" style="margin:0; font-weight:normal; cursor:pointer;">Überstunden erlauben — offene Schichten dürfen mit Überstunden besetzt werden (bis Wochen-Soll + Puffer). Nur für Mitarbeitende mit Überstunden-Freigabe, nie für Minijobber.</label>
+            <div class="einst-liste">
+
+                <div class="einst-karte" id="karte-ueberstunden">
+                    <div class="einst-icon">⏱️</div>
+                    <div class="einst-inhalt">
+                        <h3>Überstunden erlauben</h3>
+                        <p>Offene Schichten dürfen mit Überstunden besetzt werden — bis Wochen-Soll + Puffer. Nur für Mitarbeitende mit Überstunden-Freigabe, nie für Minijobber.</p>
+                        <div class="einst-zusatz" id="einst-puffer-zeile">
+                            <div>
+                                <div class="einst-zusatz-label">Puffer pro Woche</div>
+                                <div class="einst-zusatz-hint">Stunden über dem Soll, z.B. 8</div>
+                            </div>
+                            <input type="number" class="einst-nummer" id="einst-puffer" min="0" max="20" step="0.5" value="8" aria-label="Überstunden-Puffer in Stunden pro Woche">
+                        </div>
+                    </div>
+                    <label class="pepp-switch" title="Überstunden erlauben an/aus">
+                        <input type="checkbox" id="einst-ueberstunden">
+                        <span class="pepp-switch-track" aria-hidden="true"></span>
+                    </label>
                 </div>
-                <div class="form-group"><label>Überstunden-Puffer (Stunden pro Woche über dem Soll)</label><input type="number" id="einst-puffer" min="0" max="20" step="0.5" value="8"></div>
-                <div class="form-group"><label>Max. Arbeitstage am Stück <small class="faint" style="font-weight:normal;">(gesetzlich sind 6 Werktage zulässig, danach ein Ruhetag — §3 ArbZG)</small></label><input type="number" id="einst-max-tage" min="1" max="6" value="6"></div>
-                <div class="form-group" style="display:flex; align-items:center; gap:8px;">
-                    <input type="checkbox" id="einst-arbeitswunsch" style="width:auto; transform:scale(1.3); margin:0;">
-                    <label for="einst-arbeitswunsch" style="margin:0; font-weight:normal; cursor:pointer;">Arbeits-Wünsche bevorzugen — wer „will arbeiten" eingetragen hat, wird bei gleicher Eignung zuerst eingeplant.</label>
+
+                <div class="einst-karte" id="karte-max-tage">
+                    <div class="einst-icon">📅</div>
+                    <div class="einst-inhalt">
+                        <h3>Max. Arbeitstage am Stück</h3>
+                        <p>Danach legt der Algorithmus garantiert einen freien Tag ein. Gesetzlich sind 6 Werktage zulässig, danach ein Ruhetag (§3 ArbZG).</p>
+                        <div class="einst-zusatz">
+                            <div class="einst-zusatz-hint">Werktage am Stück — gesetzliches Maximum: 6</div>
+                            <input type="number" class="einst-nummer" id="einst-max-tage" min="1" max="6" step="1" value="6" aria-label="Maximale Arbeitstage am Stück">
+                        </div>
+                    </div>
                 </div>
-                <div class="form-group" style="display:flex; align-items:center; gap:8px;">
-                    <input type="checkbox" id="einst-samstag-fairness" style="width:auto; transform:scale(1.3); margin:0;">
-                    <label for="einst-samstag-fairness" style="margin:0; font-weight:normal; cursor:pointer;">Samstag-Fairness — wer in den letzten Monaten weniger Samstage hatte, wird samstags bevorzugt.</label>
+
+                <div class="einst-karte" id="karte-arbeitswunsch">
+                    <div class="einst-icon">💼</div>
+                    <div class="einst-inhalt">
+                        <h3>Arbeits-Wünsche bevorzugen</h3>
+                        <p>Wer sich unter „Ich will arbeiten" eingetragen hat, wird bei gleicher Eignung zuerst eingeplant.</p>
+                    </div>
+                    <label class="pepp-switch" title="Arbeits-Wünsche bevorzugen an/aus">
+                        <input type="checkbox" id="einst-arbeitswunsch">
+                        <span class="pepp-switch-track" aria-hidden="true"></span>
+                    </label>
                 </div>
+
+                <div class="einst-karte" id="karte-samstag-fairness">
+                    <div class="einst-icon">⚖️</div>
+                    <div class="einst-inhalt">
+                        <h3>Samstag-Fairness</h3>
+                        <p>Wer in den letzten Monaten weniger Samstage hatte, wird samstags bevorzugt — verteilt das Wochenende gerechter im Team.</p>
+                    </div>
+                    <label class="pepp-switch" title="Samstag-Fairness an/aus">
+                        <input type="checkbox" id="einst-samstag-fairness">
+                        <span class="pepp-switch-track" aria-hidden="true"></span>
+                    </label>
+                </div>
+
             </div>
-            <button onclick="speichereEinstellungen()" style="width:auto; display:inline-flex;">💾 Einstellungen speichern</button>
-            <button class="btn btn-ghost" style="width:auto; display:inline-flex;" onclick="ladeEinstellungen(true)">↩️ Zurücksetzen (gespeicherte Werte laden)</button>
+
+            <div style="display:flex; align-items:center; gap:var(--space-3); flex-wrap:wrap;">
+                <button onclick="speichereEinstellungen()" style="width:auto; display:inline-flex; border-radius:999px; padding:13px 28px;">💾 Einstellungen speichern</button>
+                <button class="btn btn-ghost" style="width:auto; display:inline-flex; border-radius:999px;" onclick="ladeEinstellungen(true)">↩️ Zurücksetzen</button>
+            </div>
             <div id="einst-status" class="status-msg"></div>
         </section>
 
@@ -473,7 +531,7 @@
             // Zurück zur Übersicht → KPIs aktualisieren (Zahlen könnten sich geändert haben)
             if (name === 'uebersicht') aktualisiereKPIs();
             if (name === 'design') initialisiereDesignView();
-            if (name === 'einstellungen') ladeEinstellungen();
+            if (name === 'einstellungen') { ladeEinstellungen(); initialisiereEinstKarten(); }
             if (name === 'firma') { fuelleFirmaVorlagen(); ladeEinladungen(); }
             closeSidebar(); // auf Mobile schließen nach Auswahl
             window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -490,6 +548,22 @@
         }
 
         // ---------- EINSTELLUNGEN (Algorithmus-Regeln, Mandant_Einstellungen) ----------
+        // Einstellungen-Karten: Puffer-Zeile nur bei aktivierten Überstunden zeigen,
+        // aktive Schalter-Karte visuell hervorheben. Listener nur einmal binden.
+        let einstKartenListener = false;
+        function aktualisiereEinstKarten() {
+            const an = document.getElementById('einst-ueberstunden').checked;
+            document.getElementById('karte-ueberstunden').classList.toggle('aktiv', an);
+            document.getElementById('einst-puffer-zeile').style.display = an ? '' : 'none';
+        }
+        function initialisiereEinstKarten() {
+            if (!einstKartenListener) {
+                document.getElementById('einst-ueberstunden').addEventListener('change', aktualisiereEinstKarten);
+                einstKartenListener = true;
+            }
+            aktualisiereEinstKarten();
+        }
+
         async function ladeEinstellungen(zeigeMeldung) {
             const e = await PEPPeinstellungen.laden(aktuelleMandantId);
             document.getElementById('einst-ueberstunden').checked = !!e.ueberstunden_erlauben;
@@ -497,6 +571,7 @@
             document.getElementById('einst-max-tage').value = e.max_tage_am_stueck || 6;
             document.getElementById('einst-arbeitswunsch').checked = !!e.arbeit_wunsch_bevorzugen;
             document.getElementById('einst-samstag-fairness').checked = e.samstag_fairness !== false;
+            aktualisiereEinstKarten();
             if (zeigeMeldung) zeigeStatus('einst-status', 'Gespeicherte Werte geladen.', true);
         }
 
@@ -520,7 +595,7 @@
         function aktualisiereKPIs() {
             const tauschRows = document.querySelectorAll('#tausch-container tbody tr').length;
             const wuenscheRows = document.querySelectorAll('#wuensche-container tbody tr').length;
-            const teamRows = document.querySelectorAll('#ma-tabelle tbody tr').length;
+            const teamRows = teamCache.length;
             const eventRows = document.querySelectorAll('#ev-tabelle tbody tr').length;
 
             const setKPI = (id, wert) => { const el = document.getElementById(id); if (el) el.innerText = wert; };
@@ -1222,39 +1297,157 @@
         // BEREICH 1: MITARBEITER
         // ===========================================
         let teamCache = [];
+        // HTML-Escaping für Namen/E-Mails in Karten-Templates
+        const escH = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
         async function ladeMitarbeiter() {
             const { data, error } = await dbClient.from('Mitarbeiter').select('*').order('position', { ascending: true, nullsFirst: false }).order('name');
             if (error) return console.error(error);
             teamCache = data || [];
-            const tbody = document.querySelector('#ma-tabelle tbody');
-            tbody.innerHTML = '';
             // GF-Wunsch-Dropdown: Team-Liste befüllen
             const wSel = document.getElementById('w-ma');
             if (wSel) wSel.innerHTML = '<option value="">— Mitarbeiter/in wählen —</option>' +
                 data.map(ma => `<option value="${ma.id}">${ma.name}</option>`).join('');
-            const prioLabel = { 1: "Vollzeit", 2: "Teilzeit", 3: "Minijob", 4: "Puffer" };
-            data.forEach((ma, idx) => {
-                let emailTxt = ma.email || "Fehlt";
-                let stundenTxt = ma.soll_stunden != null ? `${ma.soll_stunden}h` : "–";
-                let prioTxt = prioLabel[ma.anzeige_prio] || "Teilzeit";
-                let tageTxt = "flexibel";
+            renderTeamKarten();
+        }
+
+        // Baut das Karten-Raster fürs Team (statt der alten Tabelle).
+        function renderTeamKarten() {
+            const grid = document.getElementById('team-grid');
+            if (!grid) return;
+            const TAG_KURZ = { "Montag":"Mo","Dienstag":"Di","Mittwoch":"Mi","Donnerstag":"Do","Freitag":"Fr","Samstag":"Sa","Sonntag":"So" };
+            const CODE_KURZ = { "VOLL":"V","NACHMITTAG":"N","FLEXIBEL":"F","SAMSTAG":"S","SAMSTAG_KURZ":"SK","NOTFALL":"J" };
+            const TYP_LABEL = { 1:"Vollzeit", 2:"Teilzeit", 3:"Minijob", 4:"Puffer" };
+
+            if (teamCache.length === 0) {
+                grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1;">🎉 Noch niemand im Team — lege die erste Person an, dann kann PEPP planen.</div>';
+                const zaehler = document.getElementById('team-zaehler');
+                if (zaehler) zaehler.innerText = '';
+                return;
+            }
+
+            grid.innerHTML = teamCache.map((ma, idx) => {
                 let mu = ma.arbeitsmuster;
                 if (mu && typeof mu === "string") { try { mu = JSON.parse(mu); } catch(e) { mu = null; } }
-                if (mu && mu.schichten && Object.keys(mu.schichten).length > 0) {
-                    const kurz = { "Montag":"Mo","Dienstag":"Di","Mittwoch":"Mi","Donnerstag":"Do","Freitag":"Fr","Samstag":"Sa","Sonntag":"So" };
-                    tageTxt = Object.entries(mu.schichten).map(([t,c]) => `${kurz[t]||t.substring(0,2)}:${c === "VOLL" ? "V" : c === "NACHMITTAG" ? "N" : c === "FLEXIBEL" ? "F" : c === "SAMSTAG" ? "S" : c === "SAMSTAG_KURZ" ? "SK" : c === "NOTFALL" ? "J" : c}`).join(" ");
+                mu = mu || {};
+
+                const initialen = (ma.name || '?').trim().split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
+                const prio = ma.anzeige_prio || 2;
+                const typLabel = TYP_LABEL[prio] || 'Teilzeit';
+
+                // Typische Tage als Chips (Samstage farblich hervorgehoben)
+                let chips = '';
+                if (mu.schichten && Object.keys(mu.schichten).length > 0) {
+                    chips = Object.entries(mu.schichten).map(([t, c]) => {
+                        const istSa = c.indexOf('SAMSTAG') === 0 || t === 'Samstag';
+                        return `<span class="team-chip${istSa ? ' team-chip-sa' : ''}">${TAG_KURZ[t] || t.substring(0,2)} · ${CODE_KURZ[c] || c}</span>`;
+                    }).join('');
                 } else if (ma.feste_arbeitstage && ma.feste_arbeitstage.length > 0) {
-                    tageTxt = ma.feste_arbeitstage.join(", ");
+                    chips = ma.feste_arbeitstage.map(t => `<span class="team-chip${t === 'Samstag' ? ' team-chip-sa' : ''}">${TAG_KURZ[t] || t.substring(0,2)}</span>`).join('');
+                } else {
+                    chips = '<span class="team-chip">flexibel einsetzbar</span>';
                 }
-                let miniTxt = ma.ist_minijobber ? "✓" : "–";
-                // Reihenfolge-Buttons (erstes/letztes Element deaktiviert)
+
+                // Kennzahlen-Zeile
+                const stundenTxt = ma.soll_stunden != null ? `${ma.soll_stunden} h` : '–';
+                const tageAnzahl = ma.tage_pro_woche || (mu.schichten ? Object.keys(mu.schichten).length : 0);
+                const saMin = mu.samstage_min ?? 0;
+                const saMax = (mu.samstage_max !== undefined && mu.samstage_max !== null) ? mu.samstage_max : 5;
+                const saTxt = (saMin === 0 && saMax === 5) ? 'flexibel' : `${saMin}–${saMax}`;
+
+                // Merkmale als farbige Pills
+                const flags = [];
+                if (ma.ist_minijobber) flags.push('<span class="team-flag team-flag-warn">Minijob</span>');
+                if (ma.darf_ueberstunden !== false) flags.push('<span class="team-flag team-flag-jep">Überstunden ✓</span>');
+                if (mu.springer) flags.push('<span class="team-flag team-flag-info">Springer</span>');
+                if (mu.std_ignorieren) flags.push('<span class="team-flag team-flag-info">Std. ignorieren</span>');
+                if (ma.schicht_profil === 'NOTFALL') flags.push('<span class="team-flag team-flag-info">Joker</span>');
+                if (ma.schicht_profil === 'BLOCK') flags.push('<span class="team-flag team-flag-warn">Nicht im Plan</span>');
+                if (ma.schicht_profil === 'UNSICHTBAR') flags.push('<span class="team-flag team-flag-warn">Versteckt</span>');
+
                 const isFirst = idx === 0;
-                const isLast = idx === data.length - 1;
-                const upBtn = `<button class="btn-small" style="padding:2px 6px; font-size:11px;${isFirst?'opacity:0.3;pointer-events:none;':''}" onclick="mitarbeiterVerschieben('${ma.id}', -1)">▲</button>`;
-                const downBtn = `<button class="btn-small" style="padding:2px 6px; font-size:11px;${isLast?'opacity:0.3;pointer-events:none;':''}" onclick="mitarbeiterVerschieben('${ma.id}', 1)">▼</button>`;
-                const einladenBtn = ma.email ? `<button class="btn-small" style="margin:0;" title="Einladungs-Link per E-Mail schicken" onclick="einladen('${ma.id}')">✉ Einladen</button>` : '';
-                tbody.innerHTML += `<tr><td><strong>${ma.name}</strong></td><td>${emailTxt}</td><td>${stundenTxt}</td><td>${ma.anzeige_prio || 2} (${prioTxt})</td><td>${ma.schicht_profil}</td><td style="font-size:12px;">${tageTxt}</td><td>${miniTxt}</td><td style="white-space:nowrap;">${upBtn} ${downBtn}</td><td style="white-space:nowrap;">${einladenBtn} <button class="btn-small" style="margin:0;" onclick="mitarbeiterBearbeiten('${ma.id}')">Bearb.</button> <button class="btn-delete" onclick="mitarbeiterLoeschen('${ma.id}')">Löschen</button></td></tr>`;
+                const isLast = idx === teamCache.length - 1;
+                const einladenBtn = ma.email
+                    ? `<button class="btn-small" style="margin:0;" title="Einladungs-Link per E-Mail schicken" onclick="einladen('${ma.id}')">✉ Einladen</button>`
+                    : '';
+                const suche = escH((ma.name || '') + ' ' + (ma.email || '')).toLowerCase();
+
+                return `<article class="team-karte" data-suche="${suche}">
+                    <div class="team-kopf">
+                        <div class="team-avatar" aria-hidden="true">${escH(initialen)}</div>
+                        <div class="team-titel">
+                            <strong title="${escH(ma.name || '')}">${escH(ma.name || '?')}</strong>
+                            <span class="team-sub" title="${escH(ma.email || 'Noch kein Login')}">${ma.email ? '✉ ' + escH(ma.email) : 'Noch kein Login'}</span>
+                        </div>
+                        <span class="team-badge team-badge-b${prio}">${typLabel}</span>
+                    </div>
+                    <div class="team-chips">${chips}</div>
+                    <div class="team-stats">
+                        <div class="team-stat"><strong>${stundenTxt}</strong><span>pro Woche</span></div>
+                        <div class="team-stat"><strong>${tageAnzahl || '–'}</strong><span>Tage / Woche</span></div>
+                        <div class="team-stat"><strong>${saTxt}</strong><span>Samstage / Monat</span></div>
+                    </div>
+                    ${flags.length ? `<div class="team-flags">${flags.join('')}</div>` : ''}
+                    <div class="team-aktionen">
+                        <span class="team-sort" title="Reihenfolge im Plan (Excel-Ansicht)">
+                            <button onclick="mitarbeiterVerschieben('${ma.id}', -1)" ${isFirst ? 'disabled' : ''} aria-label="Nach oben">▲</button>
+                            <button onclick="mitarbeiterVerschieben('${ma.id}', 1)" ${isLast ? 'disabled' : ''} aria-label="Nach unten">▼</button>
+                        </span>
+                        ${einladenBtn}
+                        <button class="btn-small" style="margin:0;" onclick="mitarbeiterBearbeiten('${ma.id}')">Bearbeiten</button>
+                        <button class="btn-delete" onclick="mitarbeiterLoeschen('${ma.id}')">Löschen</button>
+                    </div>
+                </article>`;
+            }).join('');
+
+            filtereTeam(); // Zähler + aktive Suche erneut anwenden
+        }
+
+        // Live-Suche: filtert Karten nach Name/E-Mail (Groß-/Kleinschreibung egal)
+        function filtereTeam() {
+            const feld = document.getElementById('team-suche-feld');
+            const begriff = (feld ? feld.value : '').trim().toLowerCase();
+            const karten = document.querySelectorAll('#team-grid .team-karte');
+            let sichtbar = 0;
+            karten.forEach(k => {
+                const treffer = !begriff || (k.dataset.suche || '').indexOf(begriff) !== -1;
+                k.style.display = treffer ? '' : 'none';
+                if (treffer) sichtbar++;
             });
+            const zaehler = document.getElementById('team-zaehler');
+            if (zaehler) zaehler.innerText = begriff ? `${sichtbar} von ${karten.length} Personen` : `${karten.length} ${karten.length === 1 ? 'Person' : 'Personen'}`;
+        }
+
+        // Formular-Panel öffnen/schließen (Karten-Ansicht bleibt der Ruhepol)
+        function teamFormularOeffnen(titel) {
+            const panel = document.getElementById('ma-formular-panel');
+            panel.classList.remove('is-hidden');
+            document.getElementById('ma-formular-titel').innerText = titel;
+        }
+        function teamFormularSchliessen() {
+            teamFormularZuruecksetzen();
+            document.getElementById('ma-formular-panel').classList.add('is-hidden');
+            document.getElementById('ma-status').innerHTML = '';
+        }
+        function teamFormularZuruecksetzen() {
+            bearbeiteMA = null;
+            ['ma-name','ma-email','ma-stunden','ma-tage','ma-soll'].forEach(id => { document.getElementById(id).value = ''; });
+            document.getElementById('ma-sa-min').value = '0';
+            document.getElementById('ma-sa-max').value = '5';
+            document.getElementById('ma-minijobber').checked = false;
+            document.getElementById('ma-std-ignorieren').checked = false;
+            document.getElementById('ma-springer').checked = false;
+            document.getElementById('ma-profil').value = 'VOLL';
+            document.getElementById('ma-darf-ueberstunden').value = 'true';
+            document.getElementById('ma-prio').value = '2';
+            renderBereichCheckboxen([]);
+            renderMusterGrid({});
+            setzeSpeichernButton();
+        }
+        function teamNeuAnlegen() {
+            teamFormularZuruecksetzen();
+            teamFormularOeffnen('Neue Person');
+            document.getElementById('ma-name').focus();
+            document.getElementById('ma-name').scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
 
         // Einladungs-Link: ruft die Edge Function invite-employee auf. Die EF
@@ -1374,9 +1567,10 @@
             const maBereiche = await ladeMABereiche(id);
             renderBereichCheckboxen(maBereiche);
             setzeSpeichernButton();
-            // Zum Formular scrollen
+            // Formular-Panel öffnen und direkt ans erste Feld scrollen
+            teamFormularOeffnen(`✏️ ${ma.name} bearbeiten`);
             document.getElementById('ma-name').scrollIntoView({ behavior: 'smooth', block: 'center' });
-            zeigeStatus('ma-status', `✏️ Bearbeite „${ma.name}". Speichern nicht vergessen.`, true);
+            zeigeStatus('ma-status', `Bearbeite „${ma.name}" — nicht vergessen zu speichern.`, true);
         }
 
         async function mitarbeiterSpeichern() {
@@ -1424,22 +1618,12 @@
                 zeigeStatus('ma-status', '✅ Angelegt!', true);
             }
 
-            // Formular zurücksetzen + Bearbeiten-Modus verlassen
-            bearbeiteMA = null;
-            document.getElementById('ma-name').value = '';
-            document.getElementById('ma-email').value = '';
-            document.getElementById('ma-stunden').value = '';
-            document.getElementById('ma-tage').value = '';
-            document.getElementById('ma-soll').value = '';
-            document.getElementById('ma-sa-min').value = '0';
-            document.getElementById('ma-sa-max').value = '5';
-            document.getElementById('ma-minijobber').checked = false;
-            document.getElementById('ma-std-ignorieren').checked = false;
-            document.getElementById('ma-springer').checked = false;
-            renderBereichCheckboxen([]); // Bereich-Auswahl zurücksetzen
-            renderMusterGrid({});
-            setzeSpeichernButton();
+            // Formular zurücksetzen, Panel schließen, Karten neu laden —
+            // Erfolg außen unter der Toolbar melden (Panel ist ja zu).
+            const warBearbeitung = !!bearbeiteMA;
+            teamFormularSchliessen();
             ladeMitarbeiter();
+            zeigeStatus('ma-status-global', warBearbeitung ? '✅ Änderungen gespeichert — das Team ist aktuell.' : '✅ Person angelegt — willkommen im Team!', true);
         }
 
         async function mitarbeiterLoeschen(id) {
