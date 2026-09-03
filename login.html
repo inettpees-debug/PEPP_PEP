@@ -70,7 +70,7 @@
         <!-- Login-Ansicht -->
         <div id="view-login" class="login-card">
             <h1>Anmelden bei PEPP</h1>
-            <p class="sub">Willkommen zurück. Melde Dich mit Deiner E-Mail an.</p>
+            <p class="sub">Willkommen zurück. Melde dich mit deiner E-Mail an.</p>
             <div>
                 <label for="li-email">E-Mail</label>
                 <input type="email" id="li-email" placeholder="name@firma.de" autocomplete="username">
@@ -83,15 +83,15 @@
             <button class="link-klein" onclick="toggleReset(true)">Passwort vergessen?</button>
             <div id="login-msg" class="status-msg"></div>
             <p class="login-hinweis">
-                Noch kein Konto? Als <strong>Geschäftsführung</strong> kannst Du Deine Firma direkt einrichten: <button class="link-klein" style="display:inline;" onclick="toggleRegistrieren(true)">Jetzt registrieren →</button><br>
-                Als <strong>Mitarbeiter:in</strong> lädt Dich die Geschäftsführung per Einladungs-Link ein.
+                Noch kein Konto? Als <strong>Geschäftsführung</strong> kannst du deine Firma direkt einrichten: <button class="link-klein" style="display:inline;" onclick="toggleRegistrieren(true)">Jetzt registrieren →</button><br>
+                Als <strong>Mitarbeiter:in</strong> lädt dich die Geschäftsführung per Einladungs-Link ein.
             </p>
         </div>
 
         <!-- Registrierungs-Ansicht (Self-Service-Onboarding Schritt 1: Konto) -->
         <div id="view-registrieren" class="login-card is-hidden">
             <h1>Firma einrichten</h1>
-            <p class="sub">Erstelle Dein Konto — danach führrt Dich PEPP Schritt für Schritt durch die Einrichtung Deiner Firma. Dauert etwa 5–7 Minuten.</p>
+            <p class="sub">Erstelle dein Konto — danach führrt dich PEPP Schritt für Schritt durch die Einrichtung deiner Firma. Dauert etwa 5–7 Minuten.</p>
             <div>
                 <label for="rg-email">E-Mail</label>
                 <input type="email" id="rg-email" placeholder="geschaeftsfuehrung@firma.de" autocomplete="username">
@@ -116,7 +116,7 @@
         <!-- Passwort-vergessen-Ansicht -->
         <div id="view-reset-anfordern" class="login-card is-hidden">
             <h1>Passwort zurücksetzen</h1>
-            <p class="sub">Wir schicken Dir einen Link zum Setzen eines neuen Passworts.</p>
+            <p class="sub">Wir schicken dir einen Link zum Setzen eines neuen Passworts.</p>
             <div>
                 <label for="rs-email">E-Mail</label>
                 <input type="email" id="rs-email" placeholder="name@firma.de" autocomplete="username">
@@ -129,7 +129,7 @@
         <!-- Neues Passwort setzen (nach Klick auf Reset-Link aus der Mail) -->
         <div id="view-neu-pass" class="login-card is-hidden">
             <h1>Neues Passwort</h1>
-            <p class="sub">Setze jetzt ein neues Passwort für Dein PEPP-Konto.</p>
+            <p class="sub">Setze jetzt ein neues Passwort für dein PEPP-Konto.</p>
             <div>
                 <label for="np-pass">Neues Passwort</label>
                 <input type="password" id="np-pass" placeholder="Neues Passwort" autocomplete="new-password">
@@ -225,7 +225,7 @@
                 location.href = 'onboarding.html';
             } else {
                 // Bestätigungs-Mail aktiv → erst Postfach prüfen
-                zeige('reg-msg', '✓ Fast fertig! Bitte bestätige Deine E-Mail über den Link, den wir Dir gerade geschickt haben — danach einfach hier einloggen.', true);
+                zeige('reg-msg', '✓ Fast fertig! Bitte bestätige deine E-Mail über den Link, den wir dir gerade geschickt haben — danach einfach hier einloggen.', true);
             }
         }
 
@@ -236,7 +236,7 @@
                 emailRedirectTo: location.origin + location.pathname.replace(/[^/]*$/, '') + 'login.html?reset=1'
             });
             if (error) return zeige('reset-msg', '❌ ' + PEPPfehler.text(error), false);
-            zeige('reset-msg', '✓ Reset-Link gesendet — bitte schau in Dein Postfach (auch Spam).', true);
+            zeige('reset-msg', '✓ Reset-Link gesendet — bitte schau in dein Postfach (auch Spam).', true);
         }
 
         async function neuesPasswortSpeichern() {

@@ -50,14 +50,14 @@
             <!-- Schritt 0: Willkommen -->
             <section class="onb-card onb-step" data-step="0">
                 <h1>Willkommen bei PEPP! 👋</h1>
-                <p class="onb-intro" id="onb-begruessung">Schön, dass Du da bist. In den nächsten 5–7 Minuten richten wir Deine Firma ein — mit ein paar einfachen Fragen:</p>
+                <p class="onb-intro" id="onb-begruessung">Schön, dass du da bist. In den nächsten 5–7 Minuten richten wir deine Firma ein — mit ein paar einfachen Fragen:</p>
                 <ul class="onb-liste">
                     <li><strong>Deine Firma</strong> — Name, Filialen, Bundesland</li>
                     <li><strong>Dein Laden</strong> — wann offen, wie viele Leute gebraucht werden</li>
                     <li><strong>Dein Team</strong> — wer arbeitet mit (Einladungen inklusive)</li>
                     <li><strong>Feiertage &amp; Design</strong> — automatisch vorgeschlagen</li>
                 </ul>
-                <p class="onb-intro">Danach kennt PEPP Deinen Betrieb — und schreibt den ersten Dienstplan fast von allein. Alles lässt sich später ändern.</p>
+                <p class="onb-intro">Danach kennt PEPP deinen Betrieb — und schreibt den ersten Dienstplan fast von allein. Alles lässt sich später ändern.</p>
                 <button style="width:100%; border:none; border-radius:999px; padding:16px; font:inherit; font-weight:700; font-size:1rem; background:var(--color-primary); color:#fff; cursor:pointer; box-shadow:0 10px 24px rgba(235,117,86,.35);" onclick="schrittWechsel(1)">Los geht's →</button>
             </section>
 
@@ -65,7 +65,7 @@
             <section class="onb-card onb-step is-hidden" data-step="1">
                 <h1>Deine Firma</h1>
                 <div class="onb-field">
-                    <label for="ob-firma">Wie heißt Deine Firma? <span class="onb-pflicht">*</span></label>
+                    <label for="ob-firma">Wie heißt deine Firma? <span class="onb-pflicht">*</span></label>
                     <input type="text" id="ob-firma" placeholder="z. B. Blumen Weber" oninput="speichereDraft()">
                 </div>
                 <div class="onb-field">
@@ -94,7 +94,7 @@
             <!-- Schritt 3: Team -->
             <section class="onb-card onb-step is-hidden" data-step="3">
                 <h1>Dein Team</h1>
-                <p class="onb-intro">Wer arbeitet mit? Mit E-Mail-Adresse bekommt die Person direkt eine Einladung. Du kannst auch Dich selbst eintragen — und alles später ergänzen.</p>
+                <p class="onb-intro">Wer arbeitet mit? Mit E-Mail-Adresse bekommt die Person direkt eine Einladung. Du kannst auch dich selbst eintragen — und alles später ergänzen.</p>
 
                 <div class="onb-team-form">
                     <div class="onb-field">
@@ -153,7 +153,7 @@
             <!-- Schritt 5: Design -->
             <section class="onb-card onb-step is-hidden" data-step="5">
                 <h1>Dein Design</h1>
-                <p class="onb-intro">Wie soll PEPP für Dein Team aussehen? (Feinjustierung später jederzeit möglich.)</p>
+                <p class="onb-intro">Wie soll PEPP für dein Team aussehen? (Feinjustierung später jederzeit möglich.)</p>
                 <div id="ob-vorlagen" class="vorlagen-galerie"></div>
             </section>
 
@@ -251,7 +251,7 @@
             // Begrüßung mit Namen aus der Registrierung
             const name = localStorage.getItem('pepp-onboarding-name') || '';
             if (name) document.getElementById('onb-begruessung').innerText =
-                `Hallo, ${name.split(' ')[0]}! In den nächsten 5–7 Minuten richten wir Deine Firma ein — mit ein paar einfachen Fragen:`;
+                `Hallo, ${name.split(' ')[0]}! In den nächsten 5–7 Minuten richten wir deine Firma ein — mit ein paar einfachen Fragen:`;
 
             document.getElementById('onb-lade').style.display = 'none';
             document.getElementById('onb-app').style.display = 'block';
@@ -445,7 +445,7 @@
         function typKurz(typ) { return TYPEN[typ] ? TYPEN[typ].label : typ; }
         function renderTeamListe() {
             const c = document.getElementById('ob-team-liste');
-            if (!W.team.length) { c.innerHTML = '<p class="onb-hint">Noch niemand eingetragen — geht auch, Du kannst Dein Team jederzeit ergänzen.</p>'; return; }
+            if (!W.team.length) { c.innerHTML = '<p class="onb-hint">Noch niemand eingetragen — geht auch, du kannst dein Team jederzeit ergänzen.</p>'; return; }
             c.innerHTML = W.team.map((m, i) => {
                 const tageTxt = m.typ === 'springer' ? 'springt überall ein' : m.tage.map(nr => TAGE.find(t => t.nr === nr).kurz).join(', ');
                 const initial = (m.name.trim()[0] || '?').toUpperCase();
@@ -595,7 +595,7 @@
             btns.forEach(b => b.disabled = true);
             const ergebnis = document.getElementById('ob-ergebnis');
             ergebnis.className = 'status-msg show';
-            ergebnis.innerText = 'Lege Deine Firma an … ⏳';
+            ergebnis.innerText = 'Lege deine Firma an … ⏳';
 
             // Payload bauen
             const filialen = (W.filialen || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -639,7 +639,7 @@
                     `Design „${W.vorlage}" angewendet`
                 ].filter(Boolean);
                 document.getElementById('ob-erfolg-details').innerHTML =
-                    'Willkommen bei PEPP! Hier ist, was ich für Dich vorbereitet habe:';
+                    'Willkommen bei PEPP! Hier ist, was ich für dich vorbereitet habe:';
                 document.getElementById('ob-erfolg-liste').innerHTML =
                     punkte.map(p => `<li><span style="color:var(--color-primary); font-weight:700;">✓</span> ${p}</li>`).join('');
                 try { localStorage.removeItem(DRAFT_KEY); localStorage.removeItem('pepp-onboarding-name'); } catch (e) { /* ignore */ }

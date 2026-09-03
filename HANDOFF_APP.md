@@ -1,4 +1,4 @@
-# PEPP App — Handoff (Stand: 27. August 2026)
+# PEPP App — Handoff (Stand: 2. September 2026)
 
 > Für die nächste Session/Agentin. Alles hier ist getrackt und gepusht —
 > nach `git clone` vollständig vorhanden.
@@ -17,7 +17,8 @@ Statische Multi-Page-App, kein Build-Step:
 | Seite | Zweck |
 |---|---|
 | `index.html` | Portal (Links) |
-| `login.html` | EINZIGE Anmeldeseite: Rollen-Redirect, Passwort-vergessen |
+| `login.html` | EINZIGE Anmeldeseite: Rollen-Redirect, Passwort-vergessen, **Registrierung** (Self-Service) |
+| `onboarding.html` | **Setup-Wizard** (7 Schritte): Konto ohne Rolle → Firma, Laden-Bedarf, Team, Feiertage, Design |
 | `geschaeftsfuehrung.html` | GF-Dashboard: Übersicht, Genehmigungen, Team (+Einladen), Kalender, Design, **Einstellungen**, Firma anlegen (DEV). *Hieß bis 26.08. `chefin.html` — alter Pfad ist ein Redirect-Stub (bleibt liegen für Bookmarks/Einladungs-Links)* |
 | `admin.html` | Planungs-Cockpit: Algorithmus, Plan-Ansicht/-Editor, Veröffentlichen |
 | `persoenlicher_plan.html` | MA-Ansicht: „Mein Plan" (**Default-Tab** mit Heute-Karte + Monatssumme), Team-Plan, Tauschbörse, Exporte (PDF/Excel) |
@@ -26,7 +27,10 @@ Statische Multi-Page-App, kein Build-Step:
 Geteilte Module: `supabase-init.js` (`window.dbClient`), `auth-guards.js`
 (`window.PEPPauth`), `brand.js` (`window.PEPPbrand`), `wuensche-util.js`,
 `einstellungen.js` (`window.PEPPeinstellungen`),
-`benachrichtigungen.js` (`window.PEPPnotify`).
+`benachrichtigungen.js` (`window.PEPPnotify`), `fehler.js`
+(`window.PEPPfehler` — deutsche Fehlermeldungen), `feiertage.js`
+(`window.PEPPfeiertage`). Fonts liegen LOKAL unter `fonts/` (keine
+Google-Requests, DSGVO) — eingebunden via `fonts/fonts.css`.
 
 ## Multi-Mandanten-System (fertig, August 2026)
 
@@ -165,6 +169,37 @@ Samstag-Minimum (Ph. 3).
 KRANK-Tage sind für andere MAs neutral maskiert („Abwesend", ohne Farbe) —
 im Screen-Renderer UND zentral in `getTeamPlanDaten()` (deckt PDF/Excel
 ab, dort Code `ABWESEND`/„A"). Eigene Zeile zeigt „Krank". DSGVO Art. 9.
+
+## Self-Service-Onboarding (30.08.2026)
+
+**Flow:** login.html „Firma registrieren" (signUp) → Konto ohne Rolle →
+`onboarding.html`-Wizard (Draft-Autosave in localStorage) → ein EF-Aufruf
+legt ALLES an → GF landet im Portal. `sichereSession()` leitet Rollen-lose
+Sessions überall in den Wizard.
+
+- **EF `setup-mandant`, zwei Aufrufer:** DEV wie bisher ODER authentifiziert
+  ohne `user_mandant`/Mitarbeiter-Eintrag (= Self-Service, GF-E-Mail wird
+  serverseitig erzwungen, genau EINE Firma). Erweiterter Payload:
+  `einstellungen.bedarf_matrix` (→ Mandant_Einstellungen), `mitarbeiter[]`
+  (Typ-Mapping: vollzeit/teilzeit/minijob/samstag/springer →
+  schicht_profil/arbeitsmuster/prio), `besondere_tage[]` (fehlertolerant).
+  Rollback children-first; Team-Invites per Schleife.
+- **admin.html:** `aktiveBedarfMatrix` — Wizard-Firmen planen mit eigener
+  Matrix (Algorithmus, Editor-Offen-Zeile, „Wer passt?").
+- **Migration nötig:** `supabase/migrations/2026-08-30_besondere_tage_pk.sql`
+  (PK auf `(datum, mandant_id)`) — VOR der zweiten Firma ausführen!
+- ⚠️ **EF-Deploy ausstehend** (CLI-Login/Token-Rotation): bis dahin zeigt
+  der Wizard beim Anlegen eine klare Fehlermeldung.
+
+## Tone of Voice & Fehlermeldungen (02.09.2026)
+
+- `TONE_OF_VOICE.md`: 1-Seiten-Styleguide (Stimme, Anrede klein-du,
+  Muster für Fehler/Leerzustände/Ladezustände, Begriffe, Do/Don'ts).
+- `fehler.js`: `PEPPfehler.text(error)` übersetzt häufige Supabase/Auth-
+  Fehler ins Deutsche mit Lösungshinweis. Integriert: login (alle drei
+  Formulare), onboarding, wuensche, geschaeftsfuehrung.
+- Anrede vereinheitlicht: klein-du mittig im Satz (Satzanfänge groß, 27
+  Stellen). Restliche Groß-Du-Bestände bei Gelegenheit.
 
 ## Mandanten-Stand (Daten)
 
