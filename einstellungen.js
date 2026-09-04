@@ -39,10 +39,17 @@
     }
 
     async function speichern(mandantId, einst) {
+        // Read-Merge-Write: Nur die übergebenen Keys ändern — alles andere
+        // (z.B. die bedarf_matrix aus dem Onboarding-Wizard) bleibt erhalten.
+        // Ein komplettes Upsert würde fremde Keys sonst still löschen.
+        const { data: alt, error: leseFehler } = await window.dbClient.from('Mandant_Einstellungen')
+            .select('einstellungen').eq('mandant_id', mandantId).maybeSingle();
+        if (leseFehler) throw leseFehler;
+        const neu = { ...((alt && alt.einstellungen) || {}), ...einst };
         const { error } = await window.dbClient.from('Mandant_Einstellungen')
-            .upsert({ mandant_id: mandantId, einstellungen: einst }, { onConflict: 'mandant_id' });
+            .upsert({ mandant_id: mandantId, einstellungen: neu }, { onConflict: 'mandant_id' });
         if (error) throw error;
-        cache = { ...einst };
+        cache = { ...STANDARD, ...neu };
         cacheMandant = mandantId;
     }
 

@@ -60,7 +60,7 @@
             : items.map(n => {
                 const datum = new Date(n.erstellt_am).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit.' }) + ' ' +
                     new Date(n.erstellt_am).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-                const icon = { PLAN_VEROEFFENTLICHT: '📅', TAUSCH_ANFRAGE: '🔄', ANFRAGE_GENEHMIGT: '✅', ANFRAGE_ABGELEHNT: '↩️', GLEITZEIT_ANFRAGE: '🏖️', WUNSCH_NEU: '📝' }[n.typ] || '🔔';
+                const icon = { PLAN_VEROEFFENTLICHT: '📅', TAUSCH_ANFRAGE: '🔄', SCHICHT_FREI: '💡', ANFRAGE_GENEHMIGT: '✅', ANFRAGE_ABGELEHNT: '↩️', GLEITZEIT_ANFRAGE: '🏖️', WUNSCH_NEU: '📝' }[n.typ] || '🔔';
                 const stil = n.gelesen ? 'opacity:0.6;' : 'font-weight:600; background:var(--color-surface-alt, #faf6f1);';
                 return `<div data-id="${n.id}" class="pepp-notif" style="padding:10px 14px; border-bottom:1px solid var(--color-border, #eee); cursor:pointer; ${stil}" onclick="PEPPnotify.klickeNotif('${n.id}')">
                     <div style="font-size:0.85rem;">${icon} ${n.titel}</div>

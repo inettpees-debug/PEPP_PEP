@@ -102,7 +102,7 @@
             </button>
             <div>
                 <h1>Planungs-Cockpit</h1>
-                <p class="info-text" style="margin:0;">Der Algorithmus berechnet den Monat unter Beachtung von Urlauben, Überstunden und flexiblen Event-Tagen.</p>
+                <p class="info-text" style="margin:0;">Der Algorithmus berechnet den Monat unter Beachtung von Urlauben, Überstunden und flexiblen Event-Tagen. <span id="oeffnungszeiten-hinweis"></span></p>
             </div>
             <button class="btn-logout btn" onclick="logout()">Abmelden</button>
         </div>
@@ -114,6 +114,14 @@
                 <button onclick="generierePlan()" style="width:auto; margin: var(--space-1) 0;">✨ Plan generieren</button>
                 <button class="btn-publish" id="btn-publish" onclick="veroeffentlichePlan()" style="display:none; width:auto; margin: var(--space-1) 0;">💾 Veröffentlichen</button>
                 <button id="btn-reset" onclick="verwerfeAenderungen()" style="display:none; width:auto; margin: var(--space-1) 0;">↩️ Änderungen zurücksetzen</button>
+                <div class="export-wrap" style="margin: var(--space-1) 0;">
+                    <button style="width:100%;" onclick="toggleExportMenu(event)">⬇️ Export ▾</button>
+                    <div class="export-menu" id="export-menu" style="left:0; right:auto; min-width:220px;">
+                        <button onclick="exportMenuAktion('pdf')"><span>📄</span><span>PDF<span class="export-hint">aktuelle Ansicht als PDF</span></span></button>
+                        <button onclick="exportMenuAktion('excel')"><span>📊</span><span>Excel<span class="export-hint">.xlsx Wochenblöcke wie Papier-PEP</span></span></button>
+                        <button onclick="exportMenuAktion('csv')"><span>📋</span><span>CSV<span class="export-hint">für Importe &amp; andere Programme</span></span></button>
+                    </div>
+                </div>
 
                 <p class="sidebar-title">Ansicht</p>
                 <button id="tab-ansicht" class="sidebar-link active" onclick="switchAdminTab('ansicht')">
@@ -221,6 +229,10 @@
                 if (typeof PEPPeinstellungen !== 'undefined' && aktuelleMandantId) {
                     const e = await PEPPeinstellungen.laden(aktuelleMandantId);
                     if (e.bedarf_matrix) aktiveBedarfMatrix = e.bedarf_matrix;
+                    if (e.oeffnungszeiten_von && e.oeffnungszeiten_bis) {
+                        const hinweis = document.getElementById('oeffnungszeiten-hinweis');
+                        if (hinweis) hinweis.innerText = `🏪 Öffnungszeiten: ${e.oeffnungszeiten_von}–${e.oeffnungszeiten_bis} Uhr`;
+                    }
                 }
             } catch (e) { /* Defaults gelten */ }
         });
@@ -310,6 +322,234 @@
         // --- ALGORITHMUS & EXCEL LOGIK ---
         let exportMitarbeiter = []; let exportPlan = []; let exportEvents = [];
         let exportTage = 0; let exportMonat = 0; let exportJahr = 0;
+        const EXPORT_MONATE_NAMEN = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+
+        // ---------- EXPORT (PDF / Excel / CSV) ----------
+        function toggleExportMenu(ev) {
+            ev.stopPropagation();
+            const m = document.getElementById('export-menu');
+            if (m) m.classList.toggle('offen');
+        }
+        document.addEventListener('click', () => {
+            const m = document.getElementById('export-menu');
+            if (m) m.classList.remove('offen');
+        });
+        async function exportMenuAktion(format) {
+            const m = document.getElementById('export-menu');
+            if (m) m.classList.remove('offen');
+            if (!exportMitarbeiter.length || !exportTage) {
+                return exportStatus('Noch kein Plan geladen — erst "Plan generieren" oder einen Monat öffnen.', false);
+            }
+            try {
+                if (format === 'pdf') await downloadPlanPDF();
+                else if (format === 'excel') await downloadPlanExcel();
+                else if (format === 'csv') downloadPlanCSV();
+            } catch (e) {
+                exportStatus('Export fehlgeschlagen: ' + (e.message || e), false);
+            }
+        }
+        function exportStatus(txt, ok) {
+            const sc = document.getElementById('status-container');
+            if (sc) { sc.className = 'status-msg ' + (ok ? 'success' : 'error'); sc.innerText = txt; }
+        }
+        // Einheitliche Plan-Liste: exportPlan (nach Generierung/Editor) oder
+        // direkt aus draftPlan (z.B. nach reinem Monats-Laden in der Plan-Ansicht).
+        function exportPlanListe() {
+            const liste = (exportPlan.length ? exportPlan : Object.entries(draftPlan).map(([key, code]) => {
+                const datumStr = key.slice(-10);
+                const mid = key.slice(0, key.length - 11);
+                return { mitarbeiter_id: mid, datum: datumStr, schicht_code: code };
+            }));
+            // Individuelle Uhrzeiten (Phase 4) anreichern
+            return liste.map(s => {
+                const uz = draftUhrzeiten[`${s.mitarbeiter_id}-${s.datum}`] || {};
+                return { ...s, uhrzeit_von: s.uhrzeit_von || uz.von || null, uhrzeit_bis: s.uhrzeit_bis || uz.bis || null };
+            });
+        }
+        function exportZelle(code, s) {
+            // Text für eine Plan-Zelle: individuelle Zeit > Kurz-Label > Code
+            if (s && (s.uhrzeit_von || s.uhrzeit_bis)) {
+                return `${(s.uhrzeit_von || '').slice(0,5)}-${(s.uhrzeit_bis || '').slice(0,5)}`;
+            }
+            const labels = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "SAMSTAG_KURZ": "12-18", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)", "URLAUB": "Urlaub", "KRANK": "Krank", "FEIERTAG": "Feiertag", "GLEITZEIT": "GL", "SONDER": "Sonder" };
+            return labels[code] || code;
+        }
+
+        // --- CSV (deutsch: ; Separator, Dezimalkomma, UTF-8-BOM) ---
+        function downloadPlanCSV() {
+            const planListe = exportPlanListe();
+            const zelle = (v) => {
+                const s = String(v == null ? '' : v);
+                return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+            };
+            const wtKurz = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+            const zeilen = [[`Personalplan - ${EXPORT_MONATE_NAMEN[exportMonat - 1]} ${exportJahr}`].map(zelle).join(';')];
+            let tagZaehler = 1;
+            while (tagZaehler <= exportTage) {
+                const wocheTage = [];
+                for (let i = 0; i < 7 && tagZaehler <= exportTage; i++) wocheTage.push(tagZaehler++);
+                const wtRow = ['Name'], datumRow = [''];
+                wocheTage.forEach(tag => {
+                    const d = new Date(exportJahr, exportMonat - 1, tag);
+                    const iso = `${exportJahr}-${String(exportMonat).padStart(2,'0')}-${String(tag).padStart(2,'0')}`;
+                    const ev = exportEvents.find(e => e.datum === iso);
+                    wtRow.push((ev && ev.titel) ? ev.titel : wtKurz[d.getDay()]);
+                    datumRow.push(`${String(tag).padStart(2,'0')}.`);
+                });
+                wtRow.push('Std.');
+                zeilen.push(wtRow.map(zelle).join(';'));
+                zeilen.push(datumRow.map(zelle).join(';'));
+                exportMitarbeiter.forEach(ma => {
+                    const row = [ma.name];
+                    let wochenStd = 0;
+                    wocheTage.forEach(tag => {
+                        const iso = `${exportJahr}-${String(exportMonat).padStart(2,'0')}-${String(tag).padStart(2,'0')}`;
+                        const s = planListe.find(x => x.mitarbeiter_id === ma.id && x.datum === iso);
+                        if (s && s.schicht_code) {
+                            row.push(exportZelle(s.schicht_code, s));
+                            const sz = EDITOR_STUNDEN[s.schicht_code];
+                            if (sz) wochenStd += sz;
+                        } else row.push('');
+                    });
+                    row.push(wochenStd > 0 ? wochenStd.toFixed(1).replace('.', ',') : '');
+                    zeilen.push(row.map(zelle).join(';'));
+                });
+                zeilen.push('');
+            }
+            const blob = new Blob(['\uFEFF' + zeilen.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = `PEP_${EXPORT_MONATE_NAMEN[exportMonat - 1]}_${exportJahr}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            exportStatus('✅ CSV exportiert.', true);
+        }
+
+        // --- Excel (Wochenblöcke wie Papier-PEP, ExcelJS) ---
+        async function downloadPlanExcel() {
+            const planListe = exportPlanListe();
+            const workbook = new ExcelJS.Workbook();
+            const sheet = workbook.addWorksheet('Personalplan', { views: [{ showGridLines: false }] });
+            const abwesenheit = { "URLAUB": "U", "KRANK": "K", "FEIERTAG": "F" };
+            const excelFarben = { "VOLL": "FFE6F7FF", "SAMSTAG": "FFFFFBE6", "SAMSTAG_KURZ": "FFFFE8CC", "NACHMITTAG": "FFF6FFED", "FLEXIBEL": "FFF9F0FF", "NOTFALL": "FFFFF0F6", "FEIERTAG": "FFFFCCC7", "URLAUB": "FFD4EDDA", "KRANK": "FFF8D7DA", "GLEITZEIT": "FFE2D9F3" };
+            const wtKurz = ["SO", "MO", "DI", "MI", "DO", "FR", "SA"];
+
+            sheet.getCell('A1').value = "Personalplan"; sheet.getCell('A1').font = { size: 14, bold: true };
+            sheet.getCell('A2').value = `${EXPORT_MONATE_NAMEN[exportMonat - 1]} ${exportJahr}`; sheet.getCell('A2').font = { size: 12 };
+            sheet.getColumn(1).width = 16; // Name
+            let currentRow = 4, tagZaehler = 1;
+            const duenn = { top:{style:'thin'}, bottom:{style:'thin'}, left:{style:'thin'}, right:{style:'thin'} };
+
+            while (tagZaehler <= exportTage) {
+                const wocheTage = [];
+                for (let i = 0; i < 7 && tagZaehler <= exportTage; i++) wocheTage.push(tagZaehler++);
+                if (!wocheTage.length) break;
+                wocheTage.forEach((tag, idx) => { sheet.getColumn(2 + idx).width = 13; });
+                sheet.getColumn(2 + wocheTage.length).width = 8;
+
+                const rowWT = sheet.getRow(currentRow);
+                wocheTage.forEach((tag, idx) => {
+                    const d = new Date(exportJahr, exportMonat - 1, tag);
+                    const iso = `${exportJahr}-${String(exportMonat).padStart(2,'0')}-${String(tag).padStart(2,'0')}`;
+                    const ev = exportEvents.find(e => e.datum === iso);
+                    const cell = rowWT.getCell(2 + idx);
+                    cell.value = (ev && ev.titel) ? ev.titel : wtKurz[d.getDay()];
+                    cell.font = { bold: true, size: (ev && ev.titel) ? 8 : 11 };
+                    cell.alignment = { horizontal: 'center' };
+                    cell.border = duenn;
+                    if (d.getDay() === 0) cell.fill = { type:'pattern', pattern:'solid', fgColor:{argb:'FFEEEEEE'} };
+                });
+                const sumH = rowWT.getCell(2 + wocheTage.length);
+                sumH.value = "Std."; sumH.font = { bold: true, size: 10 }; sumH.alignment = { horizontal: 'center' };
+
+                const rowDatum = sheet.getRow(currentRow + 1);
+                const nameCell = rowDatum.getCell(1);
+                nameCell.value = "Name"; nameCell.font = { bold: true }; nameCell.border = duenn;
+                wocheTage.forEach((tag, idx) => {
+                    const cell = rowDatum.getCell(2 + idx);
+                    cell.value = `${String(tag).padStart(2,'0')}.`;
+                    cell.alignment = { horizontal: 'center' }; cell.border = duenn;
+                    const d = new Date(exportJahr, exportMonat - 1, tag);
+                    if (d.getDay() === 0) cell.fill = { type:'pattern', pattern:'solid', fgColor:{argb:'FFEEEEEE'} };
+                });
+                currentRow += 2;
+
+                exportMitarbeiter.forEach(ma => {
+                    const row = sheet.getRow(currentRow);
+                    const nCell = row.getCell(1);
+                    nCell.value = ma.name; nCell.font = { bold: true }; nCell.border = duenn;
+                    let wochenStd = 0;
+                    wocheTage.forEach((tag, idx) => {
+                        const iso = `${exportJahr}-${String(exportMonat).padStart(2,'0')}-${String(tag).padStart(2,'0')}`;
+                        const s = planListe.find(x => x.mitarbeiter_id === ma.id && x.datum === iso);
+                        const cell = row.getCell(2 + idx);
+                        cell.border = duenn; cell.alignment = { horizontal: 'center' };
+                        const d = new Date(exportJahr, exportMonat - 1, tag);
+                        if (d.getDay() === 0) cell.fill = { type:'pattern', pattern:'solid', fgColor:{argb:'FFEEEEEE'} };
+                        if (s && s.schicht_code) {
+                            const code = s.schicht_code;
+                            cell.value = abwesenheit[code] || exportZelle(code, s);
+                            const sz = EDITOR_STUNDEN[code];
+                            if (sz) wochenStd += sz;
+                            if (excelFarben[code] && d.getDay() !== 0) {
+                                cell.fill = { type:'pattern', pattern:'solid', fgColor:{argb: excelFarben[code]} };
+                            }
+                        }
+                    });
+                    const sum = row.getCell(2 + wocheTage.length);
+                    sum.value = wochenStd > 0 ? parseFloat(wochenStd.toFixed(1)) : "";
+                    sum.font = { bold: true }; sum.alignment = { horizontal: 'center' }; sum.border = duenn;
+                    currentRow++;
+                });
+                currentRow += 2;
+            }
+
+            const buffer = await workbook.xlsx.writeBuffer();
+            const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = `PEP_${EXPORT_MONATE_NAMEN[exportMonat - 1]}_${exportJahr}.xlsx`;
+            a.click();
+            URL.revokeObjectURL(url);
+            exportStatus('✅ Excel exportiert.', true);
+        }
+
+        // --- PDF (html2pdf rendert die sichtbare Plan-Tabelle) ---
+        async function downloadPlanPDF() {
+            const quelle = (document.getElementById('pep-table-container').style.display === 'none')
+                ? document.getElementById('plan-ansicht-container')
+                : document.getElementById('pep-table-container');
+            const klon = quelle.cloneNode(true);
+            // Editor-Elemente in reinen Text umwandeln (Selects zeigen gewählte Schicht)
+            klon.querySelectorAll('select').forEach(sel => {
+                const span = document.createElement('span');
+                span.innerText = sel.selectedIndex >= 0 && sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].text : '';
+                sel.replaceWith(span);
+            });
+            klon.querySelectorAll('input[type="time"]').forEach(inp => {
+                const span = document.createElement('span');
+                span.innerText = inp.value || '';
+                inp.replaceWith(span);
+            });
+            klon.querySelectorAll('button').forEach(b => b.remove());
+            // Offline rendern, in hellem Druck-Stil (auch im Dark Mode)
+            klon.style.position = 'fixed'; klon.style.left = '-9999px'; klon.style.top = '0';
+            klon.style.background = '#ffffff'; klon.style.color = '#2B2929';
+            klon.style.padding = '10px';
+            document.body.appendChild(klon);
+            try {
+                await html2pdf().set({
+                    margin: 8,
+                    filename: `PEP_${EXPORT_MONATE_NAMEN[exportMonat - 1]}_${exportJahr}.pdf`,
+                    image: { type: 'jpeg', quality: 0.95 },
+                    html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
+                    jsPDF: { orientation: 'landscape', unit: 'mm', format: 'a4' }
+                }).from(klon).save();
+                exportStatus('✅ PDF exportiert.', true);
+            } finally {
+                klon.remove();
+            }
+        }
 
         async function generierePlan() {
             zeigeStatus("Berechne Dienstplan... ⏳", true);
@@ -366,8 +606,16 @@
                 console.log(`Merge: ${bestehendeEintraege.length} bestehende Dienstplan-Einträge geladen (geschützte Seeds).`);
             }
 
+            // ---------- Planungs-Konfiguration (GF einstellbar, aus DB) ----------
+            // Max. Arbeitstage am Stück. §3 ArbZG: Werktag = Mo–Sa, d.h. gesetzlich
+            // sind bis zu 6 Werktage zulässig, danach ein Ruhetag. GF kann hier
+            // strenger regulieren (z.B. 5 für Teamfreundlichkeit).
+            // Quelle: Mandant_Einstellungen (GF-Ansicht "Einstellungen") —
+            // Fallback auf Defaults, falls die Tabelle (noch) nicht existiert.
+            const einstellungen = await PEPPeinstellungen.laden(aktuelleMandantId);
+            // Wizard-Matrix dieses Mandanten übernehmen (frisch pro Generierung)
             if (einstellungen.bedarf_matrix && typeof einstellungen.bedarf_matrix === 'object') {
-                aktiveBedarfMatrix = einstellungen.bedarf_matrix; // Wizard-Matrix dieses Mandanten
+                aktiveBedarfMatrix = einstellungen.bedarf_matrix;
             }
             const bedarfMatrix = aktiveBedarfMatrix; // geteilte Matrix (Algorithmus + Editor)
             const schichtStunden = { "VOLL": 8.0, "NACHMITTAG": 5.5, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "FLEXIBEL": 5.0, "NOTFALL": 5.0 };
@@ -376,12 +624,19 @@
             // Wunsch-Überlappung. Wenn ein Wunsch uhrzeit_von/bis gesetzt hat,
             // wird nur blockiert, wenn die Schicht-Spanne mit der Wunsch-Spanne
             // überlappt (statt grob nach typ G/V/N).
+            // Öffnungszeiten (GF-Einstellungen): Wenn gesetzt, spannen sie die
+            // Ganztagsschichten (VOLL/SAMSTAG) auf — Fallback 10:00–18:30.
+            const hmZuMin = (hm) => { if (!hm) return null; const [h,m] = hm.split(':').map(Number); return h*60 + (m||0); };
+            const oeffVonMin = hmZuMin(einstellungen.oeffnungszeiten_von);
+            const oeffBisMin = hmZuMin(einstellungen.oeffnungszeiten_bis);
+            const ganztagSpanne = (oeffVonMin !== null && oeffBisMin !== null && oeffBisMin > oeffVonMin)
+                ? [oeffVonMin, oeffBisMin] : [600, 1110];
             const schichtSpanne = {
-                "VOLL": [600, 1110],        // 10:00–18:30
-                "SAMSTAG": [600, 1110],     // 10:00–18:30
-                "SAMSTAG_KURZ": [720, 1080],// 12:00–18:00
-                "NACHMITTAG": [780, 1110],  // 13:00–18:30
-                "FLEXIBEL": [600, 900]      // 10:00–15:00
+                "VOLL": ganztagSpanne,          // Öffnung–Schließung
+                "SAMSTAG": ganztagSpanne,       // Öffnung–Schließung
+                "SAMSTAG_KURZ": [720, 1080],    // 12:00–18:00
+                "NACHMITTAG": [780, 1110],      // 13:00–18:30
+                "FLEXIBEL": [600, 900]          // 10:00–15:00
             };
             const hm2min = (hm) => { if (!hm) return null; const [h,m] = hm.split(':').map(Number); return h*60 + (m||0); };
             // Blockiert der Wunsch diese Schicht? (fein per Uhrzeit-Überlappung, Fallback G/V/N)
@@ -408,14 +663,12 @@
                 return false;
             };
 
-            // ---------- Planungs-Konfiguration (GF einstellbar, aus DB) ----------
-            // Max. Arbeitstage am Stück. §3 ArbZG: Werktag = Mo–Sa, d.h. gesetzlich
-            // sind bis zu 6 Werktage zulässig, danach ein Ruhetag. GF kann hier
-            // strenger regulieren (z.B. 5 für Teamfreundlichkeit).
-            // Quelle: Mandant_Einstellungen (GF-Ansicht "Einstellungen") —
-            // Fallback auf Defaults, falls die Tabelle (noch) nicht existiert.
-            const einstellungen = await PEPPeinstellungen.laden(aktuelleMandantId);
+            // ---------- Planungs-Konfiguration (Fortsetzung) ----------
+            // (einstellungen wird weiter oben geladen — vor der Bedarfs-Matrix-Übernahme.)
             const MAX_TAGE_AM_STUECK = einstellungen.max_tage_am_stueck || 6;
+            // Personal pro Tag (GF-Einstellungen; 0 = keine Grenze)
+            const MIN_PERSONAL_PRO_TAG = parseInt(einstellungen.min_personal_pro_tag) || 0;
+            const MAX_PERSONAL_PRO_TAG = parseInt(einstellungen.max_personal_pro_tag) || 0;
             // Wunsch-Arbeitstage weich bevorzugen beim Lücken-Füllen (Phase 2).
             // Standard AUS — im September-Test aktivierbar. Harte Regeln bleiben unangetastet.
             const arbeiteWunschBevorzugen = !!einstellungen.arbeit_wunsch_bevorzugen;
@@ -704,6 +957,16 @@
             const darfEingeteiltWerden = (ma, datumStr, wochentagZahl, code, kw, imZielmonat, ueberstundenModus, ignoriereMuster) => {
                 const mu = musterVon[ma.id];
                 if (diensteProTag[`${ma.id}-${datumStr}`]) return false;
+                // Max. Personal pro Tag (GF-Regel): zählt aktive Personen an diesem Datum
+                if (MAX_PERSONAL_PRO_TAG > 0) {
+                    let leuteAmTag = 0;
+                    for (const k in diensteProTag) {
+                        if (diensteProTag[k] && k.endsWith('-' + datumStr)) {
+                            leuteAmTag++;
+                            if (leuteAmTag >= MAX_PERSONAL_PRO_TAG) return false;
+                        }
+                    }
+                }
                 if (aufeinanderfolgend[ma.id] >= MAX_TAGE_AM_STUECK) return false;
                 // Wochenmuster respektieren: ein MA wird nur an Tagen eingeteilt, an denen
                 // sein Muster vorsieht, dass er arbeitet. Ausnahme: Springer/std_ignorieren-
@@ -1011,6 +1274,21 @@
                 statusMsg = `⚠️ Plan entworfen, aber ${unbesetzteSchichten.length} Tag(e) mit unbesetzten Schichten:\n\n${details}${mehr}\n\nBitte im Editor manuell prüfen.`;
                 statusOk = false;
                 console.warn("Unbesetzte Schichten:", unbesetzteSchichten);
+            }
+            // Mindestpersonal (GF-Regel): Tage im Zielmonat zählen, an denen weniger
+            // verschiedene Personen eingeteilt sind als gefordert → weiche Warnung.
+            if (MIN_PERSONAL_PRO_TAG > 0) {
+                const tageImZielmonat = new Date(zielJahr, zielMonatIdx + 1, 0).getDate();
+                let duenneTage = 0;
+                for (let t = 1; t <= tageImZielmonat; t++) {
+                    const iso = `${zielJahr}-${String(zielMonat).padStart(2,'0')}-${String(t).padStart(2,'0')}`;
+                    let leute = 0;
+                    for (const k in diensteProTag) { if (diensteProTag[k] && k.endsWith('-' + iso)) leute++; }
+                    if (leute < MIN_PERSONAL_PRO_TAG) duenneTage++;
+                }
+                if (duenneTage > 0) {
+                    statusMsg += `\n\n👥 Mindestpersonal: An ${duenneTage} Tag(en) sind weniger als ${MIN_PERSONAL_PRO_TAG} Personen eingeteilt (Bedarf prüfen oder Team vergrößern).`;
+                }
             }
             zeigeStatus(statusMsg, statusOk);
 

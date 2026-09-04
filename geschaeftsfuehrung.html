@@ -329,6 +329,24 @@
                 </div>
             </div>
             <button onclick="eventSpeichern()">➕ Event anlegen</button>
+
+            <!-- Zeitraum mit Extra-Bedarf (z.B. Weihnachtsgeschäft 1.–24.12.) -->
+            <details class="zeitraum-box" style="margin-top: var(--space-5);">
+                <summary>🎄 Zeitraum mit Extra-Bedarf anlegen <small class="faint">(z.B. Weihnachten — legt für jedes Datum eine EXTRA-Regel an)</small></summary>
+                <div class="form-grid" style="margin-top: var(--space-3);">
+                    <div class="form-group"><label>Titel</label><input type="text" id="zeitraum-titel" placeholder="z.B. Weihnachtsgeschäft"></div>
+                    <div class="form-group"><label>Von</label><input type="date" id="zeitraum-von"></div>
+                    <div class="form-group"><label>Bis</label><input type="date" id="zeitraum-bis"></div>
+                </div>
+                <div class="form-grid">
+                    <div class="form-group"><label>Extra VOLL / Tag</label><input type="number" id="zeitraum-voll" min="0" value="1"></div>
+                    <div class="form-group"><label>Extra NACHMITTAG / Tag</label><input type="number" id="zeitraum-nm" min="0" value="0"></div>
+                    <div class="form-group"><label>Extra FLEXIBEL / Tag</label><input type="number" id="zeitraum-flex" min="0" value="0"></div>
+                </div>
+                <button onclick="zeitraumSpeichern()" style="width:auto; display:inline-flex; border-radius:999px; padding:12px 24px;">🎄 Zeitraum anlegen</button>
+                <div id="zeitraum-status" class="status-msg"></div>
+            </details>
+
             <input type="text" id="ev-filter" placeholder="🔍 Titel oder Kategorie suchen…" oninput="renderEvents()" style="margin: var(--space-3) 0 var(--space-2); width: 100%; max-width: 340px;">
             <table id="ev-tabelle">
                 <thead><tr><th>Datum</th><th>Titel</th><th>Kategorie</th><th>Extra-Bedarf</th><th>Aktion</th></tr></thead>
@@ -402,6 +420,38 @@
                         <div class="einst-zusatz">
                             <div class="einst-zusatz-hint">Werktage am Stück — gesetzliches Maximum: 6</div>
                             <input type="number" class="einst-nummer" id="einst-max-tage" min="1" max="6" step="1" value="6" aria-label="Maximale Arbeitstage am Stück">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="einst-karte" id="karte-oeffnungszeiten">
+                    <div class="einst-icon">🏪</div>
+                    <div class="einst-inhalt">
+                        <h3>Öffnungszeiten</h3>
+                        <p>Der Rahmen für Ganztagsschichten (VOLL/Samstag) und die feine Wunsch-Abstimmung. Wird im Planungs-Cockpit angezeigt — einzelne Schichtzeiten bleiben frei anpassbar.</p>
+                        <div class="einst-zusatz">
+                            <div class="einst-zusatz-hint">Laden öffnet / schließt um — leer lassen für Standard 10:00–18:30</div>
+                            <div style="display:flex; gap:8px; align-items:center;">
+                                <input type="time" class="einst-nummer" id="einst-oeffnet" style="width:104px;" aria-label="Öffnet um">
+                                <span style="color: var(--color-text-faint, #8a8584);">–</span>
+                                <input type="time" class="einst-nummer" id="einst-schliesst" style="width:104px;" aria-label="Schließt um">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="einst-karte" id="karte-personal-tag">
+                    <div class="einst-icon">👥</div>
+                    <div class="einst-inhalt">
+                        <h3>Personal pro Tag</h3>
+                        <p>Max begrenzt, wie viele verschiedene Personen pro Tag eingeplant werden (der Algorithmus stoppt dann). Min erzeugt nach der Generierung eine Warnung, wenn ein Tag dünner besetzt ist.</p>
+                        <div class="einst-zusatz">
+                            <div class="einst-zusatz-hint">0 = keine Grenze</div>
+                            <div style="display:flex; gap:8px; align-items:center;">
+                                <input type="number" class="einst-nummer" id="einst-min-tag" min="0" max="20" value="0" aria-label="Mindestpersonal pro Tag">
+                                <span style="color: var(--color-text-faint, #8a8584);">–</span>
+                                <input type="number" class="einst-nummer" id="einst-max-tag" min="0" max="20" value="0" aria-label="Maximalpersonal pro Tag">
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -571,6 +621,10 @@
             document.getElementById('einst-max-tage').value = e.max_tage_am_stueck || 6;
             document.getElementById('einst-arbeitswunsch').checked = !!e.arbeit_wunsch_bevorzugen;
             document.getElementById('einst-samstag-fairness').checked = e.samstag_fairness !== false;
+            document.getElementById('einst-oeffnet').value = e.oeffnungszeiten_von || '';
+            document.getElementById('einst-schliesst').value = e.oeffnungszeiten_bis || '';
+            document.getElementById('einst-min-tag').value = e.min_personal_pro_tag || 0;
+            document.getElementById('einst-max-tag').value = e.max_personal_pro_tag || 0;
             aktualisiereEinstKarten();
             if (zeigeMeldung) zeigeStatus('einst-status', 'Gespeicherte Werte geladen.', true);
         }
@@ -581,8 +635,16 @@
                 ueberstunden_puffer: parseFloat(document.getElementById('einst-puffer').value) || 8,
                 max_tage_am_stueck: Math.min(6, Math.max(1, parseInt(document.getElementById('einst-max-tage').value) || 6)),
                 arbeit_wunsch_bevorzugen: document.getElementById('einst-arbeitswunsch').checked,
-                samstag_fairness: document.getElementById('einst-samstag-fairness').checked
+                samstag_fairness: document.getElementById('einst-samstag-fairness').checked,
+                oeffnungszeiten_von: document.getElementById('einst-oeffnet').value || null,
+                oeffnungszeiten_bis: document.getElementById('einst-schliesst').value || null,
+                min_personal_pro_tag: Math.max(0, parseInt(document.getElementById('einst-min-tag').value) || 0),
+                max_personal_pro_tag: Math.max(0, parseInt(document.getElementById('einst-max-tag').value) || 0)
             };
+            // Plausibilität: Max darf nicht unter Min liegen
+            if (einst.max_personal_pro_tag > 0 && einst.min_personal_pro_tag > einst.max_personal_pro_tag) {
+                return zeigeStatus('einst-status', 'Max. Personal pro Tag darf nicht kleiner als Min. sein.', false);
+            }
             try {
                 await PEPPeinstellungen.speichern(aktuelleMandantId, einst);
                 zeigeStatus('einst-status', '✅ Einstellungen gespeichert. Sie gelten ab der nächsten Plan-Generierung.', true);
@@ -1649,6 +1711,61 @@
         }
 
         let eventsCache = [];
+        // Legt für jedes Datum im Zeitraum eine EXTRA-Zeile in Besondere_Tage an
+        // (PK datum+mandant_id → upsert idempotent). Der Algorithmus addiert den
+        // Extra-Bedarf pro Datum automatisch (bedarfAmTag), der Editor zeigt ihn
+        // in der "Offen"-Zeile mit an.
+        async function zeitraumSpeichern() {
+            const titel = document.getElementById('zeitraum-titel').value.trim() || 'Extra-Bedarf';
+            const von = document.getElementById('zeitraum-von').value;
+            const bis = document.getElementById('zeitraum-bis').value;
+            const extraVoll = Math.max(0, parseInt(document.getElementById('zeitraum-voll').value) || 0);
+            const extraNm = Math.max(0, parseInt(document.getElementById('zeitraum-nm').value) || 0);
+            const extraFlex = Math.max(0, parseInt(document.getElementById('zeitraum-flex').value) || 0);
+
+            if (!von || !bis) return zeigeStatus('zeitraum-status', 'Bitte Von- und Bis-Datum angeben.', false);
+            if (new Date(von) > new Date(bis)) return zeigeStatus('zeitraum-status', 'Von-Datum muss vor dem Bis-Datum liegen.', false);
+            if (extraVoll + extraNm + extraFlex === 0) return zeigeStatus('zeitraum-status', 'Bitte mindestens eine Extra-Schicht pro Tag angeben (z.B. 1× VOLL).', false);
+
+            // Datumsliste bauen (inkl. Grenzen; zur Sicherheit max. 92 Tage)
+            const tage = [];
+            const cursor = new Date(von + 'T00:00:00');
+            const ende = new Date(bis + 'T00:00:00');
+            while (cursor <= ende && tage.length < 92) {
+                tage.push(cursor.toISOString().slice(0, 10));
+                cursor.setDate(cursor.getDate() + 1);
+            }
+            if (tage.length >= 92 && cursor <= ende) {
+                return zeigeStatus('zeitraum-status', 'Zeitraum zu lang (max. 92 Tage) — bitte aufteilen.', false);
+            }
+
+            // Bestehende Tage im Zeitraum laden (werden überschrieben)
+            const { data: bestehende } = await dbClient.from('Besondere_Tage')
+                .select('datum, titel').gte('datum', von).lte('datum', bis);
+            const konflikte = (bestehende || []).map(e => `${e.datum.split('-').reverse().slice(0,2).join('.')} (${e.titel || 'ohne Titel'})`);
+
+            showConfirm(
+                `„${titel}" anlegen?\n\n${tage.length} Tag(e) mit +${extraVoll}× VOLL, +${extraNm}× Nachmittag, +${extraFlex}× Flexibel je Tag.` +
+                (konflikte.length ? `\n\n⚠️ Überschreibt bereits angelegte Tage:\n${konflikte.slice(0, 10).join(', ')}${konflikte.length > 10 ? ` … (${konflikte.length - 10} weitere)` : ''}` : ''),
+                async () => {
+                    try {
+                        const zeilen = tage.map(datum => ({
+                            datum, mandant_id: aktuelleMandantId, titel,
+                            kategorie: 'EXTRA',
+                            extra_voll: extraVoll, extra_nachmittag: extraNm, extra_flexibel: extraFlex
+                        }));
+                        const { error } = await dbClient.from('Besondere_Tage').upsert(zeilen);
+                        if (error) throw error;
+                        zeigeStatus('zeitraum-status', `✅ ${tage.length} Tag(e) als „${titel}" angelegt — der Algorithmus plant den Extra-Bedarf automatisch ein.`, true);
+                        document.getElementById('zeitraum-titel').value = '';
+                        await ladeEvents();
+                    } catch (e) {
+                        zeigeStatus('zeitraum-status', 'Anlegen fehlgeschlagen: ' + (e.message || e), false);
+                    }
+                }
+            );
+        }
+
         async function ladeEvents() {
             const { data, error } = await dbClient.from('Besondere_Tage').select('*').order('datum', { ascending: true });
             if (error) return console.error(error);

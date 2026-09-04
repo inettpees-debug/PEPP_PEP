@@ -1566,3 +1566,25 @@ tbody tr.row-sperre:hover { background: rgba(220, 53, 69, 0.18); }
   .team-grid { grid-template-columns: 1fr; }
   .team-zaehler { margin-left: 0; width: 100%; }
 }
+
+/* ============================================================
+   EXPORT: Dropdown-Menü (PDF / Excel / CSV)
+   ============================================================ */
+.export-wrap { position: relative; display: inline-block; }
+.export-menu {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 60;
+  min-width: 200px; padding: 6px;
+  background: var(--color-surface); border: 1.5px solid var(--color-border);
+  border-radius: 14px;
+  box-shadow: 0 14px 34px rgba(43,41,41,.16);
+  display: none;
+}
+.export-menu.offen { display: block; animation: onb-rein .18s ease; }
+.export-menu button {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  border: none; background: none; font: inherit; font-size: 0.9rem;
+  color: var(--color-text); padding: 10px 12px; border-radius: 9px;
+  cursor: pointer; text-align: left;
+}
+.export-menu button:hover { background: var(--color-surface-tint); }
+.export-menu button .export-hint { display: block; font-size: 0.72rem; color: var(--color-text-faint, #8a8584); }
