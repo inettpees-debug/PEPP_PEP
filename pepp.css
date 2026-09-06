@@ -1588,3 +1588,33 @@ tbody tr.row-sperre:hover { background: rgba(220, 53, 69, 0.18); }
 }
 .export-menu button:hover { background: var(--color-surface-tint); }
 .export-menu button .export-hint { display: block; font-size: 0.72rem; color: var(--color-text-faint, #8a8584); }
+
+/* --- Einstellungen: Öffnungszeiten-Raster (Wochentage × von/bis) --- */
+.einst-zeiten-grid { display: grid; grid-template-columns: auto 1fr 1fr auto 1fr 1fr; gap: 6px 8px; align-items: center; }
+.einst-zeiten-tag { font-size: 0.8rem; font-weight: 700; color: var(--color-text); width: 2rem; }
+.einst-zeiten-label { font-size: 0.68rem; color: var(--color-text-faint, #8a8584); text-transform: uppercase; letter-spacing: .04em; }
+.einst-zeiten-grid input[type="time"] {
+  font: inherit; font-size: 0.85rem; text-align: center;
+  border: 1.5px solid var(--color-border); border-radius: 10px;
+  padding: 7px 6px; background: var(--color-surface); color: var(--color-text);
+  width: 100%; min-width: 0;
+}
+.einst-zeiten-grid input[type="time"]:focus { outline: none; border-color: var(--color-primary); }
+.einst-zeiten-vorschau {
+  margin-top: var(--space-3); font-size: 0.82rem; line-height: 1.5;
+  color: var(--color-text-muted); background: var(--color-surface-tint);
+  border-radius: 10px; padding: 10px 12px;
+}
+.einst-feinjustier { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-3); }
+.einst-feinjustier label { display: block; font-size: 0.78rem; font-weight: 600; margin-bottom: 5px; color: var(--color-text); }
+.einst-feinjustier input[type="time"] {
+  font: inherit; font-size: 0.88rem; text-align: center; width: 100%;
+  border: 1.5px solid var(--color-border); border-radius: 999px;
+  padding: 8px 10px; background: var(--color-surface); color: var(--color-text);
+}
+.einst-feinjustier input[type="time"]:focus { outline: none; border-color: var(--color-primary); }
+@media (max-width: 640px) {
+  .einst-feinjustier { grid-template-columns: 1fr; }
+  .einst-zeiten-grid { grid-template-columns: auto 1fr 1fr; }
+  .einst-zeiten-grid .einst-zeiten-label { display: none; }
+}

@@ -30,6 +30,7 @@
     <script src="supabase-init.js"></script>
     <script src="auth-guards.js"></script>
     <script src="brand.js"></script>
+    <script src="einstellungen.js"></script>
     <script src="benachrichtigungen.js"></script>
     <!-- Native Tabellen-Exporter (kein html2canvas/Screenshot!) -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -160,7 +161,9 @@
     <script>
         // dbClient kommt jetzt aus supabase-init.js (window.dbClient).
 
-        const zeiten = { "VOLL": "10:00 - 18:30", "SAMSTAG": "10:00 - 18:30", "SAMSTAG_KURZ": "12:00 - 18:00", "NACHMITTAG": "13:00 - 18:30", "FLEXIBEL": "10:00 - 15:00", "NOTFALL": "Joker", "FEIERTAG": "Bezahlt Frei", "URLAUB": "Bezahlt Frei (Urlaub)", "KRANK": "Bezahlt Frei (Krank)", "GLEITZEIT": "Gleitzeit (Frei)", "SONDER": "Sonderaufgabe" };
+        // Anzeige-Zeiten: Standard; werden nach dem Login aus den Öffnungs-
+        // zeiten der Firma berechnet (PEPPeinstellungen.schichtDefinitionen).
+        let zeiten = { "VOLL": "10:00 - 18:30", "SAMSTAG": "10:00 - 18:30", "SAMSTAG_KURZ": "12:00 - 18:00", "NACHMITTAG": "13:00 - 18:30", "FLEXIBEL": "10:00 - 15:00", "NOTFALL": "Joker", "FEIERTAG": "Bezahlt Frei", "URLAUB": "Bezahlt Frei (Urlaub)", "KRANK": "Bezahlt Frei (Krank)", "GLEITZEIT": "Gleitzeit (Frei)", "SONDER": "Sonderaufgabe" };
         const stundenWerte = { "VOLL": 8.0, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "NACHMITTAG": 5.5, "FLEXIBEL": 5.0, "NOTFALL": 5.0, "FEIERTAG": 8.0, "URLAUB": 8.0, "KRANK": 8.0, "GLEITZEIT": 0, "SONDER": 0 };
 
         // std_ignorieren-MA (z.B. Heike, Eva & Alfons = Reserve) zählen nicht im
@@ -303,6 +306,8 @@
             aktuellerMa = maRecord;
             // Brand-Design des Mandanten laden (Fallback: PEPP-Standard)
             await ladeBrandDesign();
+            // Schicht-Zeiten aus den Öffnungszeiten der Firma (Fallback: Standard)
+            await ladeSchichtZeiten();
             // Falls darf_ueberstunden in der DB noch nicht existiert, gehen wir von true als Fallback aus
             darfUeberstunden = maRecord.darf_ueberstunden !== undefined ? maRecord.darf_ueberstunden : true;
 
@@ -573,7 +578,23 @@
         }
 
         // Gemeinsame Maps für beide Exporte
-        const EXPORT_KUERZEL = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "SAMSTAG_KURZ": "12-18", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)", "URLAUB": "U", "KRANK": "K", "ABWESEND": "A", "FEIERTAG": "F", "GLEITZEIT": "GL", "SONDER": "SO" };
+        // Export-Kürzel: Standard; wird ebenso aus den Öffnungszeiten berechnet.
+        let EXPORT_KUERZEL = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "SAMSTAG_KURZ": "12-18", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)", "URLAUB": "U", "KRANK": "K", "ABWESEND": "A", "FEIERTAG": "F", "GLEITZEIT": "GL", "SONDER": "SO" };
+        // Öffnungszeiten der Firma laden → Anzeige-Zeiten & Export-Kürzel neu bauen.
+        // Fällt still auf die Standard-Zeiten zurück, solange die Lese-Policy für
+        // Team-Mitglieder nicht gesetzt ist (Migration 2026-09-06).
+        async function ladeSchichtZeiten() {
+            try {
+                const e = await PEPPeinstellungen.laden(aktuelleMandantId);
+                const defs = PEPPeinstellungen.schichtDefinitionen(e);
+                if (!Object.keys(defs.tage).length && !e.schicht_zeiten) return; // Standard bleibt
+                zeiten = defs.zeitenMap();
+                ['VOLL', 'NACHMITTAG', 'SAMSTAG', 'SAMSTAG_KURZ', 'FLEXIBEL'].forEach(code => {
+                    const l = defs.label(code, code.indexOf('SAMSTAG') === 0 ? 6 : 1);
+                    if (l) EXPORT_KUERZEL[code] = l;
+                });
+            } catch (e) { /* Standard-Zeiten gelten */ }
+        }
         const EXPORT_STUNDEN = { "VOLL": "8,0", "SAMSTAG": "8,0", "SAMSTAG_KURZ": "6,0", "NACHMITTAG": "5,5", "FLEXIBEL": "5,0", "NOTFALL": "5,0", "URLAUB": "8,0", "KRANK": "8,0", "ABWESEND": "8,0", "FEIERTAG": "8,0", "GLEITZEIT": "0,0", "SONDER": "0,0" };
         const EXPORT_STUNDEN_ZAHL = { "VOLL": 8.0, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "NACHMITTAG": 5.5, "FLEXIBEL": 5.0, "NOTFALL": 5.0, "URLAUB": 8.0, "KRANK": 8.0, "ABWESEND": 8.0, "FEIERTAG": 8.0, "GLEITZEIT": 0, "SONDER": 0 };
         // Farben als Funktion: brandDesign wird erst zur Laufzeit (nach Login) geladen —

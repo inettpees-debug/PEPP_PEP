@@ -361,15 +361,26 @@
 
             <div id="vorlagen-galerie" class="vorlagen-galerie"></div>
 
-            <div class="form-grid" style="margin-top: var(--space-5);">
-                <div class="form-group"><label>Primärfarbe (Buttons, Akzente)</label><input type="color" id="des-primary" oninput="designGeaendert()"></div>
-                <div class="form-group"><label>Arbeit (Plan)</label><input type="color" id="des-arbeit" oninput="designGeaendert()"></div>
-                <div class="form-group"><label>Urlaub / Krank (Plan)</label><input type="color" id="des-urlaub" oninput="designGeaendert()"></div>
-                <div class="form-group"><label>Gleitzeit (Plan)</label><input type="color" id="des-gleitzeit" oninput="designGeaendert()"></div>
-                <div class="form-group"><label>Titelzeile (Plan)</label><input type="color" id="des-titelzeile" oninput="designGeaendert()"></div>
-                <div class="form-group"><label>Kopfzeile (Plan)</label><input type="color" id="des-header" oninput="designGeaendert()"></div>
-                <div class="form-group"><label>Firmenname <small class="faint" style="font-weight:normal;">(optional, im Tab-Titel)</small></label><input type="text" id="des-firmenname" placeholder="z.B. PEPP Demo" oninput="designGeaendert()"></div>
-                <div class="form-group"><label>Logo-URL <small class="faint" style="font-weight:normal;">(optional, ersetzt das PEPP-Logo)</small></label><input type="url" id="des-logo-url" placeholder="https://…/logo.png" oninput="designGeaendert()"></div>
+            <h3 style="margin-top: var(--space-6); margin-bottom: var(--space-2);">🏪 Marke</h3>
+            <div class="form-grid">
+                <div class="form-group"><label>Firmenname <small class="faint" style="font-weight:normal;">(optional, im Tab-Titel &amp; Plan-Kopf)</small></label><input type="text" id="des-firmenname" placeholder="z.B. PEPP Demo" oninput="designGeaendert()"></div>
+                <div class="form-group"><label>Logo-URL <small class="faint" style="font-weight:normal;">(optional, ersetzt das PEPP-Logo überall)</small></label><input type="url" id="des-logo-url" placeholder="https://…/logo.png" oninput="designGeaendert()"></div>
+            </div>
+
+            <h3 style="margin-top: var(--space-5); margin-bottom: var(--space-2);">📐 App &amp; Buttons</h3>
+            <div class="form-grid">
+                <div class="form-group"><label>Primärfarbe <small class="faint" style="font-weight:normal;">(Buttons, Links, Akzente)</small></label><input type="color" id="des-primary" oninput="designGeaendert()"></div>
+                <div class="form-group"><label>Sekundärfläche <small class="faint" style="font-weight:normal;">(helle Flächen &amp; Chips; Vorlage-Wert, sonst aus Primärfarbe gerechnet)</small></label><input type="color" id="des-primary-soft" oninput="designGeaendert()"></div>
+            </div>
+
+            <h3 style="margin-top: var(--space-5); margin-bottom: var(--space-2);">📊 Plan / Excel</h3>
+            <div class="form-grid">
+                <div class="form-group"><label>Arbeit <small class="faint" style="font-weight:normal;">(Schicht-Zellen)</small></label><input type="color" id="des-arbeit" oninput="designGeaendert()"></div>
+                <div class="form-group"><label>Urlaub / Krank <small class="faint" style="font-weight:normal;">(Abwesenheits-Zellen)</small></label><input type="color" id="des-urlaub" oninput="designGeaendert()"></div>
+                <div class="form-group"><label>Feiertag <small class="faint" style="font-weight:normal;">(Feiertags-Zellen im Plan)</small></label><input type="color" id="des-feiertag" oninput="designGeaendert()"></div>
+                <div class="form-group"><label>Gleitzeit <small class="faint" style="font-weight:normal;">(Gleitzeit-Zellen)</small></label><input type="color" id="des-gleitzeit" oninput="designGeaendert()"></div>
+                <div class="form-group"><label>Titelzeile <small class="faint" style="font-weight:normal;">(Monats-Titel im Plan)</small></label><input type="color" id="des-titelzeile" oninput="designGeaendert()"></div>
+                <div class="form-group"><label>Kopfzeile <small class="faint" style="font-weight:normal;">(Namens-Spalte / Zeilenköpfe)</small></label><input type="color" id="des-header" oninput="designGeaendert()"></div>
                 <div class="form-group" style="display:flex; align-items:center; gap:8px;">
                     <input type="checkbox" id="des-legende" style="width:auto; transform:scale(1.3); margin:0;" onchange="designGeaendert()">
                     <label for="des-legende" style="margin:0; font-weight:normal; cursor:pointer;">Farb-Legende im Plan anzeigen</label>
@@ -427,15 +438,23 @@
                 <div class="einst-karte" id="karte-oeffnungszeiten">
                     <div class="einst-icon">🏪</div>
                     <div class="einst-inhalt">
-                        <h3>Öffnungszeiten</h3>
-                        <p>Der Rahmen für Ganztagsschichten (VOLL/Samstag) und die feine Wunsch-Abstimmung. Wird im Planungs-Cockpit angezeigt — einzelne Schichtzeiten bleiben frei anpassbar.</p>
-                        <div class="einst-zusatz">
-                            <div class="einst-zusatz-hint">Laden öffnet / schließt um — leer lassen für Standard 10:00–18:30</div>
-                            <div style="display:flex; gap:8px; align-items:center;">
-                                <input type="time" class="einst-nummer" id="einst-oeffnet" style="width:104px;" aria-label="Öffnet um">
-                                <span style="color: var(--color-text-faint, #8a8584);">–</span>
-                                <input type="time" class="einst-nummer" id="einst-schliesst" style="width:104px;" aria-label="Schließt um">
+                        <h3>Öffnungszeiten pro Wochentag</h3>
+                        <p>Daraus berechnet PEPP die Schicht-Zeiten (Ganztag = Öffnung bis Schließung minus Pause). Einzelne Schichten lassen sich im Editor trotzdem frei anpassen.</p>
+                        <div class="einst-zusatz" style="display:block;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; gap:var(--space-3); flex-wrap:wrap; margin-bottom:10px;">
+                                <div class="einst-zusatz-hint">Leer lassen für Standard 10:00–18:30</div>
+                                <button type="button" class="team-formular-schliessen" onclick="oeffnungszeitenWieMontag()">Alle Tage wie Montag</button>
                             </div>
+                            <div class="einst-zeiten-grid" id="einst-zeiten-grid">
+                                <span></span><span class="einst-zeiten-label">öffnet</span><span class="einst-zeiten-label">schließt</span>
+                                <span class="einst-zeiten-label">öffnet</span><span class="einst-zeiten-label">schließt</span><span></span>
+                            </div>
+                            <div class="einst-feinjustier" style="margin-top: var(--space-4);">
+                                <div><label for="einst-nm-ab">Nachmittag beginnt um</label><input type="time" id="einst-nm-ab" oninput="aktualisiereZeitenVorschau()"></div>
+                                <div><label for="einst-flex-bis">Flexibel endet um</label><input type="time" id="einst-flex-bis" oninput="aktualisiereZeitenVorschau()"></div>
+                                <div><label for="einst-sakurz-ab">Samstag-Kurz beginnt um</label><input type="time" id="einst-sakurz-ab" oninput="aktualisiereZeitenVorschau()"></div>
+                            </div>
+                            <div class="einst-zeiten-vorschau" id="einst-zeiten-vorschau"></div>
                         </div>
                     </div>
                 </div>
@@ -598,6 +617,66 @@
         }
 
         // ---------- EINSTELLUNGEN (Algorithmus-Regeln, Mandant_Einstellungen) ----------
+        // ---------- Öffnungszeiten: Wochentags-Raster ----------
+        const ZEITEN_TAGE = [
+            [1, 'Mo'], [2, 'Di'], [3, 'Mi'], [4, 'Do'], [5, 'Fr'], [6, 'Sa']
+        ];
+        function baueZeitenRaster() {
+            const grid = document.getElementById('einst-zeiten-grid');
+            if (!grid || grid.dataset.gebaut === '1') return;
+            grid.dataset.gebaut = '1';
+            // Zwei Tage pro Reihe (Kopfzeile steht schon im Markup)
+            ZEITEN_TAGE.forEach(([wt, kurz]) => {
+                const tag = document.createElement('span');
+                tag.className = 'einst-zeiten-tag'; tag.innerText = kurz;
+                const von = document.createElement('input');
+                von.type = 'time'; von.id = `einst-oeff-${wt}-von`;
+                von.setAttribute('aria-label', `${kurz} öffnet um`);
+                von.oninput = aktualisiereZeitenVorschau;
+                const bis = document.createElement('input');
+                bis.type = 'time'; bis.id = `einst-oeff-${wt}-bis`;
+                bis.setAttribute('aria-label', `${kurz} schließt um`);
+                bis.oninput = aktualisiereZeitenVorschau;
+                grid.append(tag, von, bis);
+            });
+        }
+        function oeffnungszeitenWieMontag() {
+            const von = document.getElementById('einst-oeff-1-von').value;
+            const bis = document.getElementById('einst-oeff-1-bis').value;
+            for (let wt = 2; wt <= 6; wt++) {
+                document.getElementById(`einst-oeff-${wt}-von`).value = von;
+                document.getElementById(`einst-oeff-${wt}-bis`).value = bis;
+            }
+            aktualisiereZeitenVorschau();
+        }
+        // Liest das Raster + Feinjustierung → Speicher-Format
+        function leseOeffnungszeiten() {
+            const oeff = {};
+            ZEITEN_TAGE.forEach(([wt]) => {
+                const von = document.getElementById(`einst-oeff-${wt}-von`).value;
+                const bis = document.getElementById(`einst-oeff-${wt}-bis`).value;
+                if (von && bis) oeff[wt] = { von, bis };
+            });
+            const sz = {};
+            if (document.getElementById('einst-nm-ab').value) sz.nachmittag_ab = document.getElementById('einst-nm-ab').value;
+            if (document.getElementById('einst-flex-bis').value) sz.flexibel_bis = document.getElementById('einst-flex-bis').value;
+            if (document.getElementById('einst-sakurz-ab').value) sz.samstag_kurz_ab = document.getElementById('einst-sakurz-ab').value;
+            return { oeff, sz };
+        }
+        function aktualisiereZeitenVorschau() {
+            const ziel = document.getElementById('einst-zeiten-vorschau');
+            if (!ziel) return;
+            const { oeff, sz } = leseOeffnungszeiten();
+            const defs = PEPPeinstellungen.schichtDefinitionen({ oeffnungszeiten: oeff, schicht_zeiten: sz });
+            const Mo = oeff[1] ? `${oeff[1].von}–${oeff[1].bis}` : '10:00–18:30 (Standard)';
+            const Sa = oeff[6] ? `${oeff[6].von}–${oeff[6].bis}` : Mo;
+            ziel.innerHTML = `<strong>Ganztag:</strong> Mo ${defs.label('VOLL', 1)} · Sa ${defs.label('SAMSTAG', 6)} &nbsp;·&nbsp; ` +
+                `<strong>Nachmittag:</strong> ${defs.label('NACHMITTAG', 1)} &nbsp;·&nbsp; ` +
+                `<strong>Flexibel:</strong> ${defs.label('FLEXIBEL', 1)} &nbsp;·&nbsp; ` +
+                `<strong>Sa-Kurz:</strong> ${defs.label('SAMSTAG_KURZ', 6)}` +
+                (Object.keys(oeff).length ? '' : '<br><small>Keine Zeiten gesetzt — es gelten die Standard-Zeiten.</small>');
+        }
+
         // Einstellungen-Karten: Puffer-Zeile nur bei aktivierten Überstunden zeigen,
         // aktive Schalter-Karte visuell hervorheben. Listener nur einmal binden.
         let einstKartenListener = false;
@@ -621,8 +700,21 @@
             document.getElementById('einst-max-tage').value = e.max_tage_am_stueck || 6;
             document.getElementById('einst-arbeitswunsch').checked = !!e.arbeit_wunsch_bevorzugen;
             document.getElementById('einst-samstag-fairness').checked = e.samstag_fairness !== false;
-            document.getElementById('einst-oeffnet').value = e.oeffnungszeiten_von || '';
-            document.getElementById('einst-schliesst').value = e.oeffnungszeiten_bis || '';
+            // Öffnungszeiten: Raster füllen (neues Format; alte Einzelfelder = alle Tage)
+            baueZeitenRaster();
+            const oeffGespeichert = e.oeffnungszeiten || {};
+            const oeffLegacy = (e.oeffnungszeiten_von && e.oeffnungszeiten_bis)
+                ? { von: e.oeffnungszeiten_von, bis: e.oeffnungszeiten_bis } : null;
+            ZEITEN_TAGE.forEach(([wt]) => {
+                const t = oeffGespeichert[wt] || oeffLegacy || {};
+                document.getElementById(`einst-oeff-${wt}-von`).value = t.von || '';
+                document.getElementById(`einst-oeff-${wt}-bis`).value = t.bis || '';
+            });
+            const szGespeichert = e.schicht_zeiten || {};
+            document.getElementById('einst-nm-ab').value = szGespeichert.nachmittag_ab || '';
+            document.getElementById('einst-flex-bis').value = szGespeichert.flexibel_bis || '';
+            document.getElementById('einst-sakurz-ab').value = szGespeichert.samstag_kurz_ab || '';
+            aktualisiereZeitenVorschau();
             document.getElementById('einst-min-tag').value = e.min_personal_pro_tag || 0;
             document.getElementById('einst-max-tag').value = e.max_personal_pro_tag || 0;
             aktualisiereEinstKarten();
@@ -636,8 +728,9 @@
                 max_tage_am_stueck: Math.min(6, Math.max(1, parseInt(document.getElementById('einst-max-tage').value) || 6)),
                 arbeit_wunsch_bevorzugen: document.getElementById('einst-arbeitswunsch').checked,
                 samstag_fairness: document.getElementById('einst-samstag-fairness').checked,
-                oeffnungszeiten_von: document.getElementById('einst-oeffnet').value || null,
-                oeffnungszeiten_bis: document.getElementById('einst-schliesst').value || null,
+                oeffnungszeiten: leseOeffnungszeiten().oeff,
+                schicht_zeiten: leseOeffnungszeiten().sz,
+                oeffnungszeiten_von: null, oeffnungszeiten_bis: null, // Alt-Format ausblenden
                 min_personal_pro_tag: Math.max(0, parseInt(document.getElementById('einst-min-tag').value) || 0),
                 max_personal_pro_tag: Math.max(0, parseInt(document.getElementById('einst-max-tag').value) || 0)
             };
@@ -742,6 +835,8 @@
             set('des-gleitzeit', d.farb_gleitzeit);
             set('des-titelzeile', d.farb_titelzeile);
             set('des-header', d.farb_header);
+            set('des-primary-soft', d.farb_primary_soft);
+            set('des-feiertag', d.farb_feiertag);
             set('des-firmenname', d.firmenname || '');
             set('des-logo-url', d.logo_url || '');
             const leg = document.getElementById('des-legende');
@@ -757,6 +852,8 @@
             designEdit.farb_gleitzeit = val('des-gleitzeit') || designEdit.farb_gleitzeit;
             designEdit.farb_titelzeile = val('des-titelzeile') || designEdit.farb_titelzeile;
             designEdit.farb_header = val('des-header') || designEdit.farb_header;
+            designEdit.farb_primary_soft = val('des-primary-soft') || designEdit.farb_primary_soft;
+            designEdit.farb_feiertag = val('des-feiertag') || designEdit.farb_feiertag;
             designEdit.firmenname = val('des-firmenname').trim() || null;
             designEdit.logo_url = val('des-logo-url').trim() || null;
             designEdit.legende_sichtbar = !!(document.getElementById('des-legende') || {}).checked;
@@ -796,6 +893,12 @@
                             ${zelle(d.farb_urlaub_krank, 'Krank')}
                             ${zelle(d.farb_arbeit, 'NACHM.') }
                             ${zelle(d.farb_arbeit, 'VOLL')}
+                        </tr>
+                        <tr>
+                            <td style="background:${d.farb_header}; padding:6px 10px; font-size:12px;">Beispiel, Chen</td>
+                            ${zelle(d.farb_feiertag, 'Feiertag')}
+                            ${zelle(d.farb_gleitzeit, 'GZ')}
+                            ${zelle(d.farb_arbeit, 'SA-KURZ')}
                         </tr>
                     </tbody>
                 </table>`;

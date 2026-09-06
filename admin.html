@@ -195,6 +195,40 @@
         };
         const EDITOR_FARBEN = { "VOLL": "#e6f7ff", "SAMSTAG": "#fffbe6", "SAMSTAG_KURZ": "#ffe8cc", "NACHMITTAG": "#f6ffed", "FLEXIBEL": "#f9f0ff", "NOTFALL": "#fff0f6", "SONDER": "#ece8e5", "FEIERTAG": "#ffccc7", "URLAUB": "#d4edda", "KRANK": "#f8d7da", "GLEITZEIT": "#e2d9f3" };
         const EDITOR_STUNDEN = { "VOLL": 8.0, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "NACHMITTAG": 5.5, "FLEXIBEL": 5.0, "NOTFALL": 5.0, "URLAUB": 8.0, "KRANK": 8.0, "FEIERTAG": 8.0, "GLEITZEIT": 0, "SONDER": 0 };
+
+        // ---------- Schicht-Definitionen (eine Quelle für Zeiten & Stunden) ----------
+        // Basiert auf den Öffnungszeiten aus den GF-Einstellungen; ohne Einstellungen
+        // gelten die festen Standard-Zeiten (10:00–18:30 etc., wie EDITOR_STUNDEN).
+        let SCHICHT_DEFS = null;
+        function aktualisiereSchichtDefs(einstellungen) {
+            try { SCHICHT_DEFS = PEPPeinstellungen.schichtDefinitionen(einstellungen || {}); }
+            catch (e) { SCHICHT_DEFS = null; }
+        }
+        const stundenFuer = (code, wt) =>
+            ((SCHICHT_DEFS ? SCHICHT_DEFS.stunden(code, wt) : null) ?? EDITOR_STUNDEN[code]) || 0;
+        const schichtLabelFuer = (code, wt) =>
+            (SCHICHT_DEFS ? SCHICHT_DEFS.label(code, wt) : null);
+        // Kompakte Öffnungszeiten-Zeile für den Kopf („Mo–Fr 09:00–18:00 · Sa 09:00–14:00")
+        function aktualisiereOeffnungszeitenHinweis(e) {
+            const hinweis = document.getElementById('oeffnungszeiten-hinweis');
+            if (!hinweis) return;
+            const defs = PEPPeinstellungen.schichtDefinitionen(e || {});
+            const tage = Object.keys(defs.tage || {}).map(Number).sort((a, b) => a - b);
+            if (!tage.length) { hinweis.innerText = ''; return; }
+            const NAME = { 1: 'Mo', 2: 'Di', 3: 'Mi', 4: 'Do', 5: 'Fr', 6: 'Sa' };
+            const minHm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+            const teile = [];
+            let startWt = tage[0], prevWt = tage[0], curTxt = null;
+            tage.forEach(wt => {
+                const t = defs.tage[wt];
+                const txt = `${minHm(t.von)}–${minHm(t.bis)}`;
+                if (curTxt === txt && prevWt === wt - 1) { prevWt = wt; return; }
+                if (curTxt !== null) teile.push(startWt === prevWt ? `${NAME[startWt]} ${curTxt}` : `${NAME[startWt]}–${NAME[prevWt]} ${curTxt}`);
+                startWt = wt; prevWt = wt; curTxt = txt;
+            });
+            teile.push(startWt === prevWt ? `${NAME[startWt]} ${curTxt}` : `${NAME[startWt]}–${NAME[prevWt]} ${curTxt}`);
+            hinweis.innerText = `🏪 Öffnungszeiten: ${teile.join(' · ')}`;
+        }
         // Aktuell gültige Bedarfsmatrix: Default = PEPP-Standard; wird durch die
         // Mandant-Einstellungen (Onboarding-Wizard „Dein Laden") überschrieben.
         let aktiveBedarfMatrix = PEPP_BEDARF_MATRIX;
@@ -229,10 +263,8 @@
                 if (typeof PEPPeinstellungen !== 'undefined' && aktuelleMandantId) {
                     const e = await PEPPeinstellungen.laden(aktuelleMandantId);
                     if (e.bedarf_matrix) aktiveBedarfMatrix = e.bedarf_matrix;
-                    if (e.oeffnungszeiten_von && e.oeffnungszeiten_bis) {
-                        const hinweis = document.getElementById('oeffnungszeiten-hinweis');
-                        if (hinweis) hinweis.innerText = `🏪 Öffnungszeiten: ${e.oeffnungszeiten_von}–${e.oeffnungszeiten_bis} Uhr`;
-                    }
+                    aktualisiereSchichtDefs(e);
+                    aktualisiereOeffnungszeitenHinweis(e);
                 }
             } catch (e) { /* Defaults gelten */ }
         });
@@ -366,12 +398,14 @@
                 return { ...s, uhrzeit_von: s.uhrzeit_von || uz.von || null, uhrzeit_bis: s.uhrzeit_bis || uz.bis || null };
             });
         }
-        function exportZelle(code, s) {
-            // Text für eine Plan-Zelle: individuelle Zeit > Kurz-Label > Code
+        function exportZelle(code, s, wt) {
+            // Text für eine Plan-Zelle: individuelle Zeit > echte Zeiten > Code
             if (s && (s.uhrzeit_von || s.uhrzeit_bis)) {
                 return `${(s.uhrzeit_von || '').slice(0,5)}-${(s.uhrzeit_bis || '').slice(0,5)}`;
             }
-            const labels = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "SAMSTAG_KURZ": "12-18", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)", "URLAUB": "Urlaub", "KRANK": "Krank", "FEIERTAG": "Feiertag", "GLEITZEIT": "GL", "SONDER": "Sonder" };
+            const dyn = schichtLabelFuer(code, wt);
+            if (dyn) return dyn;
+            const labels = { "NOTFALL": "(x)", "URLAUB": "Urlaub", "KRANK": "Krank", "FEIERTAG": "Feiertag", "GLEITZEIT": "GL", "SONDER": "Sonder" };
             return labels[code] || code;
         }
 
@@ -404,10 +438,11 @@
                     let wochenStd = 0;
                     wocheTage.forEach(tag => {
                         const iso = `${exportJahr}-${String(exportMonat).padStart(2,'0')}-${String(tag).padStart(2,'0')}`;
+                        const wt = new Date(exportJahr, exportMonat - 1, tag).getDay();
                         const s = planListe.find(x => x.mitarbeiter_id === ma.id && x.datum === iso);
                         if (s && s.schicht_code) {
-                            row.push(exportZelle(s.schicht_code, s));
-                            const sz = EDITOR_STUNDEN[s.schicht_code];
+                            row.push(exportZelle(s.schicht_code, s, wt));
+                            const sz = stundenFuer(s.schicht_code, wt);
                             if (sz) wochenStd += sz;
                         } else row.push('');
                     });
@@ -488,8 +523,8 @@
                         if (d.getDay() === 0) cell.fill = { type:'pattern', pattern:'solid', fgColor:{argb:'FFEEEEEE'} };
                         if (s && s.schicht_code) {
                             const code = s.schicht_code;
-                            cell.value = abwesenheit[code] || exportZelle(code, s);
-                            const sz = EDITOR_STUNDEN[code];
+                            cell.value = abwesenheit[code] || exportZelle(code, s, d.getDay());
+                            const sz = stundenFuer(code, d.getDay());
                             if (sz) wochenStd += sz;
                             if (excelFarben[code] && d.getDay() !== 0) {
                                 cell.fill = { type:'pattern', pattern:'solid', fgColor:{argb: excelFarben[code]} };
@@ -617,39 +652,28 @@
             if (einstellungen.bedarf_matrix && typeof einstellungen.bedarf_matrix === 'object') {
                 aktiveBedarfMatrix = einstellungen.bedarf_matrix;
             }
+            aktualisiereSchichtDefs(einstellungen); // Schicht-Zeiten aus Öffnungszeiten
+            aktualisiereOeffnungszeitenHinweis(einstellungen);
             const bedarfMatrix = aktiveBedarfMatrix; // geteilte Matrix (Algorithmus + Editor)
-            const schichtStunden = { "VOLL": 8.0, "NACHMITTAG": 5.5, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "FLEXIBEL": 5.0, "NOTFALL": 5.0 };
+            // Schicht-Stunden je Wochentag (Öffnungszeiten-abhängig, s. schichtDefinitionen)
+            const schichtStd = (code, wt) => stundenFuer(code, wt);
 
-            // Schicht-Zeit-Spannen (Minuten seit Mitternacht) für die feine
-            // Wunsch-Überlappung. Wenn ein Wunsch uhrzeit_von/bis gesetzt hat,
-            // wird nur blockiert, wenn die Schicht-Spanne mit der Wunsch-Spanne
-            // überlappt (statt grob nach typ G/V/N).
-            // Öffnungszeiten (GF-Einstellungen): Wenn gesetzt, spannen sie die
-            // Ganztagsschichten (VOLL/SAMSTAG) auf — Fallback 10:00–18:30.
-            const hmZuMin = (hm) => { if (!hm) return null; const [h,m] = hm.split(':').map(Number); return h*60 + (m||0); };
-            const oeffVonMin = hmZuMin(einstellungen.oeffnungszeiten_von);
-            const oeffBisMin = hmZuMin(einstellungen.oeffnungszeiten_bis);
-            const ganztagSpanne = (oeffVonMin !== null && oeffBisMin !== null && oeffBisMin > oeffVonMin)
-                ? [oeffVonMin, oeffBisMin] : [600, 1110];
-            const schichtSpanne = {
-                "VOLL": ganztagSpanne,          // Öffnung–Schließung
-                "SAMSTAG": ganztagSpanne,       // Öffnung–Schließung
-                "SAMSTAG_KURZ": [720, 1080],    // 12:00–18:00
-                "NACHMITTAG": [780, 1110],      // 13:00–18:30
-                "FLEXIBEL": [600, 900]          // 10:00–15:00
-            };
+            // Schicht-Zeit-Spannen (Minuten) für die feine Wunsch-Überlappung —
+            // abhängig vom Wochentag (Öffnungszeiten können je Tag abweichen).
             const hm2min = (hm) => { if (!hm) return null; const [h,m] = hm.split(':').map(Number); return h*60 + (m||0); };
             // Blockiert der Wunsch diese Schicht? (fein per Uhrzeit-Überlappung, Fallback G/V/N)
-            const wunschBlockiert = (wunschHeute, code) => {
+            const wunschBlockiert = (wunschHeute, code, wochentagZahl) => {
                 if (!wunschHeute) return false;
                 // Wunsch-Arbeitstage (richtung ARBEIT) sind Präferenzen, keine Abwesenheit → blocken nie.
                 if (wunschHeute.richtung === 'ARBEIT') return false;
                 // Feine Uhrzeit-Überlappung, falls Wunsch-Zeiten gesetzt
                 const wVon = hm2min(wunschHeute.uhrzeit_von);
                 const wBis = hm2min(wunschHeute.uhrzeit_bis);
-                const span = schichtSpanne[code];
-                if ((wVon !== null || wBis !== null) && span) {
-                    const sVon = span[0], sBis = span[1];
+                const span = SCHICHT_DEFS ? SCHICHT_DEFS.spanne(code, wochentagZahl) : null;
+                const SPANNEN_FALLBACK = { "VOLL": [600, 1110], "SAMSTAG": [600, 1110], "SAMSTAG_KURZ": [720, 1080], "NACHMITTAG": [780, 1110], "FLEXIBEL": [600, 900] };
+                const spanneFuer = span || SPANNEN_FALLBACK[code];
+                if ((wVon !== null || wBis !== null) && spanneFuer) {
+                    const sVon = spanneFuer[0], sBis = spanneFuer[1];
                     // Wunsch-Spanne: nur „von" = ab da frei; nur „bis" = bis dahin frei; beide = genau diese Spanne
                     let aVon = (wVon !== null) ? wVon : 0;
                     let aBis = (wBis !== null) ? wBis : 24*60;
@@ -759,7 +783,7 @@
             // Diese Slots gelten als belegt: Phase 0 überspringt sie, Phase 2 sieht sie als abgedeckt.
             // Seed-Stunden zählen toward KW-/Monats-Tracker, damit das Soll-Stunden-Limit stimmt.
             const gesperrteTage = new Set(); // "mid-iso" für Tage, die der MA schon eingetragen hat
-            const seedStunden = { "VOLL": 8.0, "NACHMITTAG": 5.5, "SAMSTAG": 8.0, "SAMSTAG_KURZ": 6.0, "FLEXIBEL": 5.0, "NOTFALL": 5.0, "URLAUB": 8.0, "KRANK": 8.0, "FEIERTAG": 8.0, "GLEITZEIT": 0, "SONDER": 0 };
+            // Seed-Stunden je Wochentag aus den Schicht-Definitionen
             bestehendeEintraege.forEach(e => {
                 fertigerPlan.push({ datum: e.datum, schicht_code: e.schicht_code, mitarbeiter_id: e.mitarbeiter_id });
                 gesperrteTage.add(`${e.mitarbeiter_id}-${e.datum}`);
@@ -772,7 +796,7 @@
                     const imZielmonat = (d.getMonth() + 1) === zielMonat && d.getFullYear() === zielJahr;
                     if (!istStundenKW[kw]) { istStundenKW[kw] = {}; istTageKW[kw] = {}; mitarbeiter.forEach(mm => { istStundenKW[kw][mm.id] = 0; istTageKW[kw][mm.id] = 0; }); }
                     const mu = musterVon[ma.id];
-                    const stdz = mu.std_ignorieren ? 0 : (seedStunden[e.schicht_code] || 0);
+                    const stdz = mu.std_ignorieren ? 0 : schichtStd(e.schicht_code, new Date(e.datum).getDay());
                     istStundenKW[kw][ma.id] += stdz; istTageKW[kw][ma.id] += 1;
                     if (d.getDay() === 6 && imZielmonat) samstageImMonat[ma.id] += 1;
                     if (imZielmonat) monatsStunden[ma.id] += stdz;
@@ -838,11 +862,11 @@
                             return;
                         }
                         // Wunsch blockt diese Schicht? → gar nicht eintragen
-                        if (wunschHeute && wunschBlockiert(wunschHeute, code)) return;
+                        if (wunschHeute && wunschBlockiert(wunschHeute, code, wochentagZahl)) return;
                         // Max-Tage-am-Stück-Regel (ArbZG-konform, GF-konfigurierbar)
                         if (aufeinanderfolgend[ma.id] >= MAX_TAGE_AM_STUECK) return;
                         fertigerPlan.push({ datum: datumStr, schicht_code: code, mitarbeiter_id: ma.id });
-                        const stdz = mu.std_ignorieren ? 0 : (schichtStunden[code] || 0);
+                        const stdz = mu.std_ignorieren ? 0 : schichtStd(code, wochentagZahl);
                         istStundenKW[kw][ma.id] += stdz; istTageKW[kw][ma.id] += 1;
                         diensteProTag[`${ma.id}-${datumStr}`] = true;
                         aufeinanderfolgend[ma.id] += 1;
@@ -898,12 +922,12 @@
                                 x.eintrag.schicht_code !== "URLAUB" && x.eintrag.schicht_code !== "KRANK" &&
                                 x.eintrag.schicht_code !== "FEIERTAG" &&
                                 !gesperrteTage.has(`${x.eintrag.mitarbeiter_id}-${x.eintrag.datum}`));
-                            entfernbar.sort((a, b) => (schichtStunden[b.eintrag.schicht_code] || 0) - (schichtStunden[a.eintrag.schicht_code] || 0));
+                            entfernbar.sort((a, b) => schichtStd(b.eintrag.schicht_code, new Date(b.eintrag.datum).getDay()) - schichtStd(a.eintrag.schicht_code, new Date(a.eintrag.datum).getDay()));
                             while (summe > mu.soll_stunden + 0.01 && entfernbar.length > 0) {
                                 const drop = entfernbar.shift();
                                 const code = drop.eintrag.schicht_code;
                                 fertigerPlan.splice(drop.idx, 1);
-                                const stdz = schichtStunden[code] || 0;
+                                const stdz = schichtStd(code, new Date(drop.eintrag.datum).getDay());
                                 istStundenKW[kw][ma.id] -= stdz; istTageKW[kw][ma.id] -= 1;
                                 const d = new Date(drop.eintrag.datum);
                                 if (d.getMonth() + 1 === zielMonat && d.getFullYear() === zielJahr) {
@@ -1010,10 +1034,10 @@
                 // samstage_max respektieren (für MAs mit cap)
                 if (wochentagZahl === 6 && imZielmonat && samstageImMonat[ma.id] >= mu.samstage_max) return false;
                 // Minijob-Limit 41,5h/Monat
-                if (ma.ist_minijobber && imZielmonat && (monatsStunden[ma.id] + (schichtStunden[code] || 0)) > 41.5) return false;
+                if (ma.ist_minijobber && imZielmonat && (monatsStunden[ma.id] + schichtStd(code, wochentagZahl)) > 41.5) return false;
                 // Wünsche respektieren (feine Uhrzeit-Überlappung, Fallback G/V/N)
                 const wunschHeute = hatWunsch(ma.id, datumStr);
-                if (wunschHeute && wunschBlockiert(wunschHeute, code)) return false;
+                if (wunschHeute && wunschBlockiert(wunschHeute, code, wochentagZahl)) return false;
                 // KW-Stunden-Cap (außer std_ignorieren). Im Überstunden-Pass gilt
                 // ein Puffer über dem Wochen-Soll (Einstellung, Default +8h) — nur
                 // für MAs mit Überstunden-Freigabe, nie für Minijobber.
@@ -1021,12 +1045,12 @@
                 // wortgleich mit dem Cap darüber war und nie etwas bewirkte.)
                 if (ueberstundenModus && (ma.darf_ueberstunden === false || ma.ist_minijobber)) return false;
                 const kwCap = mu.soll_stunden > 0 ? mu.soll_stunden + (ueberstundenModus ? UEBERSTUNDEN_PUFFER : 0) : Infinity;
-                if (!mu.std_ignorieren && mu.soll_stunden > 0 && (istStundenKW[kw][ma.id] + (schichtStunden[code] || 0)) > kwCap) return false;
+                if (!mu.std_ignorieren && mu.soll_stunden > 0 && (istStundenKW[kw][ma.id] + schichtStd(code, wochentagZahl)) > kwCap) return false;
                 return true;
             };
             const vergebeLuecke = (ma, datumStr, wochentagZahl, code, kw, imZielmonat) => {
                 const mu = musterVon[ma.id];
-                const stdz = mu.std_ignorieren ? 0 : (schichtStunden[code] || 0);
+                const stdz = mu.std_ignorieren ? 0 : schichtStd(code, wochentagZahl);
                 fertigerPlan.push({ datum: datumStr, schicht_code: code, mitarbeiter_id: ma.id });
                 istStundenKW[kw][ma.id] += stdz; istTageKW[kw][ma.id] += 1;
                 diensteProTag[`${ma.id}-${datumStr}`] = true;
@@ -1264,7 +1288,8 @@
             let statusMsg = "✅ Plan entworfen. Bitte überprüfen und '💾 Plan veröffentlichen' klicken.";
             let statusOk = true;
             if (unbesetzteSchichten.length > 0) {
-                const codeNamen = { "VOLL": "Vollzeit (10–18:30)", "NACHMITTAG": "Nachmittag", "FLEXIBEL": "Flexibel", "SAMSTAG": "Samstag", "SAMSTAG_KURZ": "Samstag-Kurz" };
+                const vollTxt = schichtLabelFuer('VOLL', 1);
+                const codeNamen = { "VOLL": "Vollzeit" + (vollTxt ? ` (${vollTxt})` : ''), "NACHMITTAG": "Nachmittag", "FLEXIBEL": "Flexibel", "SAMSTAG": "Samstag", "SAMSTAG_KURZ": "Samstag-Kurz" };
                 const details = unbesetzteSchichten.slice(0, 12).map(u => {
                     const iso = u.datum.split('-');
                     const codes = [...new Set(u.codes)].map(c => codeNamen[c] || c).join(", ");
@@ -1446,14 +1471,19 @@
             }
 
             const farben = EDITOR_FARBEN; // eine geteilte Farb-Map (vorher: zwei abweichende Kopien)
-            const stundenMap = EDITOR_STUNDEN;
+            // Optionen mit echten Zeiten aus den Öffnungszeiten (Sa-Codes mit Samstag)
+            const optLabel = (code, wt, prefix) => {
+                const l = schichtLabelFuer(code, wt) || { "VOLL": "10:00–18:30", "NACHMITTAG": "13:00–18:30", "SAMSTAG": "10:00–18:30", "SAMSTAG_KURZ": "12:00–18:00", "FLEXIBEL": "10:00–15:00" }[code];
+                const h = stundenFuer(code, wt).toFixed(1).replace('.', ',');
+                return `${prefix ? prefix + ' ' : ''}${l} (${h}h)`;
+            };
             const schichtOptionen = [
                 { v: "", label: "–" },
-                { v: "VOLL", label: "10:00–18:30 (8,0h)" },
-                { v: "NACHMITTAG", label: "13:00–18:30 (5,5h)" },
-                { v: "SAMSTAG", label: "Sa 10:00–18:30 (8,0h)" },
-                { v: "SAMSTAG_KURZ", label: "Sa 12:00–18:00 (6,0h)" },
-                { v: "FLEXIBEL", label: "10:00–15:00 (5,0h)" },
+                { v: "VOLL", label: optLabel('VOLL', 1) },
+                { v: "NACHMITTAG", label: optLabel('NACHMITTAG', 1) },
+                { v: "SAMSTAG", label: optLabel('SAMSTAG', 6, 'Sa') },
+                { v: "SAMSTAG_KURZ", label: optLabel('SAMSTAG_KURZ', 6, 'Sa') },
+                { v: "FLEXIBEL", label: optLabel('FLEXIBEL', 1) },
                 { v: "NOTFALL", label: "Joker" },
                 { v: "SONDER", label: "Sonderaufgabe (Pause/ORDER, zählt nicht)" },
                 { v: "FEIERTAG", label: "Frei (Feiertag, bezahlt)" },
@@ -1471,7 +1501,7 @@
                     const isSa = date.getDay() === 6;
                     mitarbeiter.forEach(ma => {
                         const code = draftPlan[`${ma.id}-${d.iso}`];
-                        if (code && stundenMap[code]) monatsStundenMA[ma.id] += stundenMap[code];
+                        if (code) monatsStundenMA[ma.id] += stundenFuer(code, date.getDay());
                         if (isSa && code && code !== 'URLAUB' && code !== 'KRANK' && code !== 'FEIERTAG') samstageMA[ma.id]++;
                     });
                 });
@@ -1520,7 +1550,7 @@
                     let wochenStunden = 0;
                     woche.forEach(d => {
                         const c = draftPlan[`${ma.id}-${d.iso}`];
-                        if (c && stundenMap[c]) wochenStunden += stundenMap[c];
+                        if (c) wochenStunden += stundenFuer(c, new Date(d.jahr, d.monat - 1, d.tag).getDay());
                     });
                     woche.forEach(d => {
                         const key = `${ma.id}-${d.iso}`;
@@ -1647,7 +1677,7 @@
                     const dd = new Date(wochenStart); dd.setDate(wochenStart.getDate() + i);
                     const iso = `${dd.getFullYear()}-${String(dd.getMonth() + 1).padStart(2, '0')}-${String(dd.getDate()).padStart(2, '0')}`;
                     const c = draftPlan[`${ma.id}-${iso}`];
-                    if (c && stundenMap[c]) kwStunden[ma.id] += stundenMap[c];
+                    if (c) kwStunden[ma.id] += stundenFuer(c, dd.getDay());
                 }
             });
 
@@ -1897,8 +1927,8 @@
             exportMitarbeiter = mitarbeiter; exportEvents = events;
             exportMonat = monat; exportJahr = jahr;
 
-            const kuerzel = { "VOLL": "10-18.30", "SAMSTAG": "10-18.30", "SAMSTAG_KURZ": "12-18", "NACHMITTAG": "13-18.30", "FLEXIBEL": "10-15", "NOTFALL": "(x)", "URLAUB": "Urlaub", "KRANK": "Krank", "GLEITZEIT": "Gleitzeit", "SONDER": "Sonder" };
-            const stunden = { "VOLL": "8,0", "SAMSTAG": "8,0", "SAMSTAG_KURZ": "6,0", "NACHMITTAG": "5,5", "FLEXIBEL": "5,0", "NOTFALL": "5,0", "URLAUB": "8,0", "KRANK": "8,0", "GLEITZEIT": "0,0", "SONDER": "0,0" };
+            // Zeiten/Stunden aus den Schicht-Definitionen (Öffnungszeiten), Feste-Codes-Fallback
+            const FESTE_LABELS = { "NOTFALL": "(x)", "URLAUB": "Urlaub", "KRANK": "Krank", "GLEITZEIT": "Gleitzeit", "SONDER": "Sonder", "FEIERTAG": "Feiertag" };
 
             // Nav-Leiste
             const navHtml = `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
@@ -1948,12 +1978,14 @@
                         const schicht = plan.find(s => s.mitarbeiter_id === ma.id && s.datum === d.iso);
                         if (schicht && schicht.schicht_code) {
                             const code = schicht.schicht_code;
+                            const wt = new Date(d.jahr, d.monat - 1, d.tag).getDay();
+                            const std = stundenFuer(code, wt);
                             // Phase 4: individuelle Uhrzeit anzeigen, falls gesetzt
                             const anzeige = (schicht.uhrzeit_von || schicht.uhrzeit_bis)
                                 ? `${(schicht.uhrzeit_von||'').slice(0,5)}–${(schicht.uhrzeit_bis||'').slice(0,5)}`
-                                : (kuerzel[code] || code);
-                            html += `<td>${anzeige}</td><td>${stunden[code] || "0,0"}</td>`;
-                            const sz = parseFloat((stunden[code] || "0").replace(',', '.'));
+                                : (schichtLabelFuer(code, wt) || FESTE_LABELS[code] || code);
+                            html += `<td>${anzeige}</td><td>${std.toFixed(1).replace('.', ',')}</td>`;
+                            const sz = std;
                             if (sz) wochenStunden += sz;
                         } else {
                             html += `<td></td><td></td>`;
