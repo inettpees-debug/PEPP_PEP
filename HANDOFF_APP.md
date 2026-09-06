@@ -1,4 +1,4 @@
-# PEPP App — Handoff (Stand: 2. September 2026)
+# PEPP App — Handoff (Stand: 6. September 2026)
 
 > Für die nächste Session/Agentin. Alles hier ist getrackt und gepusht —
 > nach `git clone` vollständig vorhanden.
@@ -19,14 +19,15 @@ Statische Multi-Page-App, kein Build-Step:
 | `index.html` | Portal (Links) |
 | `login.html` | EINZIGE Anmeldeseite: Rollen-Redirect, Passwort-vergessen, **Registrierung** (Self-Service) |
 | `onboarding.html` | **Setup-Wizard** (7 Schritte): Konto ohne Rolle → Firma, Laden-Bedarf, Team, Feiertage, Design |
-| `geschaeftsfuehrung.html` | GF-Dashboard: Übersicht, Genehmigungen, Team (+Einladen), Kalender, Design, **Einstellungen**, Firma anlegen (DEV). *Hieß bis 26.08. `chefin.html` — alter Pfad ist ein Redirect-Stub (bleibt liegen für Bookmarks/Einladungs-Links)* |
-| `admin.html` | Planungs-Cockpit: Algorithmus, Plan-Ansicht/-Editor, Veröffentlichen |
-| `persoenlicher_plan.html` | MA-Ansicht: „Mein Plan" (**Default-Tab** mit Heute-Karte + Monatssumme), Team-Plan, Tauschbörse, Exporte (PDF/Excel) |
+| `geschaeftsfuehrung.html` | GF-Dashboard: Übersicht, Genehmigungen, **Team (Karten-Raster)**, Kalender (+Zeitraum-Extra-Bedarf), Design (komplett), **Einstellungen (Regel-Karten)**, Firma anlegen (DEV). *Hieß bis 26.08. `chefin.html` — alter Pfad ist ein Redirect-Stub (bleibt liegen für Bookmarks/Einladungs-Links)* |
+| `admin.html` | Planungs-Cockpit: Algorithmus, Plan-Ansicht/-Editor, Veröffentlichen, **Export (PDF/Excel/CSV)** |
+| `persoenlicher_plan.html` | MA-Ansicht: „Mein Plan" (**Default-Tab** mit Heute-Karte + Monatssumme), Team-Plan, Tauschbörse (**Smart-Matching**), Export (**Dropdown PDF/Excel/CSV**) |
 | `wuensche.html` | MA: Wünsche eintragen (FREI/ARBEIT) |
 
 Geteilte Module: `supabase-init.js` (`window.dbClient`), `auth-guards.js`
 (`window.PEPPauth`), `brand.js` (`window.PEPPbrand`), `wuensche-util.js`,
-`einstellungen.js` (`window.PEPPeinstellungen`),
+`einstellungen.js` (`window.PEPPeinstellungen` — inkl.
+`schichtDefinitionen()`, der EINEN Quelle für alle Schicht-Zeiten),
 `benachrichtigungen.js` (`window.PEPPnotify`), `fehler.js`
 (`window.PEPPfehler` — deutsche Fehlermeldungen), `feiertage.js`
 (`window.PEPPfeiertage`). Fonts liegen LOKAL unter `fonts/` (keine
@@ -59,11 +60,13 @@ Google-Requests, DSGVO) — eingebunden via `fonts/fonts.css`.
   Einladung an. Manuelles Verknüpfungs-SQL entfällt für immer.
 - PIN-Login ist komplett entfernt (war RLS-kaputt).
 
-## ✅ Edge Functions: deployed (18.08.2026)
+## ✅ Edge Functions: deployed (zuletzt 06.09.2026, v6)
 
-Beide EFs sind live auf Supabase (Projekt `gfgiwajhdmdbygkoihwy`), inkl.
-`APP_URL=https://pepp-pep.de` (Custom-Domain!). Deploy-Kommandos für die
-Zukunft (CLI läuft über npx, Homebrew fehlt auf Inetts Rechner):
+Beide EFs sind live (Projekt `gfgiwajhdmdbygkoihwy`), inkl.
+`APP_URL=https://pepp-pep.de` (Custom-Domain!). **06.09. neu deployed**
+(mit Self-Service-Pfad für den Onboarding-Wizard; Smoke-Test: 401 ohne
+Auth header wie erwartet). Deploy-Kommandos für die Zukunft (CLI läuft
+über npx, Homebrew fehlt auf Inetts Rechner; Token NIE im Chat einfügen!):
 
 ```bash
 npx supabase login                      # einmalig, Browser (Inett)
@@ -110,11 +113,18 @@ Live-Test des Firmen-Anlege-Flows bestanden.
   + RLS (GF des Mandants / DEV). Migration:
   `supabase/migrations/2026-08-26_einstellungen_benachrichtigungen.sql`
   (**wurde am 27.08. im Dashboard ausgeführt** — inkl. bigint-Fix).
-- UI: geschaeftsfuehrung.html → Sidebar „Einstellungen": Überstunden
-  erlauben (+ Puffer h), Max. Tage am Stück, Arbeits-Wünsche bevorzugen,
-  Samstag-Fairness. Wirken ab der nächsten Plan-Generierung.
+- UI (06.09. Regel-Karten-Design): Überstunden erlauben (+ Puffer),
+  Max. Tage am Stück, Arbeits-Wünsche bevorzugen, Samstag-Fairness,
+  **Öffnungszeiten pro Wochentag + Feinjustierung**, **Min/Max Personal
+  pro Tag**. Wirken ab der nächsten Plan-Generierung.
 - Laden: `PEPPeinstellungen.laden(mandantId)` (admin.html beim Generieren,
   mit Cache); fällt still auf Defaults zurück, falls Tabelle fehlt.
+- **Speichern = Read-Merge-Write** (06.09.-Fix): `speichern()` überschreibt
+  nur übergebene Keys — `bedarf_matrix` & Co. bleiben erhalten. (Zuvor hätte
+  jeder GF-Speichervorgang die Wizard-Matrix still gelöscht!)
+- ⚠️ **Migration `2026-09-06_einstellungen_ma_lesen.sql` noch AUSSTEHEND**
+  (Inett): Lese-Policy für Team-Mitglieder — sonst zeigt die MA-Seite still
+  Standard-Schichtzeiten (10:00–18:30). Schreiben bleibt GF-only.
 
 ## Benachrichtigungen (27.08.2026)
 
@@ -186,10 +196,12 @@ Sessions überall in den Wizard.
   Rollback children-first; Team-Invites per Schleife.
 - **admin.html:** `aktiveBedarfMatrix` — Wizard-Firmen planen mit eigener
   Matrix (Algorithmus, Editor-Offen-Zeile, „Wer passt?").
-- **Migration nötig:** `supabase/migrations/2026-08-30_besondere_tage_pk.sql`
-  (PK auf `(datum, mandant_id)`) — VOR der zweiten Firma ausführen!
-- ⚠️ **EF-Deploy ausstehend** (CLI-Login/Token-Rotation): bis dahin zeigt
-  der Wizard beim Anlegen eine klare Fehlermeldung.
+- ✅ Migration `2026-08-30_besondere_tage_pk.sql` (PK auf `(datum,
+  mandant_id)`) am 06.09. im Dashboard ausgeführt.
+- ✅ EF-Deploy 06.09. erledigt (oben). **Live-Test 06.09. bestanden:**
+  Registrierung → Wizard → Firma angelegt („keine E-Mail"-Verwirrung war
+  eine falsch getippte Adresse). Testfirma ggf. prüfen/aufräumen (Kinder
+  zuerst — Reihenfolge s. Offene Punkte in HANDOFF_UEBERSICHT).
 
 ## Tone of Voice & Fehlermeldungen (02.09.2026)
 
@@ -200,6 +212,78 @@ Sessions überall in den Wizard.
   Formulare), onboarding, wuensche, geschaeftsfuehrung.
 - Anrede vereinheitlicht: klein-du mittig im Satz (Satzanfänge groß, 27
   Stellen). Restliche Groß-Du-Bestände bei Gelegenheit.
+
+## Datenverwaltung-Redesign (06.09.2026)
+
+- **Team-Verwaltung = Karten-Raster** (Vorbild: Vertretungsplaner-App eines
+  Bekannten): Avatar-Initialen, Typ-Badge (Vollzeit/Teilzeit/Minijob/Puffer),
+  Tag-Chips (Samstage hervorgehoben), Kennzahlen-Zeile (h/Woche, Tage,
+  Samstage/Monat), Merkmale-Pills, ▲▼-Sortierung + Aktionen je Karte.
+  Toolbar mit Live-Suche (Name/E-Mail) + Zähler. Das 15-Felder-Formular ist
+  ein aufklappbares Panel („Person hinzufügen"/„Bearbeiten" öffnet es
+  vorbelegt, „Fertig" schließt + setzt zurück; Erfolgsmeldung außerhalb).
+- **Einstellungen = Regel-Karten** mit PEPP-Schaltern (`pepp-switch`),
+  aktive Karte bekommt Korallen-Rahnen; Puffer-Zeile nur bei aktivierten
+  Überstunden.
+- `pepp.css`: generische `.is-hidden`-Regel (vorher nur für `.dash-view`/
+  `.onb-step` definiert — Team-Panel-Bug!), `pepp-switch`, `einst-*`,
+  `team-*`, `export-menu`-Komponenten.
+
+## Termin-Nacharbeiten (06.09.2026)
+
+- **Bugfix (kritisch):** „Plan generieren" war seit `139366a` KAPUTT —
+  `einstellungen` wurde vor seiner Deklaration genutzt (TDZ-ReferenceError
+  bei jedem Klick). Fix: Laden der Einstellungen VOR der Matrix-Übernahme.
+- **Export-Dropdown (beide Seiten):** „⬇️ Export ▾" mit PDF/Excel/**CSV** —
+  MA-Seite ersetzt die zwei Einzelknöpfe; Admin bekommt den Export neu
+  (ExcelJS-Wochenblöcke, html2pdf der sichtbaren Tabelle, CSV deutsch:
+  `;`-Separator, Dezimalkomma, UTF-8-BOM). Datengrundlage:
+  `exportMitarbeiter/exportPlan/exportTage/…` (werden an 3 Stellen gepflegt);
+  `exportPlanListe()` fällt auf `draftPlan` zurück.
+- **Min/Max Personal pro Tag:** Max = harte Kappe im Algorithmus (zählt
+  aktive Personen je Datum über `diensteProTag`), Min = Warnung nach der
+  Generierung.
+- **Bedarfs-Zeiträume:** GF-Kalender → aufklappbares Zeitraum-Formular
+  (z.B. Weihnachten 1.–24.12., +1 VOLL/Tag) legt pro Datum eine EXTRA-Zeile
+  per Upsert an (Konflikt-Bestätigung nennt überschriebene Tage; max. 92
+  Tage). Algorithmus unverändert — EXTRA war bereits additiv.
+- **Tauschbörse Smart-Matching:** `boersenPruefung()` (Kern-Checks wie
+  `darfEingeteiltWerden`: Profil-Map, Wochenmuster/Springer, Minijob-41,5h
+  aus echtem Dienstplan, Wünsche mit richtung ARBEIT nie blockend) +
+  `boersenKontext(daten)` (Bulk-Lader). Pro Karte Eignungs-Chip fürs eigene
+  Login: „⭐ Du passt am besten!" / „✅ Passt zu dir" / „⚠️ Passt nicht"
+  + Grund (weich — Übernehmen bleibt möglich). Bei Schicht-Abgabe:
+  Benachrichtigung aller Passenden (Typ `SCHICHT_FREI`, 💡). Kandidatenliste
+  schließt den Betrachter nicht mehr aus (Altlast; Abgeber ist über seinen
+  eigenen Dienst automatisch gesperrt).
+
+## Schicht-Zeiten aus Öffnungszeiten — EINE Quelle (06.09.2026)
+
+`PEPPeinstellungen.schichtDefinitionen(einst)` in einstellungen.js rechnet
+aus `oeffnungszeiten {1..6: {von,bis}}` + `schicht_zeiten {nachmittag_ab,
+flexibel_bis, samstag_kurz_ab}` je Code+Wochentag Spannen/Stunden/Labels:
+Ganztag (VOLL/SAMSTAG) = Öffnung–Schließung **minus 30 Min Pause** (§4
+ArbZG), NACHMITTAG = nachmittag_ab–Schließung, FLEXIBEL = Öffnung–
+flexibel_bis, SAMSTAG_KURZ = ab–Sa-Schließung. Feste Codes (Urlaub 8h …)
+unverändert. Abwärtskompat: alte Einzelfelder gelten für alle Tage;
+ungültige Paare (bis ≤ von) → Standard 10:00–18:30.
+
+Verbraucher (ALLE dynamisch statt hartcodierter Maps):
+admin `stundenFuer/schichtLabelFuer` (generierePlan: Wunsch-Überlappung je
+Wochentag, Stunden-Tracker, Seeds; Editor: Dropdown-Labels „09:00–18:00
+(8,5h)", Wochen-/Monats-/KW-Summen; Plan-Ansicht; PDF/Excel/CSV; Kopf-
+Hinweis „Mo–Fr 09:00–18:00 · Sa …") · persoenlicher_plan
+`ladeSchichtZeiten()` baut `zeiten`+`EXPORT_KUERZEL` (zeigt echte Zeiten).
+**Verhaltensänderung:** SAMSTAG_KURZ endet jetzt zur Schließung statt
+starr 18:00 (Standard also 12:00–18:30 = 6,5h statt 6,0h).
+
+## Design-Editor komplett (06.09.2026)
+
+UI zeigt jetzt ALLE 11 BrandProfile-Felder (vorher 9): neu **Sekundärfläche**
+(`farb_primary_soft`) + **Feiertag** (`farb_feiertag`). Gliederung Marke /
+App & Buttons / Plan-Excel mit Feld-Hinweisen; Live-Vorschau mit Feiertag-
+und Sa-Kurz-Zeile. `brand.js` speicherte beide Felder längst — nur die UI
+fehlte.
 
 ## Mandanten-Stand (Daten)
 
@@ -235,3 +319,14 @@ Sessions überall in den Wizard.
    „incompatible types: uuid and bigint" (27.08. live passiert).
 9. Migrationen idempotent schreiben (`if not exists`, `drop policy if exists`)
    → nach Fehlern einfach komplett neu ausführen, Teil-Läufe sind harmlos.
+10. **TDZ lauern bei „Nutzung vor Deklaration"** (`const x` weiter unten im
+    selben Scope): `node --check` findet sie NICHT — nur zur Laufzeit.
+    `generierePlan` war so zwei Wochen live kaputt (Gefunden 06.09.).
+    Bei Refaktorisierungen Reihenfolge von Deklaration/Nutzung prüfen.
+11. **CLI-/Zugangs-Tokens NIE in den Chat einfügen** (zweimal passiert):
+    Nach Nutzung immer rotieren (Dashboard → Account → Access Tokens →
+    löschen → `npx supabase login`). Deploy geht auch mit
+    `SUPABASE_ACCESS_TOKEN=… npx supabase …` als Einmal-Env ohne Datei.
+12. `PEPPeinstellungen.speichern()` merged bewusst (read-merge-write) —
+    neue Einstellungs-Keys einfach ergänzen, nichts geht verloren.
+    Nie wieder das ganze jsonb ersetzen.
